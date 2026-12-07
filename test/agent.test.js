@@ -607,3 +607,40 @@ test('the router uses OPENAI_ROUTER_MODEL when set (other steps keep the chat mo
   assert.deepEqual(models[0], ['router', 'cheap-router']);
   assert.notEqual(models[1][1], 'cheap-router');
 });
+
+test('voice move into another project (Inbox → DesignJoy): verbatim, both sides undoable', async () => {
+  const storage = tmpStorage();
+  const inbox = storage.createProject({ name: 'Inbox' });
+  const notes = storage.createDoc(inbox.id, { title: 'Notes', content: '# Notes\n\n## Tea subscription idea\n\n- Monthly box, 12 euros\n\n## Random\n\n- buy milk\n' });
+  const dj = storage.createProject({ name: 'DesignJoy' });
+  const ideas = storage.createDoc(dj.id, { title: 'Ideas', content: '# Ideas\n\n## Templates\n\n- 200 templates\n' });
+  // Router names the source project and section, but no source doc id (fallback finds it by heading).
+  const llm = mockLLM({ router: (user) => {
+    assert.match(user, /INBOX PROJECT \(id=inbox\) documents:\n- docId=notes \| title=Notes .*sections: Tea subscription idea; Random/);
+    return { project: { action: 'use', id: inbox.id }, intent: 'move', targets: [], sectionHints: ['Tea subscription idea'], moveTo: { projectId: dj.id, docTitle: 'ideas' } };
+  } });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'move the tea idea from the inbox to DesignJoy', sessionId: 's-xmove', projectId: dj.id });
+  assert.match(r.reply, /Moved "Tea subscription idea" from Notes to DesignJoy › Ideas\./);
+  assert.match(storage.getDoc(dj.id, ideas.id).content, /## Tea subscription idea\n\n- Monthly box, 12 euros/);
+  assert.doesNotMatch(storage.getDoc(inbox.id, notes.id).content, /Tea subscription/);
+  assert.match(storage.getDoc(inbox.id, notes.id).content, /buy milk/);
+  // Undo info for both projects.
+  assert.ok(r.undo[notes.id]);
+  assert.deepEqual(r.undoOther.map((u) => [u.projectId, u.docId]), [[dj.id, ideas.id]]);
+  storage.restoreVersion(dj.id, ideas.id, r.undoOther[0].version);
+  assert.doesNotMatch(storage.getDoc(dj.id, ideas.id).content, /Tea/);
+  assert.equal(r.edits[0].projectId, dj.id);
+});
+
+test('voice move into another project creates the destination document when needed', async () => {
+  const storage = tmpStorage();
+  const inbox = storage.createProject({ name: 'Inbox' });
+  const notes = storage.createDoc(inbox.id, { title: 'Notes', content: '# Notes\n\n## Garden plan\n\n- Tomatoes by the wall\n' });
+  const home = storage.createProject({ name: 'House' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: inbox.id }, intent: 'move', targets: [{ docId: notes.id }], sectionHints: ['Garden plan'], moveTo: { projectId: home.id, docTitle: 'Garden' } } });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'move the garden plan to the house project', sessionId: 's-xmove2' });
+  const garden = storage.listDocs(home.id).find((d) => d.title === 'Garden');
+  assert.ok(garden);
+  assert.match(storage.getDoc(home.id, garden.id).content, /## Garden plan\n\n- Tomatoes by the wall/);
+  assert.equal(r.undoOther[0].docId, garden.id);
+});

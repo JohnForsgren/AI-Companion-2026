@@ -53,6 +53,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 
 ## M3: Big projects and smoother voice navigation
 - [x] Move sections between documents by voice ("move the marketing part to its own doc"): verbatim cut/paste, destination written first (worst case duplicated, never lost), both docs undoable
+- [x] Move into another project by voice ("move the tea idea from the inbox to DesignJoy"): the router sees the Inbox's sections; destination doc by title (created if missing); undo covers both projects
 - [x] Tidy up / reorganize a document (button or voice: "clean up the character sheet"): saved only if ≥97% of the old body's distinct content words survive (old headings may be renamed; content may move into headings); undoable
 - [x] Answers see the user's recent verbatim words in the project ("where were we?", "what did I say last time about…")
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript

@@ -108,6 +108,10 @@ function createAgent({ storage, llm, config }) {
       current = `id=${p.id} name=${p.name}\n${String(p.instructions || '').trim() ? `The user's standing instructions for this project (use them to choose and name documents):\n${String(p.instructions).trim().slice(0, 1500)}\n` : ''}Its documents:\n${await docsText(projectId)}`;
       if (docId) current += `\nThe user currently has document "${docId}" open.`;
     }
+    // The Inbox holds ideas not tied to a project yet; show its structure too, so "move the tea idea from
+    // the inbox to DesignJoy" can name the exact section.
+    const inbox = (await storage.listProjects()).find((x) => x.name === 'Inbox' && x.id !== projectId);
+    if (inbox) current += `\n\nINBOX PROJECT (id=${inbox.id}) documents:\n${await docsText(inbox.id)}`;
     const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;
     return llm.chatJSON({ system: prompts.ROUTER, user, model: config.openai && config.openai.routerModel });
   }
@@ -296,39 +300,57 @@ function createAgent({ storage, llm, config }) {
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];
   }
 
-  /** Move whole sections between documents, verbatim (router names source, sections and destination). */
+  /**
+   * Move whole sections between documents, verbatim (router names source, sections and destination).
+   * The destination may be in another project (e.g. from the Inbox to DesignJoy): moveTo.projectId + docTitle.
+   */
   async function moveContent(project, decision, result) {
-    const src = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
     const headings = (decision.sectionHints || []).filter(Boolean);
     const dest = decision.moveTo || {};
-    if (!src || !headings.length || !(dest.docId || dest.newDocTitle)) {
+    let src = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+    if (!src && headings.length) {
+      // No (valid) source doc named: take the document that actually has one of the named sections.
+      for (const d of project.docs) {
+        const { content } = await storage.getDoc(project.id, d.id);
+        if (parseDoc(content).sections.some((x) => headings.some((h) => normalizeHeading(h) === normalizeHeading(x.heading)))) { src = { docId: d.id }; break; }
+      }
+    }
+    const otherProject = dest.projectId && dest.projectId !== project.id && (await storage.hasProject(dest.projectId)) ? await storage.getProject(dest.projectId) : null;
+    if (!src || !headings.length || !(dest.docId || dest.newDocTitle || (otherProject && dest.docTitle))) {
       result.reply = 'I couldn\'t tell exactly what to move where. Say which section, from which document, to which document.';
       return;
     }
+    const destProject = otherProject || project;
     const destId = await withLock('__structure__', async () => {
-      if (dest.docId && project.docs.some((d) => d.id === dest.docId)) return dest.docId;
-      const title = dest.newDocTitle || dest.docId;
-      const existing = (await storage.listDocs(project.id)).find((d) => d.title.toLowerCase() === String(title).toLowerCase());
-      return (existing || (await storage.createDoc(project.id, { title }))).id;
+      const docs = await storage.listDocs(destProject.id);
+      if (!otherProject && dest.docId && docs.some((d) => d.id === dest.docId)) return dest.docId;
+      const title = otherProject ? dest.docTitle : dest.newDocTitle || dest.docId;
+      const existing = docs.find((d) => d.title.toLowerCase() === String(title).trim().toLowerCase());
+      return (existing || (await storage.createDoc(destProject.id, { title: String(title).trim() }))).id;
     });
-    if (destId === src.docId) { result.reply = 'That content is already in that document.'; return; }
+    if (!otherProject && destId === src.docId) { result.reply = 'That content is already in that document.'; return; }
     // Lock both docs in a fixed order to avoid deadlocks with concurrent moves.
-    const [a, b] = [src.docId, destId].sort();
-    await withLock(`${project.id}/${a}`, () => withLock(`${project.id}/${b}`, async () => {
+    const [a, b] = [`${project.id}/${src.docId}`, `${destProject.id}/${destId}`].sort();
+    await withLock(a, () => withLock(b, async () => {
       const from = await storage.getDoc(project.id, src.docId);
-      const to = await storage.getDoc(project.id, destId);
+      const to = await storage.getDoc(destProject.id, destId);
       const r = moveSections(from.content, to.content, headings);
       if (!r.moved.length) {
         result.reply = `I didn't find ${headings.map((h) => `"${h}"`).join(', ')} in ${from.meta.title}.`;
         return;
       }
       // Write the destination first: if anything fails in between, content is duplicated, never lost.
-      const savedTo = await storage.saveDoc(project.id, destId, r.to);
+      const savedTo = await storage.saveDoc(destProject.id, destId, r.to);
       const savedFrom = await storage.saveDoc(project.id, src.docId, r.from);
-      result.undo = { [destId]: savedTo.savedVersion, [src.docId]: savedFrom.savedVersion };
-      for (const h of r.moved) result.edits.push({ docId: destId, docTitle: to.meta.title, op: 'move', heading: h });
-      result.focusDocId = destId;
-      result.reply = `Moved ${r.moved.map((h) => `"${h}"`).join(', ')} from ${from.meta.title} to ${to.meta.title}.`;
+      if (otherProject) {
+        result.undo = { [src.docId]: savedFrom.savedVersion };
+        result.undoOther = [{ projectId: destProject.id, docId: destId, version: savedTo.savedVersion }];
+      } else {
+        result.undo = { [destId]: savedTo.savedVersion, [src.docId]: savedFrom.savedVersion };
+      }
+      for (const h of r.moved) result.edits.push({ docId: destId, docTitle: `${otherProject ? `${destProject.name} / ` : ''}${to.meta.title}`, op: 'move', heading: h, projectId: destProject.id });
+      result.focusDocId = otherProject ? null : destId;
+      result.reply = `Moved ${r.moved.map((h) => `"${h}"`).join(', ')} from ${from.meta.title} to ${otherProject ? `${destProject.name} › ` : ''}${to.meta.title}.`;
     }));
   }
 
