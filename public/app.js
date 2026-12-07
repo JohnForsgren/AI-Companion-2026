@@ -109,6 +109,24 @@ function addMeta(el, result) {
     meta.append(' · ', chip);
   }
   for (const err of result.errors || []) meta.append(` · ⚠ ${err}`);
+  const undo = Object.entries(result.undo || {});
+  if (undo.length && result.projectId) {
+    const b = document.createElement('span');
+    b.className = 'chip';
+    b.textContent = '↶ Undo';
+    b.title = 'Put the documents back to how they were before this message';
+    b.onclick = async () => {
+      if (b.dataset.done) return;
+      if (!confirm('Undo this message\'s changes? Documents go back to how they were before it. Later changes to the same documents are undone too, but everything stays in History.')) return;
+      try {
+        for (const [docId, version] of undo) await api(`/api/projects/${result.projectId}/docs/${docId}/restore`, { method: 'POST', body: { version } });
+        b.textContent = 'Undone ✓';
+        b.dataset.done = '1';
+        await loadProjects();
+      } catch (e) { banner(`Undo failed: ${e.message}`, 'error'); }
+    };
+    meta.append(' · ', b);
+  }
   el.appendChild(meta);
 }
 

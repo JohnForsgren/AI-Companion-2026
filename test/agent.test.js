@@ -370,3 +370,19 @@ test('a long monologue is compiled part by part, each part seeing the updated do
   for (let i = 1; i <= r.parts; i++) assert.match(content, new RegExp(`point from part ${i}`));
   assert.equal(storage.listTranscripts(p.id)[0].text, text, 'the raw transcript stays whole');
 });
+
+test('undo info: each changed doc maps to the version saved before this message; restoring it undoes the message', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- From York\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] },
+    compile: { edits: [{ op: 'append', heading: 'Jessica', content: '- WRONG PLACE' }], docSummary: 'x', notes: '' },
+    ack: { reply: 'ok' },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'something', sessionId: 's-undo', projectId: p.id });
+  assert.ok(r.undo && r.undo[d.id], 'undo version returned');
+  assert.match(storage.getDoc(p.id, d.id).content, /WRONG PLACE/);
+  storage.restoreVersion(p.id, d.id, r.undo[d.id]);
+  assert.equal(storage.getDoc(p.id, d.id).content, '# Characters\n\n## Jessica\n\n- From York\n');
+});

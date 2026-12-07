@@ -16,6 +16,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Tests (18, mocked OpenAI) + mock dev server + headless UI check
 - [ ] **Live test with the owner's real API key and real (Swedish + English) speech**, then tune the prompts on the results
 - [x] Restore a previous version from the UI (History dropdown → preview → Restore; the restore itself is undoable)
+- [x] ↶ Undo on each reply that changed documents (restores the version saved before that message)
 
 ## M1.5: Reliability (nothing is ever lost)
 - [x] Safety net: if the router mislabels real content as chat/question, the answer step flags it (`captureSuggested`) and it's compiled too

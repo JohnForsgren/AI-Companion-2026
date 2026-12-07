@@ -255,7 +255,8 @@ class DriveStorage {
   async _saveDoc(pid, docId, content, { summary } = {}) {
     const { e, meta } = await this._docMeta(pid, docId);
     const prev = await this._readDoc(e, meta);
-    if (prev === content && summary === undefined) return meta;
+    if (prev === content && summary === undefined) return { ...meta, savedVersion: null };
+    let savedVersion = null;
     if (prev !== content) {
       // Strictly increasing version names, even for several saves within one millisecond.
       let t = Date.now();
@@ -263,13 +264,14 @@ class DriveStorage {
       this.lastVersionMs = t;
       const version = `${stamp(new Date(t))}.md`;
       await this._createFile(`${docId} ${version}`, await this._historyFolder(e), { aicHist: `${pid}/${docId}`, aicVersion: version }, prev);
+      savedVersion = version;
       await this._updateText(meta.fileId, content);
     }
     meta.updatedAt = new Date().toISOString();
     meta.sections = sectionsOf(content);
     if (summary !== undefined && summary !== null) meta.summary = String(summary);
     await this._saveMeta(e);
-    return meta;
+    return { ...meta, savedVersion };
   }
 
   async _versions(pid, docId) {

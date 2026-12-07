@@ -19,7 +19,8 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 - **Meeting mode** (toggle next to the mic).
 - Drive: documents deleted in Drive are recreated (last content / newest version).
 - Long monologues are compiled part by part (~900 words each).
-- Tests: `npm test` → 75/75. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- ↶ Undo per message (saveDoc now returns `savedVersion`, the pre-save history entry).
+- Tests: `npm test` → 76/76. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

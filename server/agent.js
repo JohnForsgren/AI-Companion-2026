@@ -119,10 +119,12 @@ function createAgent({ storage, llm, config }) {
       md = r.markdown;
       applied.push({ docId, docTitle: meta.title, ...r.applied });
     }
+    let undoVersion = null;
     if (applied.length || (result.docSummary && result.docSummary !== meta.summary)) {
-      await storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
+      const saved = await storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
+      undoVersion = (saved && saved.savedVersion) || null;
     }
-    return { applied, notes: result.notes || '' };
+    return { applied, notes: result.notes || '', undoVersion };
   }
 
   async function answer(project, decision, text, conv, intent) {
@@ -167,6 +169,9 @@ function createAgent({ storage, llm, config }) {
           // Read → compile → write must not interleave with another message editing the same doc.
           const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints));
           result.edits.push(...r.applied);
+          // Undo = restore the version saved before this message's FIRST change to the doc.
+          result.undo = result.undo || {};
+          if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
           if (r.notes) notes.push(r.notes);
         } catch (e) {
           result.errors.push(`Could not update ${t}${parts.length > 1 ? ` (part ${i + 1})` : ''}: ${e.message}`);
@@ -201,7 +206,8 @@ function createAgent({ storage, llm, config }) {
     const applied = await withLock(`${project.id}/${docId}`, async () => {
       const { content, meta } = await storage.getDoc(project.id, docId);
       const r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
-      await storage.saveDoc(project.id, docId, r.markdown);
+      const saved = await storage.saveDoc(project.id, docId, r.markdown);
+      if (saved && saved.savedVersion) result.undo = { ...(result.undo || {}), [docId]: saved.savedVersion };
       return { docId, docTitle: meta.title, ...r.applied };
     });
     result.edits.push(applied);

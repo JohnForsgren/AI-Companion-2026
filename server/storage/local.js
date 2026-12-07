@@ -139,6 +139,7 @@ class LocalStorage {
     const meta = p.docs.find((d) => d.id === docId);
     if (!meta) throw Object.assign(new Error(`Document not found: ${docId}`), { status: 404 });
     const file = path.join(this._pdir(pid), 'docs', `${safeId(docId)}.md`);
+    let savedVersion = null;
     if (fs.existsSync(file)) {
       const prev = fs.readFileSync(file, 'utf8');
       if (prev === content && summary === undefined) return meta;
@@ -146,13 +147,15 @@ class LocalStorage {
       let t = new Date();
       while (fs.existsSync(path.join(hdir, `${stamp(t)}.md`))) t = new Date(t.getTime() + 1); // never overwrite an old version
       writeFileAtomic(path.join(hdir, `${stamp(t)}.md`), prev);
+      savedVersion = `${stamp(t)}.md`;
     }
     writeFileAtomic(file, content);
     meta.updatedAt = new Date().toISOString();
     meta.sections = sectionsOf(content);
     if (summary !== undefined && summary !== null) meta.summary = String(summary);
     this._saveProject(p);
-    return meta;
+    // savedVersion = the history entry holding the content *before* this save (for undo).
+    return { ...meta, savedVersion };
   }
 
   listHistory(pid, docId) {
