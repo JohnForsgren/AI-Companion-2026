@@ -2,6 +2,10 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
+## 2026-12-08: Concurrency
+- Compile is read → LLM (seconds) → write. Two messages for the same doc would silently lose one edit. `server/lock.js` (keyed in-process mutex) serializes per `project/doc`; project/doc *creation* is serialized under `__structure__`; DriveStorage serializes writes per project (`project.json` is read-modify-write). The test `concurrent messages ... never lose` fails without the lock (verified).
+- Single server process assumed. If we ever run several instances against one Drive, this needs Drive-side revision checks (ETags) instead.
+
 ## 2026-12-07: Drive storage design
 - **Markdown files, not Google Docs.** Exact round-trip of our section format, readable in Drive, no conversion loss. A Google Doc export can come later.
 - Drive objects are found by `appProperties` (aicRoot / aicKind=project / aicDoc / aicHist), never by name, so renames in Drive don't break anything. drive.file only sees app-created files, which is exactly what we query.

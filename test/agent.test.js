@@ -167,3 +167,43 @@ test('navigate intent opens a document without any extra LLM call or edit', asyn
   assert.equal(llm.calls.length, 1);
   assert.equal(storage.listHistory(p.id, d.id).length, 0);
 });
+
+test('concurrent messages to the same document never lose each other\'s edits', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n' });
+  const llm = {
+    configured: () => true,
+    async chatJSON({ system, user }) {
+      if (system === prompts.ROUTER) return { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] };
+      if (system === prompts.COMPILE) {
+        const fact = /NEW MESSAGE FROM THE USER \(compile this\):\n(.*)$/s.exec(user)[1].trim();
+        await new Promise((r) => setTimeout(r, fact.includes('York') ? 60 : 5)); // first call is slower
+        return { edits: [{ op: 'append', heading: 'Jessica', content: `- ${fact}` }], docSummary: 'People', notes: '' };
+      }
+      return { reply: 'ok' };
+    },
+  };
+  const agent = createAgent({ storage, llm, config });
+  await Promise.all([
+    agent.handleMessage({ text: 'She grew up in York', sessionId: 's-c1', projectId: p.id }),
+    agent.handleMessage({ text: 'She is left-handed', sessionId: 's-c2', projectId: p.id }),
+  ]);
+  const content = storage.getDoc(p.id, d.id).content;
+  assert.match(content, /York/);
+  assert.match(content, /left-handed/);
+});
+
+test('concurrent messages creating the same new project/doc do not create duplicates', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({
+    router: { project: { action: 'create', name: 'New Thing' }, intent: 'capture', targets: [{ newDocTitle: 'Overview' }] },
+    compile: { edits: [{ op: 'append', heading: 'Notes', content: 'x' }], docSummary: '', notes: '' },
+    ack: { reply: 'ok' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  await Promise.all([1, 2, 3].map((i) => agent.handleMessage({ text: `idea ${i}`, sessionId: `s-d${i}` })));
+  const ps = storage.listProjects();
+  assert.equal(ps.length, 1);
+  assert.equal(ps[0].docs.length, 1);
+});

@@ -210,6 +210,10 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
   };
 }
 
+function isLoopback(host) {
+  return ['127.0.0.1', 'localhost', '::1'].includes(String(host));
+}
+
 function start(overrides = {}) {
   const config = loadConfig(overrides);
   const localStorage = new LocalStorage(config.dataDir);
@@ -218,8 +222,12 @@ function start(overrides = {}) {
   const llm = createOpenAI(config.openai);
   const agent = createAgent({ storage, llm, config });
   const server = http.createServer(createApp({ config, storage, llm, agent, google, localStorage }));
-  if (config.host !== '127.0.0.1' && config.host !== 'localhost' && !config.appToken) {
-    console.warn('WARNING: listening on a network interface without APP_TOKEN. Anyone on your network can use your OpenAI key. Set APP_TOKEN in .env.');
+  if (!isLoopback(config.host) && !config.appToken) {
+    // Refuse rather than warn: anyone on the network could otherwise spend the owner's OpenAI credit
+    // and read all documents.
+    console.error(`Refusing to start: HOST=${config.host} makes the app reachable from other devices, but APP_TOKEN is empty. Set APP_TOKEN in .env (any long random text), or use HOST=127.0.0.1.`);
+    process.exitCode = 1;
+    return null;
   }
   server.listen(config.port, config.host, () => {
     console.log(`AI Companion running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
@@ -231,4 +239,4 @@ function start(overrides = {}) {
 
 if (require.main === module) start();
 
-module.exports = { createApp, start, importLocalIntoDrive };
+module.exports = { createApp, start, importLocalIntoDrive, isLoopback };

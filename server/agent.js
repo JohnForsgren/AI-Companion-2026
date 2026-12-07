@@ -8,6 +8,7 @@
 
 const prompts = require('./prompts');
 const { applyEdit, contextView } = require('./markdown');
+const { createLocks } = require('./lock');
 
 const MAX_TARGETS = 3;
 
@@ -19,6 +20,7 @@ function recentTurnsText(conv, n = 8) {
 
 function createAgent({ storage, llm, config }) {
   const maxChars = config.maxDocCharsInContext || 40000;
+  const withLock = createLocks();
 
   async function projectsText() {
     const ps = await storage.listProjects();
@@ -122,7 +124,7 @@ function createAgent({ storage, llm, config }) {
     const conv = await storage.getConversation(sessionId);
     const decision = await route({ text, conv, projectId, docId });
     const intent = ['capture', 'question', 'show', 'chat', 'navigate'].includes(decision.intent) ? decision.intent : 'capture';
-    const project = await resolveProject(decision, projectId);
+    const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
@@ -135,7 +137,7 @@ function createAgent({ storage, llm, config }) {
       result.focusHeading = (decision.sectionHints || [])[0] || null;
       result.reply = project ? `Opened ${docTitle ? `${docTitle} in ` : ''}${project.name}.` : "I couldn't find that project.";
     } else if (intent === 'capture' && project) {
-      let targets = await resolveTargets(project, decision, true);
+      let targets = await withLock('__structure__', () => resolveTargets(project, decision, true));
       if (!targets.length) {
         // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
         const fresh = await storage.getProject(project.id);
@@ -146,7 +148,8 @@ function createAgent({ storage, llm, config }) {
       const notes = [];
       for (const t of targets) {
         try {
-          const r = await compileInto(fresh, t, text, conv, decision.sectionHints);
+          // Read → compile → write must not interleave with another message editing the same doc.
+          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, text, conv, decision.sectionHints));
           result.edits.push(...r.applied);
           if (r.notes) notes.push(r.notes);
         } catch (e) {

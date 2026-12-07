@@ -14,6 +14,7 @@ const sectionsOf = (md) => parseDoc(md).sections.map((x) => x.heading).slice(0, 
 // stay LOCAL (delegated to LocalStorage): they are the safety copy and must work even when Drive is down.
 
 const { slugify } = require('./local');
+const { createLocks } = require('../lock');
 
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
@@ -39,7 +40,8 @@ class DriveStorage {
     this.fetch = fetchImpl;
     this.rootId = null;
     this.projects = null; // pid -> { meta, folderId, metaFileId }
-    this.content = new Map(); // fileId -> { text } small cache of document bodies we wrote/read
+    this.content = new Map(); // fileId -> text, small cache of document bodies we wrote/read
+    this.withLock = createLocks(); // serialize writes per project (project.json is read-modify-write)
   }
 
   async _call(url, init = {}, attempt = 0) {
@@ -148,7 +150,11 @@ class DriveStorage {
     return (await this._entry(pid)).meta;
   }
 
-  async createProject({ name, description = '' }) {
+  createProject(opts) {
+    return this.withLock('__projects__', () => this._createProject(opts));
+  }
+
+  async _createProject({ name, description = '' }) {
     if (!String(name || '').trim()) throw httpError('Project name required', 400);
     const map = await this._load(true);
     const base = slugify(name);
@@ -163,7 +169,11 @@ class DriveStorage {
     return meta;
   }
 
-  async updateProject(pid, patch) {
+  updateProject(pid, patch) {
+    return this.withLock(pid, () => this._updateProject(pid, patch));
+  }
+
+  async _updateProject(pid, patch) {
     const e = await this._entry(pid);
     if (patch.name) e.meta.name = String(patch.name).trim();
     if (patch.description !== undefined) e.meta.description = String(patch.description);
@@ -174,7 +184,11 @@ class DriveStorage {
     return (await this._entry(pid)).meta.docs;
   }
 
-  async createDoc(pid, { title, summary = '', content }) {
+  createDoc(pid, opts) {
+    return this.withLock(pid, () => this._createDoc(pid, opts));
+  }
+
+  async _createDoc(pid, { title, summary = '', content }) {
     if (!String(title || '').trim()) throw httpError('Document title required', 400);
     const e = await this._entry(pid);
     const base = slugify(title);
@@ -209,7 +223,11 @@ class DriveStorage {
     return e.historyFolderId;
   }
 
-  async saveDoc(pid, docId, content, { summary } = {}) {
+  saveDoc(pid, docId, content, opts = {}) {
+    return this.withLock(pid, () => this._saveDoc(pid, docId, content, opts));
+  }
+
+  async _saveDoc(pid, docId, content, { summary } = {}) {
     const { e, meta } = await this._docMeta(pid, docId);
     const prev = await this._readText(meta.fileId, { fresh: true });
     if (prev === content && summary === undefined) return meta;

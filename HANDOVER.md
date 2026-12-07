@@ -8,14 +8,15 @@ _Last updated: 2026-12-08 ~00:00 CET, end of Session 1 (interactive with the own
 - **Compile eval harness:** `scripts/eval-compile.js` + 5 speech fixtures. Live mode needs `OPENAI_API_KEY` and `ALLOW_AGENT_API_CALLS=true` in .env.
 - Also done: plain-language OpenAI errors; section index for the router; voice navigation (`navigate` intent).
 - **M5 plugin built:** `server/mcp.js` (MCP over stdio); README has the Claude Desktop config. Not yet tried in the owner's Claude Desktop.
-- Tests: `npm test` → 49/49. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Self-review fixes: concurrency locks, refuse network binding without APP_TOKEN.
+- Tests: `npm test` → 52/52. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
 1. **If a real key is available:** run `node scripts/eval-compile.js`, read the compiled docs critically, and tune `server/prompts.js` until all 5 fixtures pass. Also check that the device shell can reach api.openai.com. Record results in INSIGHTS. **If there's no key:** skip, but do a careful self-review of the prompts against VISION §2.3 with the mock, and add 3 more tricky fixtures (e.g. the user dictates a list then reorders it; a long monologue touching 3 documents; a correction of something said in an *earlier* message).
 2. **M3 leftovers:** optional spoken replies (OpenAI TTS, toggle in settings) and a custom system prompt per project (e.g. "act as a story editor").
 3. **Phone access without extra work for the owner:** research the least-effort HTTPS option (QUESTIONS Q2) and prepare it fully (scripts + exact steps), so the owner only has to approve or click once.
-4. **Strict self-review** of everything built on 2026-12-07 (it was built fast): data-loss paths, error handling, Drive edge cases, UI on a phone-sized screen.
+4. **Continue the strict self-review** (started: concurrency and network-exposure fixed). Still to look at: Drive edge cases (a doc deleted in Drive, quota errors), UI on a phone-sized screen, very long conversations (context size), router mistakes (e.g. capture wrongly classified as chat: should the agent then still keep the content?).
 
 ## Known issues / caveats
 - On a phone, the mic needs HTTPS (QUESTIONS Q2). PC/localhost works.

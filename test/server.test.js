@@ -156,3 +156,19 @@ test('Drive mode: health, sign-in callback, import of local projects', async (t)
   assert.equal(bad.status, 302);
   assert.match(bad.headers.get('location'), /^\/\?drive_error=.*expired/);
 });
+
+test('refuses to listen on the network without APP_TOKEN', () => {
+  const { start } = require('../server/server');
+  const prev = process.exitCode;
+  const errors = [];
+  const orig = console.error;
+  console.error = (m) => errors.push(m);
+  try {
+    const srv = start({ HOST: '0.0.0.0', APP_TOKEN: '', PORT: '0', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'aic-ref-')) });
+    assert.equal(srv, null);
+    assert.match(errors.join(' '), /Refusing to start/);
+  } finally {
+    console.error = orig;
+    process.exitCode = prev;
+  }
+});
