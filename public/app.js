@@ -461,9 +461,36 @@ async function speakReply(text) {
 }
 
 // ---------- Sending messages ----------
+// Unsent messages survive reloads: kept in localStorage until the server has accepted them.
+const pendingTexts = {
+  all: () => store.get('pendingTexts', []),
+  add(text, source) { const id = `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all(), { id, text, source, at: new Date().toISOString() }]); return id; },
+  remove(id) { store.set('pendingTexts', this.all().filter((x) => x.id !== id)); },
+};
+
+function offerUnsentTexts() {
+  for (const p of pendingTexts.all()) {
+    $('emptyHint')?.remove();
+    const el = document.createElement('div');
+    el.className = 'msg assistant';
+    el.textContent = `Unsent message from ${new Date(p.at).toLocaleString()}: "${p.text.slice(0, 160)}${p.text.length > 160 ? '…' : ''}" `;
+    const go = document.createElement('button');
+    go.className = 'btn small primary';
+    go.textContent = 'Send now';
+    go.onclick = () => { el.remove(); pendingTexts.remove(p.id); sendMessage(p.text, p.source); };
+    const drop = document.createElement('button');
+    drop.className = 'btn small ghost';
+    drop.textContent = 'Discard';
+    drop.onclick = () => { if (confirm('Discard this message?')) { pendingTexts.remove(p.id); el.remove(); } };
+    el.append(document.createElement('br'), go, ' ', drop);
+    $('messages').appendChild(el);
+  }
+}
+
 async function sendMessage(text, source = 'text') {
   text = text.trim();
   if (!text || state.busy) return;
+  const pendingId = pendingTexts.add(text, source);
   state.busy = true;
   setBusy(true);
   addMessage('user', text);
@@ -473,6 +500,7 @@ async function sendMessage(text, source = 'text') {
       method: 'POST',
       body: { text, source, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined },
     });
+    pendingTexts.remove(pendingId);
     pending.classList.remove('pending');
     pending.textContent = result.reply || '(no reply)';
     addMeta(pending, result);
@@ -502,7 +530,7 @@ async function sendMessage(text, source = 'text') {
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry';
-    retry.onclick = () => { pending.remove(); state.busy = false; sendMessage(text, source); };
+    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source); };
     pending.appendChild(document.createElement('br'));
     pending.appendChild(retry);
   } finally {
@@ -940,7 +968,7 @@ async function init(first = true) {
       return;
     } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
-    if (first) checkUnsentRecordings();
+    if (first) { checkUnsentRecordings(); offerUnsentTexts(); }
   } catch (e) {
     if (/token/i.test(e.message)) { banner('This server needs an access token. Open ⚙ Settings.', 'error'); if (first) $('openSettings').click(); }
     else banner(`Cannot reach the server: ${e.message}`, 'error');

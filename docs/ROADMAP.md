@@ -20,6 +20,8 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] ↶ Undo on each reply that changed documents (restores the version saved before that message)
 
 ## M1.5: Reliability (nothing is ever lost)
+- [x] Unsent typed (and transcribed) messages are kept in the browser until the server accepts them; offered again after a reload
+- [x] Content that fits no project goes to an Inbox project (never only into the transcript)
 - [x] Safety net: if the router mislabels real content as chat/question, the answer step flags it (`captureSuggested`) and it's compiled too
 - [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
 - [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined

@@ -241,6 +241,10 @@ function createAgent({ storage, llm, config }) {
       ? { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] }
       : await route({ text, conv, projectId, docId });
     if (mode === 'meeting' && (!decision.project || decision.project.action === 'none')) decision.project = { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
+    // Content that belongs to no project goes to an Inbox project, never only into the transcript.
+    if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
+      decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
+    }
     const intent = ['capture', 'question', 'show', 'chat', 'navigate'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });

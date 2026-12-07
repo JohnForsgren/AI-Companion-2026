@@ -400,3 +400,18 @@ test('answers see what the user said recently in the project (verbatim), not oth
   assert.doesNotMatch(ans, /quarterly budget/);
   assert.doesNotMatch(ans.split('WHAT THE USER SAID RECENTLY')[1].split('RECENT CONVERSATION')[0], /where were we\?/);
 });
+
+test('captured content with no matching project lands in an Inbox project (never only the transcript)', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({
+    router: { project: { action: 'none' }, intent: 'capture', targets: [{ newDocTitle: 'Ideas' }] },
+    compile: { edits: [{ op: 'append', heading: 'Random', content: '- Buy a better microphone' }], docSummary: '', notes: '' },
+    ack: { reply: 'Noted in your Inbox.' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'I should buy a better microphone', sessionId: 's-inbox' });
+  assert.equal(r.projectName, 'Inbox');
+  assert.match(storage.getDoc(r.projectId, r.focusDocId).content, /better microphone/);
+  const r2 = await agent.handleMessage({ text: 'and new headphones', sessionId: 's-inbox' });
+  assert.equal(r2.projectId, r.projectId, 'the same Inbox is reused');
+});
