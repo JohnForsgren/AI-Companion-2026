@@ -820,14 +820,20 @@ function wire() {
   // records while held and sends on release. Space bar does the same on a PC when not typing.
   let holdTimer = null;
   let holding = false;
+  let pressed = false;
   let startedByPress = false;
   const press = async () => {
+    pressed = true;
     holding = false;
     startedByPress = !rec.mr;
+    // Start the hold timer BEFORE awaiting the microphone (which can take a while the first time):
+    // a quick tap that is released meanwhile must never turn into a "hold".
+    clearTimeout(holdTimer);
+    holdTimer = setTimeout(() => { if (pressed && rec.mr) { holding = true; $('recStatus').textContent = 'Recording, release to send'; } }, 350);
     if (startedByPress) await startRecording();
-    holdTimer = setTimeout(() => { if (rec.mr) { holding = true; $('recStatus').textContent = 'Recording, release to send'; } }, 350);
   };
   const release = async () => {
+    pressed = false;
     clearTimeout(holdTimer);
     if (holding) { holding = false; await finishRecording(); return; }
     if (!startedByPress && rec.mr) togglePause(); // short tap on a running recording = pause/resume

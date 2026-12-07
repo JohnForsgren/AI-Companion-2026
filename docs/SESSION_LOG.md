@@ -27,3 +27,4 @@
 - (cont.) Tidy up / reorganize: REORGANIZE prompt, coverage check (old body words vs whole new doc), API + voice intent + button, undoable. 81/81 tests; browser check OK.
 - (cont.) Voice "move" intent: verbatim section move between docs (moveSections), destination written first, both undoable; README usage list updated. 84/84 tests.
 - (cont.) Drive: 30 s TTL cache for the project listing (the router lists projects on every message); unknown ids force a real reload. 85/85 tests.
+- (cont.) Fixed a tap/hold race in hold-to-talk (a quick tap during a slow first microphone start could turn into a "hold" and auto-send later), found by the full browser regression run. Forced-sleep script added (scripts/windows/sleep-schedule.ps1). All browser checks pass. End of session 1 (~23:50); the next run is 02:31.
