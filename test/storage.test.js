@@ -55,3 +55,18 @@ test('project ids are unique and slugged (Swedish characters)', () => {
   assert.equal(a.id, 'bok-om-asa-jessica');
   assert.equal(b.id, 'bok-om-asa-jessica-2');
 });
+
+test('writeFileAtomic retries a rename that Windows refuses while another program holds the file', () => {
+  const { writeFileAtomic } = require('../server/storage/local');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-atomic-'));
+  const file = path.join(dir, 'doc.md');
+  let n = 0;
+  const flaky = (a, b) => { n += 1; if (n < 3) throw Object.assign(new Error('locked'), { code: 'EPERM' }); fs.renameSync(a, b); };
+  writeFileAtomic(file, 'hello', { renameImpl: flaky });
+  assert.equal(fs.readFileSync(file, 'utf8'), 'hello');
+  assert.equal(n, 3);
+  // A permanent failure throws and leaves no temp file behind.
+  assert.throws(() => writeFileAtomic(file, 'x', { renameImpl: () => { throw Object.assign(new Error('nope'), { code: 'EBUSY' }); }, attempts: 2 }), /nope/);
+  assert.deepEqual(fs.readdirSync(dir), ['doc.md']);
+  assert.equal(fs.readFileSync(file, 'utf8'), 'hello');
+});

@@ -24,11 +24,30 @@ function slugify(s) {
   return slug || 'item';
 }
 
-function writeFileAtomic(file, data) {
+const sleepSync = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const RETRY_CODES = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+/**
+ * Write via a temp file + rename, so a crash never leaves a half-written document. On Windows, the rename
+ * fails with EPERM/EBUSY while another program (antivirus, OneDrive, an editor) briefly holds the target,
+ * so it is retried for up to ~2 s before giving up. `renameImpl` is injectable for tests.
+ */
+function writeFileAtomic(file, data, { renameImpl = fs.renameSync, attempts = 8 } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, data);
-  fs.renameSync(tmp, file);
+  for (let i = 0; ; i++) {
+    try {
+      renameImpl(tmp, file);
+      return;
+    } catch (e) {
+      if (!RETRY_CODES.has(e.code) || i >= attempts - 1) {
+        try { fs.unlinkSync(tmp); } catch { /* best effort */ }
+        throw e;
+      }
+      sleepSync(25 * 2 ** Math.min(i, 4));
+    }
+  }
 }
 
 function readJson(file, fallback) {
@@ -223,4 +242,4 @@ class LocalStorage {
   }
 }
 
-module.exports = { LocalStorage, slugify };
+module.exports = { LocalStorage, slugify, writeFileAtomic };
