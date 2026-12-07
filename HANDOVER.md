@@ -1,6 +1,6 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-08 ~00:55 CET, end of Session 1 (interactive with the owner, then building)._
+_Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 
 ## Where things stand
 - **M1 is done** (see docs/ROADMAP.md): push-to-talk PWA → OpenAI transcription → router → compile into Markdown project documents (scoped context, shrink guard) → short reply; "show me" → on-screen panel; raw transcripts kept verbatim; **version history with undoable restore**; **crash-safe recording** (chunks in IndexedDB, unsent recordings offered after a reload, retry on failure); **long recordings** in 10-min segments.
@@ -11,7 +11,8 @@ _Last updated: 2026-12-08 ~00:55 CET, end of Session 1 (interactive with the own
 - Self-review fixes: concurrency locks, refuse network binding without APP_TOKEN.
 - Also: capture safety net for misrouted content; standing instructions per project (UI ✎).
 - Also: spoken replies (Settings → read replies aloud).
-- Tests: `npm test` → 56/56. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Also: **completeness check** (transcripts vs documents → missing items with one-click add) and **import** of .md/.txt/.docx files.
+- Tests: `npm test` → 62/62. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

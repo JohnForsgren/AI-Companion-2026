@@ -68,4 +68,16 @@ const ACK = `You are the conversational voice of a project companion. The user's
 
 Return ONLY a JSON object: { "reply": "<text>" }`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK };
+const AUDIT = `You are the COMPLETENESS CHECK of a voice-first project companion. You get the user's raw, verbatim transcripts for one project and the project's current documents. Find what the user SAID that is MISSING from the documents.
+
+Rules:
+- Only report concrete content: facts, ideas, decisions, details, examples, names, numbers, requirements. Ignore filler, greetings, meta talk ("can you hear me"), questions to the assistant, and things that are already in the documents in any wording.
+- Ignore content the user later corrected or abandoned (use the latest version).
+- Never invent. Each item must be backed by a short verbatim quote from the transcripts.
+- For each item, say where it belongs (an existing docId + section heading, or a new document title) and give the text to add, compiled in the user's own words (no summarizing, keep every detail).
+- At most 25 items, most important first. If nothing is missing, return an empty list.
+
+Return ONLY a JSON object:
+{ "missing": [ { "fact": "<one-line description>", "quote": "<verbatim quote>", "docId": "<existing doc id or null>", "newDocTitle": "<title if no doc fits, else null>", "heading": "<section heading>", "content": "<markdown to append>" } ] }`;
+
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT };

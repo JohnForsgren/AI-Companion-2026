@@ -25,6 +25,14 @@ const fake = async (url, init) => {
   const userMsg = body.messages[1].content.split('NEW MESSAGE').pop().split('USER (').pop();
   const wantsShow = /show|visa|list/i.test(userMsg);
   let content;
+  if (sys.includes('COMPLETENESS CHECK')) {
+    const docId = (/docId=([a-z0-9-]+)/.exec(body.messages[1].content) || [])[1] || null;
+    content = { missing: [
+      { fact: 'Jessica is left-handed', quote: 'and she is left-handed by the way', docId, heading: 'Jessica', content: '- Left-handed (comes back in chapter three)' },
+      { fact: 'Mentor Margaret Hale', quote: 'her mentor is Margaret Hale, a former sea captain', docId: null, newDocTitle: 'Supporting cast', heading: 'Margaret Hale', content: '- Former sea captain, seventy, very dry humour' },
+    ] };
+    return ok({ choices: [{ message: { content: JSON.stringify(content) } }] });
+  }
   if (sys.includes('routing step')) {
     content = wantsShow
       ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'show', targets: [{ docId: 'characters' }] }

@@ -252,3 +252,44 @@ test('per-project instructions reach compile and answer prompts, not other proje
   assert.match(llm.calls.find((c) => c.kind === 'compile').user, /strict story editor/);
   assert.doesNotMatch(llm.calls.find((c) => c.kind === 'answer').user, /story editor/);
 });
+
+test('completeness check: sends transcripts + docs, returns only usable items, and they can be applied', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- From York\n' });
+  storage.appendTranscript(p.id, { source: 'voice', text: 'Jessica is from York and she is left-handed' });
+  storage.appendTranscript(p.id, { source: 'voice-raw', text: 'raw duplicate that must be ignored' });
+  const llm = mockLLM({
+    answer: (user) => {
+      assert.match(user, /left-handed/);
+      assert.match(user, /From York/);
+      assert.doesNotMatch(user, /raw duplicate/);
+      return {
+        missing: [
+          { fact: 'Jessica is left-handed', quote: 'she is left-handed', docId: d.id, heading: 'Jessica', content: '- Left-handed' },
+          { fact: 'bad item without content', quote: 'x', docId: d.id, heading: 'Jessica', content: '' },
+          { fact: 'hallucinated doc id', quote: 'y', docId: 'nope', newDocTitle: 'Plot', heading: 'Ideas', content: 'Something' },
+        ],
+      };
+    },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.auditProject(p.id);
+  assert.equal(r.missing.length, 2);
+  assert.equal(r.missing[1].docId, null);
+  assert.equal(r.missing[1].newDocTitle, 'Plot');
+  await agent.applyUserEdit(p.id, r.missing[0]);
+  assert.match(storage.getDoc(p.id, d.id).content, /- From York\n\n- Left-handed/);
+  const created = await agent.applyUserEdit(p.id, r.missing[1]);
+  assert.equal(storage.getDoc(p.id, created.docId).meta.title, 'Plot');
+  await assert.rejects(agent.applyUserEdit(p.id, { docId: d.id, heading: '', content: 'x' }), /required/);
+});
+
+test('completeness check with no transcripts makes no LLM call', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Empty' });
+  const llm = mockLLM({});
+  const r = await createAgent({ storage, llm, config }).auditProject(p.id);
+  assert.deepEqual(r.missing, []);
+  assert.equal(llm.calls.length, 0);
+});

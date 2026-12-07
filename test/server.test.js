@@ -172,3 +172,17 @@ test('refuses to listen on the network without APP_TOKEN', () => {
     process.exitCode = prev;
   }
 });
+
+test('import endpoint creates a document from an uploaded file', async (t) => {
+  const { server, base, storage } = await startServer();
+  t.after(() => server.close());
+  const p = storage.createProject({ name: 'Imports' });
+  const docx = fs.readFileSync(path.join(__dirname, 'fixtures', 'sample.docx'));
+  const r = await fetch(`${base}/api/projects/${p.id}/import?filename=${encodeURIComponent('My Spec.docx')}`, { method: 'POST', body: docx });
+  assert.equal(r.status, 201);
+  const meta = await r.json();
+  assert.equal(meta.title, 'My Spec');
+  assert.match(storage.getDoc(p.id, meta.id).content, /## Core vision/);
+  const bad = await fetch(`${base}/api/projects/${p.id}/import?filename=x.pdf`, { method: 'POST', body: 'x' });
+  assert.equal(bad.status, 415);
+});

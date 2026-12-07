@@ -1,6 +1,6 @@
 # Session log (append-only, newest at the bottom)
 
-## 2026-12-07 21:30–23:00 CET: Session 1 (with owner, then unattended)
+## 2026-12-07 21:30 → ~02:15 CET: Session 1 (with owner, then building until the first scheduled run)
 - Read the owner's 3 Drive spec docs; wrote docs/VISION.md (condensed, with owner decisions).
 - Owner decisions: PWA, OpenAI for STT + LLM, Drive `drive.file` for storage (local store first), fresh session every 5 h, GitHub repo JohnForsgren/AI-Companion-2026 with a deploy key in `.git/claude/`.
 - Built M1 v0.1: zero-dependency Node server + PWA; push-to-talk with pause; transcription; router/compile/answer pipeline; section-level edits with shrink guard; history; transcripts; display panel.
@@ -8,8 +8,9 @@
 - Not yet tested with a real OpenAI key (owner must add `.env`).
 - 22:00–22:45: autonomy. Found that the RPA is Codex-only; reused the tested Claude Wake tool from Framegrid instead (my own sleep script removed). Live test of a fresh scheduled session after a timer wake: PASS. Recurring 5-hourly scheduled task + 15 Claude Wake entries set up until 2026-12-10 23:00. Pointer doc written in the RPA folder (CLAUDE-CONTINUATION.md); Framegrid weekly plan marked lower priority than AI Companion.
 - 22:45–23:15: building (after the preflight passed: a fresh scheduled session can do everything the runs need). Added version restore (API + UI), crash-safe recording (IndexedDB) + long-recording segments, the compile eval harness (5 fixtures), async storage and Google Drive storage (drive.file OAuth, Markdown files, history, local transcripts, import of local projects) with a simulated-Drive test suite. 36/36 tests; browser checks pass (test/ui).
-- 23:15–23:40: plain-language OpenAI errors (no retry on insufficient_quota), section index in doc metadata → router, `navigate` intent + UI. 44/44 tests.
-- 23:40–00:00: M5 plugin: MCP server over stdio (7 tools, in-order processing, compile guard on writes), README setup for Claude Desktop. 49/49 tests.
-- 00:00–00:20: self-review fixes: per-document locks so concurrent messages can't overwrite each other (negative control verified), locked project/doc creation (no duplicates), Drive writes serialized per project, and the server refuses HOST≠localhost without APP_TOKEN. 52/52 tests.
-- 00:20–00:40: capture safety net (answer step flags misrouted content → compiled too), per-project standing instructions (storage, prompts, ✎ dialog). Mobile browser check OK. 55/55 tests.
-- 00:40–00:55: spoken replies (TTS endpoint + setting; stops when recording starts). README usage notes. 56/56 tests. End of session 1; next run 02:31.
+- (cont.) plain-language OpenAI errors (no retry on insufficient_quota), section index in doc metadata → router, `navigate` intent + UI. 44/44 tests.
+- (cont.) M5 plugin: MCP server over stdio (7 tools, in-order processing, compile guard on writes), README setup for Claude Desktop. 49/49 tests.
+- (cont.) self-review fixes: per-document locks so concurrent messages can't overwrite each other (negative control verified), locked project/doc creation (no duplicates), Drive writes serialized per project, and the server refuses HOST≠localhost without APP_TOKEN. 52/52 tests.
+- (cont.) capture safety net (answer step flags misrouted content → compiled too), per-project standing instructions (storage, prompts, ✎ dialog). Mobile browser check OK. 55/55 tests.
+- (cont.) spoken replies (TTS endpoint + setting; stops when recording starts). README usage notes. 56/56 tests.
+- (cont.) completeness check (AUDIT prompt, /audit + /edit endpoints, UI with Add/Skip/Add all), file import (.md/.txt/.docx zero-dep reader, /import endpoint, UI). 62/62 tests; browser checks OK.

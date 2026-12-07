@@ -2,7 +2,7 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
-## 2026-12-08: Concurrency
+## 2026-12-07: Concurrency
 - Compile is read → LLM (seconds) → write. Two messages for the same doc would silently lose one edit. `server/lock.js` (keyed in-process mutex) serializes per `project/doc`; project/doc *creation* is serialized under `__structure__`; DriveStorage serializes writes per project (`project.json` is read-modify-write). The test `concurrent messages ... never lose` fails without the lock (verified).
 - Single server process assumed. If we ever run several instances against one Drive, this needs Drive-side revision checks (ETags) instead.
 

@@ -11,6 +11,7 @@ const { createOpenAI } = require('./openai');
 const { createAgent } = require('./agent');
 const { DriveStorage } = require('./storage/drive');
 const { createGoogleAuth } = require('./google/auth');
+const { importFile } = require('./importers');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -145,6 +146,14 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       const pid = parts[2];
       if (parts.length === 3 && m === 'GET') return send(res, 200, await storage.getProject(pid));
       if (parts.length === 3 && m === 'PATCH') return send(res, 200, await storage.updateProject(pid, await readJsonBody(req)));
+      if (parts[3] === 'import' && m === 'POST') {
+        const buf = await readBody(req, 15 * 1024 * 1024);
+        const { title, markdown } = importFile(url.searchParams.get('filename'), buf);
+        const meta = await storage.createDoc(pid, { title, content: markdown });
+        return send(res, 201, meta);
+      }
+      if (parts[3] === 'audit' && m === 'POST') return send(res, 200, await agent.auditProject(pid));
+      if (parts[3] === 'edit' && m === 'POST') return send(res, 200, await agent.applyUserEdit(pid, await readJsonBody(req)));
       if (parts[3] === 'transcripts' && m === 'GET') return send(res, 200, { entries: await storage.listTranscripts(pid, Number(url.searchParams.get('limit')) || 200) });
       if (parts[3] === 'docs') {
         if (parts.length === 4 && m === 'POST') {

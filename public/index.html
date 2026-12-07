@@ -64,6 +64,9 @@
           <select id="docSelect" title="Document"></select>
           <select id="historySelect" title="Earlier versions of this document" hidden></select>
           <button id="editDocBtn" class="btn ghost small" hidden>Edit</button>
+          <button id="importBtn" class="btn ghost small" title="Import existing documents (.md, .txt, .docx) into this project" hidden>Import</button>
+          <input id="importInput" type="file" accept=".md,.markdown,.txt,.docx" multiple hidden>
+          <button id="auditBtn" class="btn ghost small" title="Compare everything you said in this project with the documents and list what is missing" hidden>Check completeness</button>
         </div>
         <div id="versionBar" class="version-bar" hidden>
           <span id="versionLabel"></span>

@@ -36,6 +36,11 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Import an existing Drive file the user picks (Google Picker → per-file access)
 - [ ] Optional: also export as a Google Doc for nicer reading/sharing
 
+## M2.5: Never lose what was said, bring existing work in (added 2026-12-08)
+- [x] Completeness check: compares a project's raw transcripts with its documents and lists missing items (verbatim quote, target doc/section, compiled text) → Add / Skip / Add all (VISION: "checked against the original transcripts so no meaningful information is lost")
+- [x] Import existing documents into a project: .md / .txt verbatim, .docx via a zero-dependency reader (headings, lists, bold)
+- [ ] Import from Google Drive via the Picker (per-file access) once Drive is connected
+
 ## M3: Big projects and smoother voice navigation
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section

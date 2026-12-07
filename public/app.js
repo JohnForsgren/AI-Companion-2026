@@ -125,6 +125,8 @@ async function loadProjects() {
 
 async function loadDocs() {
   $('projectSettingsBtn').hidden = !state.projectId;
+  $('auditBtn').hidden = !state.projectId;
+  $('importBtn').hidden = !state.projectId;
   const sel = $('docSelect');
   sel.innerHTML = '';
   const p = state.projects.find((x) => x.id === state.projectId);
@@ -242,6 +244,59 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== name; });
   if (name === 'transcripts') renderTranscripts();
+}
+
+// ---------- Completeness check ----------
+async function runAudit() {
+  if (!state.projectId) return;
+  const pid = state.projectId;
+  const view = $('shownView');
+  showTab('shown');
+  $('screen').classList.remove('hidden');
+  view.innerHTML = '<p class="muted">Comparing everything you said in this project with the documents…</p>';
+  $('auditBtn').disabled = true;
+  try {
+    const r = await api(`/api/projects/${pid}/audit`, { method: 'POST' });
+    const docs = (state.projects.find((p) => p.id === pid) || { docs: [] }).docs;
+    const docTitle = (id) => (docs.find((d) => d.id === id) || {}).title || id;
+    view.innerHTML = `<h1>Completeness check</h1><p class="muted small">Checked ${r.checkedTranscripts || 0} of ${r.totalTranscripts || 0} transcript entries.</p>`;
+    if (!r.missing.length) { view.innerHTML += '<p>Nothing missing: everything you said is in the documents. ✓</p>'; return; }
+    const addAll = document.createElement('button');
+    addAll.className = 'btn primary small';
+    addAll.textContent = `Add all ${r.missing.length}`;
+    view.appendChild(addAll);
+    const adders = [];
+    for (const m of r.missing) {
+      const el = document.createElement('div');
+      el.className = 'audit-item';
+      el.innerHTML = `<b>${esc(m.fact)}</b><div class="quote">"${esc(m.quote)}"</div><div class="where">→ ${esc(m.docId ? docTitle(m.docId) : `${m.newDocTitle} (new)`)} › ${esc(m.heading)}</div><pre>${esc(m.content)}</pre>`;
+      const add = document.createElement('button');
+      add.className = 'btn small';
+      add.textContent = 'Add';
+      const skip = document.createElement('button');
+      skip.className = 'btn ghost small';
+      skip.textContent = 'Skip';
+      const doAdd = async () => {
+        if (el.classList.contains('done')) return;
+        add.disabled = skip.disabled = true;
+        try {
+          await api(`/api/projects/${pid}/edit`, { method: 'POST', body: m });
+          el.classList.add('done');
+          add.textContent = 'Added ✓';
+        } catch (e) { add.disabled = skip.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
+      };
+      add.onclick = async () => { await doAdd(); await loadProjects(); };
+      skip.onclick = () => { el.classList.add('done'); add.disabled = skip.disabled = true; skip.textContent = 'Skipped'; };
+      adders.push(doAdd);
+      el.append(add, ' ', skip);
+      view.appendChild(el);
+    }
+    addAll.onclick = async () => { addAll.disabled = true; for (const f of adders) await f(); await loadProjects(); addAll.textContent = 'Done ✓'; };
+  } catch (e) {
+    view.innerHTML = `<p class="muted">Completeness check failed: ${esc(e.message)}</p>`;
+  } finally {
+    $('auditBtn').disabled = false;
+  }
 }
 
 // ---------- Spoken replies ----------
@@ -626,6 +681,24 @@ function wire() {
       banner(`Copied ${r.projects} project(s) and ${r.docs} document(s) to Drive${r.skipped.length ? `; skipped (already in Drive): ${r.skipped.join(', ')}` : ''}.`);
       await loadProjects();
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
+  };
+  $('auditBtn').onclick = runAudit;
+  $('importBtn').onclick = () => $('importInput').click();
+  $('importInput').onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = '';
+    let last = null;
+    for (const f of files) {
+      try {
+        const h = { 'Content-Type': 'application/octet-stream' };
+        if (state.token) h['x-app-token'] = state.token;
+        const res = await fetch(`/api/projects/${state.projectId}/import?filename=${encodeURIComponent(f.name)}`, { method: 'POST', headers: h, body: f });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        last = data;
+      } catch (err) { banner(`Could not import ${f.name}: ${err.message}`, 'error'); }
+    }
+    if (last) { banner(`Imported ${files.length === 1 ? `"${last.title}"` : `${files.length} files`}. You can now talk about it and the agent will add to it.`); await openDoc(state.projectId, last.id); }
   };
   $('projectSettingsBtn').onclick = () => {
     const p = state.projects.find((x) => x.id === state.projectId);

@@ -203,7 +203,67 @@ function createAgent({ storage, llm, config }) {
     return result;
   }
 
-  return { handleMessage };
+  /**
+   * Completeness check: compare the project's raw transcripts with its documents and list what was said
+   * but never made it into a document. Read-only; the user decides what to add (applyEdit endpoint).
+   */
+  async function auditProject(projectId, { maxTranscriptChars = 60000 } = {}) {
+    const project = await storage.getProject(projectId);
+    const entries = (await storage.listTranscripts(projectId, 2000)).filter((e) => e.source !== 'voice-raw').reverse(); // oldest first
+    if (!entries.length) return { missing: [], checkedTranscripts: 0 };
+    let tx = '';
+    let used = 0;
+    // Prefer the most recent transcripts if they don't all fit.
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const line = `[${entries[i].ts}] ${entries[i].text}\n`;
+      if (tx.length + line.length > maxTranscriptChars) break;
+      tx = line + tx;
+      used += 1;
+    }
+    const perDoc = Math.max(4000, Math.floor(maxChars / Math.max(1, project.docs.length)));
+    const parts = [];
+    for (const d of project.docs) {
+      const { content } = await storage.getDoc(projectId, d.id);
+      parts.push(`=== docId=${d.id} | ${d.title} ===\n${contextView(content, perDoc).text}`);
+    }
+    const r = await llm.chatJSON({
+      system: prompts.AUDIT,
+      user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nDOCUMENTS:\n${parts.join('\n\n') || '(no documents yet)'}\n\nRAW TRANSCRIPTS (${used} of ${entries.length}, oldest first):\n${tx}`,
+      model: config.openai && config.openai.answerModel,
+    });
+    const missing = (Array.isArray(r.missing) ? r.missing : [])
+      .filter((m) => m && String(m.content || '').trim() && String(m.heading || '').trim())
+      .slice(0, 25)
+      .map((m) => ({
+        fact: String(m.fact || '').slice(0, 300),
+        quote: String(m.quote || '').slice(0, 500),
+        docId: m.docId && project.docs.some((d) => d.id === m.docId) ? m.docId : null,
+        newDocTitle: m.docId && project.docs.some((d) => d.id === m.docId) ? null : String(m.newDocTitle || 'Notes'),
+        heading: String(m.heading),
+        content: String(m.content),
+      }));
+    return { missing, checkedTranscripts: used, totalTranscripts: entries.length };
+  }
+
+  /** Apply one edit chosen by the user (from the completeness check or elsewhere), with the same guards. */
+  async function applyUserEdit(projectId, { docId, newDocTitle, op = 'append', heading, content, allowShrink = false }) {
+    if (!String(heading || '').trim() || !String(content || '').trim()) throw Object.assign(new Error('heading and content are required'), { status: 400 });
+    if (!docId) {
+      if (!newDocTitle) throw Object.assign(new Error('docId or newDocTitle required'), { status: 400 });
+      docId = await withLock('__structure__', async () => {
+        const existing = (await storage.listDocs(projectId)).find((d) => d.title.toLowerCase() === String(newDocTitle).toLowerCase());
+        return (existing || (await storage.createDoc(projectId, { title: newDocTitle }))).id;
+      });
+    }
+    return withLock(`${projectId}/${docId}`, async () => {
+      const { content: md } = await storage.getDoc(projectId, docId);
+      const r = applyEdit(md, { op, heading, content, allowShrink });
+      await storage.saveDoc(projectId, docId, r.markdown);
+      return { docId, applied: r.applied };
+    });
+  }
+
+  return { handleMessage, auditProject, applyUserEdit };
 }
 
 module.exports = { createAgent };

@@ -1,0 +1,112 @@
+'use strict';
+// Convert uploaded files into Markdown documents: .md / .markdown / .txt as-is, .docx via a minimal
+// zero-dependency reader (ZIP central directory + zlib inflate + WordprocessingML → Markdown).
+
+const zlib = require('zlib');
+
+/** Read one file out of a ZIP archive (stored or deflated). Returns a Buffer or null. */
+function unzipEntry(buf, wanted) {
+  // End of central directory record: signature 0x06054b50, search backwards (comment can follow).
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw Object.assign(new Error('Not a valid .docx (zip) file'), { status: 400 });
+  const count = buf.readUInt16LE(eocd + 10);
+  let p = buf.readUInt32LE(eocd + 16);
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(p) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(p + 10);
+    const compSize = buf.readUInt32LE(p + 20);
+    const nameLen = buf.readUInt16LE(p + 28);
+    const extraLen = buf.readUInt16LE(p + 30);
+    const commentLen = buf.readUInt16LE(p + 32);
+    const localOff = buf.readUInt32LE(p + 42);
+    const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
+    if (name === wanted) {
+      const lNameLen = buf.readUInt16LE(localOff + 26);
+      const lExtraLen = buf.readUInt16LE(localOff + 28);
+      const start = localOff + 30 + lNameLen + lExtraLen;
+      const data = buf.subarray(start, start + compSize);
+      if (method === 0) return Buffer.from(data);
+      if (method === 8) return zlib.inflateRawSync(data);
+      throw Object.assign(new Error(`Unsupported zip compression (${method})`), { status: 400 });
+    }
+    p += 46 + nameLen + extraLen + commentLen;
+  }
+  return null;
+}
+
+function decodeXml(s) {
+  return s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&amp;/g, '&');
+}
+
+/** WordprocessingML (word/document.xml) → Markdown: headings, list items, paragraphs, bold runs. */
+function docxXmlToMarkdown(xml) {
+  const body = (/<w:body[^>]*>([\s\S]*)<\/w:body>/.exec(xml) || [, xml])[1];
+  const out = [];
+  for (const pm of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g)) {
+    const p = pm[0];
+    const style = (/<w:pStyle w:val="([^"]+)"/.exec(p) || [])[1] || '';
+    let text = '';
+    for (const rm of p.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)) {
+      const r = rm[0];
+      let t = '';
+      for (const piece of r.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>/g)) {
+        if (piece[0] === '<w:tab/>') t += '\t';
+        else if (piece[0] === '<w:br/>') t += '\n';
+        else t += decodeXml(piece[1]);
+      }
+      const bold = /<w:b\/>|<w:b w:val="(true|1)"\/>/.test(r);
+      text += bold && t.trim() && !/^Heading|^Title/i.test(style) ? `**${t}**` : t;
+    }
+    text = text.replace(/\*\*\*\*/g, '');
+    if (!text.trim()) { out.push(''); continue; }
+    const h = /^Heading(\d)$/i.exec(style) || /^Rubrik(\d)$/i.exec(style); // Swedish Word uses "Rubrik1"
+    if (/^Title$/i.test(style) || /^Rubrik$/i.test(style)) out.push(`# ${text.trim()}`);
+    else if (h) out.push(`${'#'.repeat(Math.min(6, Number(h[1]) + 1))} ${text.trim()}`);
+    else if (/<w:numPr>/.test(p) || /^List/i.test(style)) out.push(`- ${text.trim()}`);
+    else out.push(text);
+  }
+  // Blank line between blocks (Markdown paragraphs), but keep consecutive list items together.
+  let md = '';
+  let prev = '';
+  for (const line of out.filter((l, i) => l || (out[i - 1] && out[i - 1] !== ''))) {
+    if (!line) continue;
+    md += md ? (line.startsWith('- ') && prev.startsWith('- ') ? '\n' : '\n\n') : '';
+    md += line;
+    prev = line;
+  }
+  return md.trim() + '\n';
+}
+
+/**
+ * Convert an uploaded file to { title, markdown }. Title from the file name; content is kept verbatim
+ * (an import must never lose anything, so no LLM is involved).
+ */
+function importFile(filename, buf) {
+  const name = String(filename || 'Imported').replace(/[\\/]/g, '_');
+  const ext = (/\.([a-z0-9]+)$/i.exec(name) || [, ''])[1].toLowerCase();
+  const title = name.replace(/\.[a-z0-9]+$/i, '').trim() || 'Imported';
+  let md;
+  if (['md', 'markdown', 'txt', 'text'].includes(ext)) {
+    md = buf.toString('utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
+  } else if (ext === 'docx') {
+    const xml = unzipEntry(buf, 'word/document.xml');
+    if (!xml) throw Object.assign(new Error('This .docx has no document content'), { status: 400 });
+    md = docxXmlToMarkdown(xml.toString('utf8'));
+  } else {
+    throw Object.assign(new Error(`Can't import .${ext || '?'} files yet. Supported: .md, .txt, .docx`), { status: 415 });
+  }
+  if (!/^#\s/m.test(md.split('\n').find((l) => l.trim()) || '')) md = `# ${title}\n\n${md}`;
+  return { title, markdown: md };
+}
+
+module.exports = { importFile, unzipEntry, docxXmlToMarkdown };
