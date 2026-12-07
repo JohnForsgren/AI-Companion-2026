@@ -144,7 +144,11 @@ function createAgent({ storage, llm, config }) {
     const view = contextView(content, maxChars, sectionHints || []);
     const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
-    let md = content;
+    // The model call takes seconds. If the document changed meanwhile from outside this process (the MCP
+    // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
+    // instead of overwriting that change.
+    const fresh = (await storage.getDoc(project.id, docId)).content;
+    let md = fresh;
     const applied = [];
     for (const e of Array.isArray(result.edits) ? result.edits : []) {
       if (!e || !String(e.content || '').trim()) continue;
@@ -155,6 +159,7 @@ function createAgent({ storage, llm, config }) {
     let undoVersion = null;
     if (applied.length || (result.docSummary && result.docSummary !== meta.summary)) {
       const saved = await storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
+      if (fresh !== content) result.notes = `${result.notes ? `${result.notes} ` : ''}(The document was changed elsewhere while this was being compiled; both changes were kept.)`;
       undoVersion = (saved && saved.savedVersion) || null;
     }
     return { applied, notes: result.notes || '', undoVersion };
@@ -218,7 +223,7 @@ function createAgent({ storage, llm, config }) {
           system: prompts.REPAIR,
           user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n${section ? `\nAdd everything to the section "${section}".\n` : ''}\nUSER MESSAGE (verbatim):\n${partText}\n\nMISSING DETAILS:\n${missing.map((d) => `- ${d.value}  (said in: "${d.sentence.slice(0, 300)}")`).join('\n')}`,
         });
-        let md = content;
+        let md = (await storage.getDoc(project.id, target)).content; // fresh: see compileInto
         const applied = [];
         for (const e of Array.isArray(r.edits) ? r.edits : []) {
           if (!e || !String(e.content || '').trim()) continue;

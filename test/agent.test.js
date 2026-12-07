@@ -562,3 +562,23 @@ test('the router sees the current project\'s standing instructions (they describ
   await createAgent({ storage, llm, config }).handleMessage({ text: 'hi', sessionId: 's-instr', projectId: p.id });
   assert.match(llm.calls[0].user, /standing instructions for this project[^\n]*\nKeep separate documents for Characters and Plot\./);
 });
+
+test('a change made elsewhere during the compile call (MCP plugin, Drive edit) is kept, not overwritten', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- Brave\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] },
+    compile: () => {
+      // Another process writes while the model is "thinking".
+      storage.saveDoc(p.id, d.id, '# Characters\n\n## Jessica\n\n- Brave\n\n## Tom\n\n- Added from Claude Desktop\n');
+      return { edits: [{ op: 'append', heading: 'Jessica', content: '- Left-handed' }], docSummary: 'People' };
+    },
+    ack: { reply: 'ok' },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'jessica is left-handed', sessionId: 's-ext', projectId: p.id });
+  const doc = storage.getDoc(p.id, d.id).content;
+  assert.match(doc, /- Brave\n\n?- Left-handed/);
+  assert.match(doc, /## Tom\n\n- Added from Claude Desktop/);
+  assert.match(r.notes, /changed elsewhere/);
+});
