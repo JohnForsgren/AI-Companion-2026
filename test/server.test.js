@@ -225,3 +225,19 @@ test('manual edit: saved when the document is unchanged, refused (409) when it c
   assert.equal((await put({ content: '# Doc\n\nlegacy\n' })).status, 200);
   assert.equal((await put({})).status, 400);
 });
+
+test('transcription hint: current project headings first (names), then titles, other projects; bounded', async () => {
+  const { transcriptionVocabulary } = require('../server/server');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-vocab-'));
+  const storage = new LocalStorage(dir);
+  const other = storage.createProject({ name: 'DesignJoy' });
+  storage.createDoc(other.id, { title: 'Marketing' });
+  const p = storage.createProject({ name: 'The Salt Road' });
+  storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- x\n\n## Maud Hale\n\n- y\n' });
+  storage.createDoc(p.id, { title: 'Meeting notes', content: '# Meeting notes\n\n## 2026-12-07 23:24 · Ørestad offsite\n\nz\n' });
+  const v = await transcriptionVocabulary(storage, p.id);
+  assert.equal(v, 'The Salt Road, Jessica, Maud Hale, Ørestad offsite, Characters, Meeting notes, DesignJoy');
+  assert.equal(await transcriptionVocabulary(storage, null), 'The Salt Road, Characters, Meeting notes, DesignJoy, Marketing');
+  for (let i = 0; i < 200; i++) storage.createProject({ name: `Project number ${i}` });
+  assert.ok((await transcriptionVocabulary(storage, p.id)).length <= 700);
+});

@@ -842,7 +842,7 @@ async function processRecording(recId) {
     for (const s of segs) {
       if (texts[s.seg] !== undefined || s.blob.size < 1000) continue;
       if (segs.length > 1) pending.textContent = `Transcribing part ${s.seg + 1} of ${segs.length}…`;
-      const { text } = await api(`/api/transcribe?sessionId=${encodeURIComponent(state.sessionId)}`, {
+      const { text } = await api(`/api/transcribe?sessionId=${encodeURIComponent(state.sessionId)}${state.projectId ? `&projectId=${encodeURIComponent(state.projectId)}` : ''}`, {
         method: 'POST', body: s.blob, raw: true, headers: { 'Content-Type': s.blob.type.split(';')[0] || 'audio/webm' },
       });
       texts[s.seg] = text;

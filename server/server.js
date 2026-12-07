@@ -86,6 +86,33 @@ async function importLocalIntoDrive(local, drive) {
   return out;
 }
 
+/**
+ * Spelling hint for the transcriber: names the user is likely to say. The current project's section
+ * headings come first (characters, places, features: "Jessica", "Maud", "Brand kits"), then its document
+ * titles, then other projects' names. Deduplicated and kept well under the prompt limit.
+ */
+async function transcriptionVocabulary(storage, projectId) {
+  const out = [];
+  const add = (x) => {
+    const t = String(x || '').replace(/\s+/g, ' ').trim();
+    if (t && t.length <= 60 && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  };
+  const projects = await storage.listProjects();
+  const current = projectId && projects.find((p) => p.id === projectId);
+  if (current) {
+    add(current.name);
+    for (const d of current.docs) for (const h of d.sections || []) add(h.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} · /, '')); // meeting headings: drop the date
+    for (const d of current.docs) add(d.title);
+  }
+  for (const p of projects) { add(p.name); if (!current) for (const d of p.docs) add(d.title); }
+  let text = '';
+  for (const t of out) {
+    if (text.length + t.length + 2 > 700) break;
+    text += (text ? ', ' : '') + t;
+  }
+  return text;
+}
+
 function createApp({ config, storage, llm, agent, google, localStorage }) {
   const publicDir = path.join(config.root, 'public');
 
@@ -117,8 +144,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       const audio = await readBody(req, MAX_AUDIO_BYTES);
       if (audio.length < 100) return send(res, 400, { error: 'No audio received' });
       const mimeType = String(req.headers['content-type'] || 'audio/webm');
-      // Names of projects/docs help the transcriber spell them correctly.
-      const vocab = (await storage.listProjects()).flatMap((p) => [p.name, ...p.docs.map((d) => d.title)]).slice(0, 60).join(', ');
+      const vocab = await transcriptionVocabulary(storage, url.searchParams.get('projectId'));
       const text = await llm.transcribe(audio, { mimeType, prompt: vocab ? `Names that may appear: ${vocab}.` : undefined });
       // Raw transcript is stored again (with context) when the message is sent; this keeps a copy even if it is never sent.
       await storage.appendTranscript(null, { source: 'voice-raw', sessionId: url.searchParams.get('sessionId') || null, text, bytes: audio.length });
@@ -268,4 +294,4 @@ function start(overrides = {}) {
 
 if (require.main === module) start();
 
-module.exports = { createApp, start, importLocalIntoDrive, isLoopback };
+module.exports = { transcriptionVocabulary, createApp, start, importLocalIntoDrive, isLoopback };
