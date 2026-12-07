@@ -15,7 +15,10 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - **Mic on phones requires HTTPS.** On the PC, localhost works.
 - CSS gotcha: `[hidden]` gets overridden by `display:flex` on the same element. There is a global `[hidden]{display:none!important}` in styles.css.
 
-## Autonomy / restart setup
-- The owner's RPA tool (`ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer`) is Windows PowerShell + a desktop-app bridge that resumes a chat in the Claude desktop app. It can't be driven from the Linux device shell. The owner can arm it himself; see its `AGENTS.md`.
-- Chosen instead: a **scheduled task that starts a fresh session every 5 h** until 2026-12-10 23:00 CET. Each run reads AGENTS.md → HANDOVER.md. Runs need the **owner's laptop awake with the Claude desktop app open**: the deploy key and the device shell (the only place with ssh to GitHub) live there. The cloud workspace has no ssh client, and GitHub isn't linked to the Claude account. If a run finds the device unreachable, it should write what it would have done into its final message and stop.
-- If GitHub gets linked to Claude later (claude.ai → Settings → Connectors → GitHub), scheduled runs could clone and push from the cloud without the laptop.
+## Autonomy / restart setup (2026-12-07)
+- The owner's RPA tool (`ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer`) drives **Codex** desktop chats (it reads `~/.codex/sessions` and sends to Codex thread IDs). It **cannot resume a Claude session**. Its power logic (wake task, keep-awake, sleep cutoff) is the model for ours.
+- Claude scheduled tasks start fresh sessions, but they can't wake a sleeping PC, and the device shell is a Linux VM that can't sleep or wake Windows.
+- Solution: `tools/sleep-wake/AICompanion-SleepWake.ps1`, run by the owner once on Windows. It registers Windows tasks that wake the PC a few minutes before each Claude session time, keep it awake for 2 h, then sleep it (skipped if the PC was used in the last 10 min). `-Test` performs a real sleep→wake check; `-Status` shows tasks, log and Windows power events.
+- Session times must match between the Claude scheduled task and the script (`-Times`). Default: 04:47, 09:47, 14:47, 19:47, 23:47 Europe/Berlin, until 2026-12-10 23:00.
+- Runs need the laptop awake with the Claude desktop app open and signed in (the device bridge goes through it). The deploy key and the device shell (the only place with ssh to GitHub) live there. The cloud workspace has no ssh client, and GitHub isn't linked to the Claude account.
+- The script could not be syntax-checked with PowerShell in the sandbox (download blocked). It was hand-reviewed, so the owner's `-Test` run is its first real check.
