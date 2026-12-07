@@ -7,7 +7,7 @@
 //   4. Save the conversation turn.
 
 const prompts = require('./prompts');
-const { applyEdit, contextView, setItemPriority, moveSections } = require('./markdown');
+const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, normalizeHeading } = require('./markdown');
 const { createLocks } = require('./lock');
 const { keyDetails, missingDetails } = require('./details');
 
@@ -191,10 +191,16 @@ function createAgent({ storage, llm, config }) {
    * the target documents. Missing ones get ONE targeted repair call; whatever is still missing (and not
    * deliberately left out as corrected/abandoned) is reported to the user with its verbatim sentence.
    */
-  async function guardDetails(project, touched, partText, result) {
-    const details = keyDetails(partText);
+  async function guardDetails(project, touched, partText, result, { section = null, max = 40 } = {}) {
+    const details = keyDetails(partText, { max });
     if (!details.length) return;
-    const docsNow = async () => (await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => d.content).join('\n');
+    // With `section` (meeting notes), only that section counts: older meetings must not mask a dropped name.
+    const scope = (md) => {
+      if (!section) return md;
+      const s = parseDoc(md).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(section));
+      return s ? s.body : '';
+    };
+    const docsNow = async () => (await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => scope(d.content)).join('\n');
     let missing = missingDetails(details, await docsNow());
     if (!missing.length) return;
     const target = (touched.find((t) => t.edited) || touched[0]).docId;
@@ -205,13 +211,13 @@ function createAgent({ storage, llm, config }) {
         const view = contextView(content, maxChars, []);
         const r = await llm.chatJSON({
           system: prompts.REPAIR,
-          user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n\nUSER MESSAGE (verbatim):\n${partText}\n\nMISSING DETAILS:\n${missing.map((d) => `- ${d.value}  (said in: "${d.sentence.slice(0, 300)}")`).join('\n')}`,
+          user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n${section ? `\nAdd everything to the section "${section}".\n` : ''}\nUSER MESSAGE (verbatim):\n${partText}\n\nMISSING DETAILS:\n${missing.map((d) => `- ${d.value}  (said in: "${d.sentence.slice(0, 300)}")`).join('\n')}`,
         });
         let md = content;
         const applied = [];
         for (const e of Array.isArray(r.edits) ? r.edits : []) {
           if (!e || !String(e.content || '').trim()) continue;
-          const x = applyEdit(md, { op: e.op === 'insert_section' ? 'insert_section' : 'append', heading: e.heading, content: e.content });
+          const x = applyEdit(md, section ? { op: 'append', heading: section, content: e.content } : { op: e.op === 'insert_section' ? 'insert_section' : 'append', heading: e.heading, content: e.content });
           md = x.markdown;
           applied.push({ docId: target, docTitle: meta.title, ...x.applied, repaired: true });
         }
@@ -322,16 +328,46 @@ function createAgent({ storage, llm, config }) {
     return parts.join('\n\n');
   }
 
+  const MEETING_PART_WORDS = 1200;
+
+  /** Merge the MEETING results of several parts of one long recording (nothing dropped, exact duplicates once). */
+  function mergeMeetingParts(rs) {
+    const uniq = (xs, key = (x) => String(x).trim().toLowerCase()) => {
+      const seen = new Set();
+      return xs.filter((x) => { const k = key(x); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+    };
+    return {
+      title: (rs.find((r) => String(r.title || '').trim()) || {}).title || 'Meeting',
+      discussion: rs.map((r) => String(r.discussion || '').trim()).filter(Boolean).join('\n\n'),
+      decisions: uniq(rs.flatMap((r) => r.decisions || [])),
+      actionItems: uniq(rs.flatMap((r) => r.actionItems || []).filter((a) => a && String(a.what || '').trim()), (a) => `${String(a.what).trim().toLowerCase()}|${String(a.who || '').toLowerCase()}`),
+      openQuestions: uniq(rs.flatMap((r) => r.openQuestions || [])),
+    };
+  }
+
   async function handleMeeting({ text, project, conv, result }) {
-    const m = await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nRECORDED DISCUSSION (verbatim transcript):\n${text}` });
+    // A long meeting is compiled part by part (like long monologues): one call over an hour of talk
+    // compresses it into a summary, which is exactly what the product must not do.
+    const parts = splitIntoParts(text, MEETING_PART_WORDS);
+    result.parts = parts.length;
+    const rs = [];
+    for (let i = 0; i < parts.length; i++) {
+      const header = parts.length > 1
+        ? `[Part ${i + 1} of ${parts.length} of one long recording. Compile only this part; it will be joined with the others.${rs.length ? ` Topics so far: ${rs.map((r) => r.title).filter(Boolean).join('; ')}.` : ''}]\n`
+        : '';
+      rs.push(await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nRECORDED DISCUSSION (verbatim transcript):\n${header}${parts[i]}` }));
+    }
+    const m = parts.length > 1 ? mergeMeetingParts(rs) : rs[0];
     const docId = await withLock('__structure__', async () => {
       const existing = (await storage.listDocs(project.id)).find((d) => d.title === 'Meeting notes');
       return (existing || (await storage.createDoc(project.id, { title: 'Meeting notes' }))).id;
     });
     const stampText = new Date().toLocaleString('sv-SE').slice(0, 16); // local time of the server PC, e.g. 2026-12-07 23:24
-    const heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
+    let heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
     const applied = await withLock(`${project.id}/${docId}`, async () => {
       const { content, meta } = await storage.getDoc(project.id, docId);
+      // Two meetings with the same title in the same minute must not merge into one section.
+      for (let n = 2; parseDoc(content).sections.some((x) => normalizeHeading(x.heading) === normalizeHeading(heading)); n++) heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)} (${n})`;
       const r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
       const saved = await storage.saveDoc(project.id, docId, r.markdown);
       if (saved && saved.savedVersion) result.undo = { ...(result.undo || {}), [docId]: saved.savedVersion };
@@ -339,6 +375,7 @@ function createAgent({ storage, llm, config }) {
     });
     result.edits.push(applied);
     result.focusDocId = docId;
+    for (const part of parts) await guardDetails(project, [{ docId, edited: true }], part, result, { section: heading, max: 60 });
     const n = (xs) => (Array.isArray(xs) ? xs.length : 0);
     result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
   }

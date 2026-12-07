@@ -97,7 +97,8 @@ Return ONLY a JSON object:
   "actionItems": [ { "what": "<task>", "who": "<person or empty>", "due": "<date/deadline as said, or empty>" } ],
   "openQuestions": ["<unresolved questions or things to confirm>"]
 }
-Use empty arrays when there are none. Mark unsure facts inline as [unsure: ...].`;
+Use empty arrays when there are none. Mark unsure facts inline as [unsure: ...].
+If the transcript starts with "[Part N of M of one long recording ...]", compile only that part (all of it, in the same detail); the parts are joined afterwards, so do not summarize earlier topics.`;
 
 const REORGANIZE = `You reorganize ONE project document that was built up from many voice messages over time. Goal: the same content, better organized, as if the user had written it in one go.
 

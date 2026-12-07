@@ -501,3 +501,54 @@ test('router prompt stays bounded with many projects: recent ones in full, older
   assert.ok(!/d{201}/.test(listing), 'descriptions are capped');
   assert.ok(listing.length < 12000, `listing is ${listing.length} chars`);
 });
+
+test('meeting mode: a long recording is compiled part by part and merged without dropping anything', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  const long = Array.from({ length: 300 }, (_, i) => `we discussed point number ${i} in some detail.`).join(' '); // ~2100 words
+  let call = 0;
+  const llm = mockLLM({
+    answer: (user) => {
+      call += 1;
+      assert.match(user, new RegExp(`\\[Part ${call} of 2 of one long recording`));
+      if (call === 2) assert.match(user, /Topics so far: Budget/);
+      return call === 1
+        ? { title: 'Budget', discussion: '### Budget\n\nPart one talk.', decisions: ['Freeze hiring'], actionItems: [{ what: 'Send numbers', who: 'Ben', due: '' }], openQuestions: ['Q1 target?'] }
+        : { title: 'Roadmap', discussion: '### Roadmap\n\nPart two talk.', decisions: ['freeze hiring', 'Ship in May'], actionItems: [{ what: 'Send numbers', who: 'Ben' }, { what: 'Draft roadmap', who: 'Ann' }], openQuestions: [] };
+    },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: long, sessionId: 's-long-meet', projectId: p.id, mode: 'meeting' });
+  assert.equal(r.parts, 2);
+  const doc = storage.getDoc(p.id, r.focusDocId).content;
+  assert.match(doc, /· Budget\n\n### Budget\n\nPart one talk\.\n\n### Roadmap\n\nPart two talk\./);
+  assert.match(doc, /- Freeze hiring\n- Ship in May\n/, 'decisions merged, exact duplicate once');
+  assert.equal((doc.match(/Send numbers/g) || []).length, 1);
+  assert.match(doc, /Draft roadmap \(Ann\)/);
+  assert.equal(r.reply, 'Meeting notes saved: 2 decision(s), 2 action item(s), 1 open question(s).');
+});
+
+test('meeting mode: names dropped from the meeting notes are flagged (older meetings do not mask them)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  storage.createDoc(p.id, { title: 'Meeting notes', content: '# Meeting notes\n\n## 2026-12-01 10:00 · Old\n\nKarin presented the Lisbon plan.\n' });
+  const llm = mockLLM({
+    answer: { title: 'Sync', discussion: 'Anna said the vendor is late.', decisions: [], actionItems: [], openQuestions: [] },
+    repair: { edits: [], leftOut: [] },
+  });
+  const text = 'So Anna said the vendor is late. And Karin wants to move the Lisbon offsite to 2027.';
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text, sessionId: 's-meet-guard', projectId: p.id, mode: 'meeting' });
+  assert.deepEqual(r.possiblyMissing.map((m) => m.detail), ['Karin', 'Lisbon', '2027']);
+  const repairCall = llm.calls.find((c) => c.kind === 'repair');
+  assert.match(repairCall.user, /Add everything to the section "\d{4}-\d{2}-\d{2} \d{2}:\d{2} · Sync"/);
+});
+
+test('meeting mode: two meetings with the same title in the same minute get separate sections', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  const llm = mockLLM({ answer: { title: 'Standup', discussion: 'talk', decisions: [], actionItems: [], openQuestions: [] } });
+  const agent = createAgent({ storage, llm, config });
+  const a = await agent.handleMessage({ text: 'first standup', sessionId: 's-su', projectId: p.id, mode: 'meeting' });
+  await agent.handleMessage({ text: 'second standup', sessionId: 's-su', projectId: p.id, mode: 'meeting' });
+  const doc = storage.getDoc(p.id, a.focusDocId).content;
+  assert.equal((doc.match(/^## .*Standup/gm) || []).length, 2, doc);
+});
