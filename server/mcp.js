@@ -102,7 +102,7 @@ function createMcpHandler({ storage, agent }) {
         return text(await storage.createProject({ name: args.name, description: args.description || '' }));
       case 'compile_speech': {
         const r = await agent.handleMessage({ text: args.text, projectId: args.projectId, sessionId: 's-mcp', source: 'mcp' });
-        return text({ reply: r.reply, project: r.projectName, edits: r.edits, display: r.display, errors: r.errors });
+        return text({ reply: r.reply, project: r.projectName, edits: r.edits, display: r.display, errors: r.errors, possiblyMissing: r.possiblyMissing || [] });
       }
       default:
         throw Object.assign(new Error(`Unknown tool: ${name}`), { rpc: -32602 });

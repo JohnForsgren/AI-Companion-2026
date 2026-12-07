@@ -19,7 +19,7 @@ function mockLLM(handlers) {
     calls,
     configured: () => true,
     async chatJSON({ system, user }) {
-      const kind = system === prompts.ROUTER ? 'router' : system === prompts.COMPILE ? 'compile' : system === prompts.ACK ? 'ack' : 'answer';
+      const kind = system === prompts.ROUTER ? 'router' : system === prompts.COMPILE ? 'compile' : system === prompts.ACK ? 'ack' : system === prompts.REPAIR ? 'repair' : 'answer';
       calls.push({ kind, user });
       const h = handlers[kind];
       if (typeof h === 'function') return h(user, calls);

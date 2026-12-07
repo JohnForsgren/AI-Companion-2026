@@ -128,6 +128,45 @@ function addMeta(el, result) {
     meta.append(' · ', b);
   }
   el.appendChild(meta);
+  if (result.possiblyMissing && result.possiblyMissing.length && result.projectId) addMissingNotice(el, result);
+}
+
+/**
+ * Detail guard: numbers/names from the message that the compile step did not put into any document.
+ * The user sees them and can add the original sentences verbatim with one click (nothing is lost either
+ * way: the transcript always has them).
+ */
+function addMissingNotice(el, result) {
+  const box = document.createElement('div');
+  box.className = 'missing-notice';
+  const items = result.possiblyMissing;
+  box.append(`⚠ Maybe not in the documents yet: ${items.map((m) => m.detail).join(', ')}. `);
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'link-btn';
+  add.textContent = 'Add the original sentences';
+  add.title = items.map((m) => `“${m.sentence}”`).filter((v, i, a) => a.indexOf(v) === i).join('\n');
+  add.onclick = async () => {
+    add.disabled = true;
+    try {
+      const byDoc = new Map();
+      for (const m of items) {
+        const list = byDoc.get(m.docId) || [];
+        if (!list.includes(m.sentence)) list.push(m.sentence);
+        byDoc.set(m.docId, list);
+      }
+      for (const [docId, sentences] of byDoc) {
+        await api(`/api/projects/${result.projectId}/edit`, { method: 'POST', body: { docId, op: 'append', heading: 'Unsorted (verbatim)', content: sentences.map((x) => `- ${x}`).join('\n') } });
+      }
+      add.replaceWith('Added under “Unsorted (verbatim)” ✓');
+      await loadDocs();
+    } catch (e) {
+      add.disabled = false;
+      banner(`Could not add: ${e.message}`, 'error');
+    }
+  };
+  box.append(add);
+  el.appendChild(box);
 }
 
 // ---------- Projects & documents ----------

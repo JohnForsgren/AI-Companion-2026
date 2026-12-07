@@ -9,6 +9,7 @@
 const prompts = require('./prompts');
 const { applyEdit, contextView, setItemPriority, moveSections } = require('./markdown');
 const { createLocks } = require('./lock');
+const { keyDetails, missingDetails } = require('./details');
 
 const MAX_TARGETS = 3;
 
@@ -177,6 +178,55 @@ function createAgent({ storage, llm, config }) {
     return { reply: String(r.reply || ''), display, captureSuggested: r.captureSuggested === true };
   }
 
+  /**
+   * Detail guard (after compiling one message part): numbers and names the user said must be somewhere in
+   * the target documents. Missing ones get ONE targeted repair call; whatever is still missing (and not
+   * deliberately left out as corrected/abandoned) is reported to the user with its verbatim sentence.
+   */
+  async function guardDetails(project, touched, partText, result) {
+    const details = keyDetails(partText);
+    if (!details.length) return;
+    const docsNow = async () => (await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => d.content).join('\n');
+    let missing = missingDetails(details, await docsNow());
+    if (!missing.length) return;
+    const target = (touched.find((t) => t.edited) || touched[0]).docId;
+    let leftOut = [];
+    try {
+      leftOut = await withLock(`${project.id}/${target}`, async () => {
+        const { meta, content } = await storage.getDoc(project.id, target);
+        const view = contextView(content, maxChars, []);
+        const r = await llm.chatJSON({
+          system: prompts.REPAIR,
+          user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n\nUSER MESSAGE (verbatim):\n${partText}\n\nMISSING DETAILS:\n${missing.map((d) => `- ${d.value}  (said in: "${d.sentence.slice(0, 300)}")`).join('\n')}`,
+        });
+        let md = content;
+        const applied = [];
+        for (const e of Array.isArray(r.edits) ? r.edits : []) {
+          if (!e || !String(e.content || '').trim()) continue;
+          const x = applyEdit(md, { op: e.op === 'insert_section' ? 'insert_section' : 'append', heading: e.heading, content: e.content });
+          md = x.markdown;
+          applied.push({ docId: target, docTitle: meta.title, ...x.applied, repaired: true });
+        }
+        if (applied.length) {
+          const saved = await storage.saveDoc(project.id, target, md, { summary: meta.summary });
+          result.undo = result.undo || {};
+          if (saved && saved.savedVersion && !result.undo[target]) result.undo[target] = saved.savedVersion;
+          result.edits.push(...applied);
+        }
+        return (Array.isArray(r.leftOut) ? r.leftOut : []).map((x) => String((x && x.detail) || '').toLowerCase()).filter(Boolean);
+      });
+    } catch (e) {
+      // The repair is a bonus; if it fails, the user still gets the warning below.
+    }
+    missing = missingDetails(missing, await docsNow()).filter((d) => !leftOut.some((l) => l.includes(d.value.toLowerCase()) || d.value.toLowerCase().includes(l)));
+    if (!missing.length) return;
+    result.possiblyMissing = result.possiblyMissing || [];
+    for (const d of missing) {
+      if (result.possiblyMissing.some((m) => m.detail === d.value)) continue;
+      result.possiblyMissing.push({ detail: d.value, sentence: d.sentence, docId: target });
+    }
+  }
+
   /** Compile `text` into the decision's target docs (or a fallback doc). Fills result.edits/notes/errors. */
   async function captureInto(project, decision, text, conv, docId, result) {
     let targets = await withLock('__structure__', () => resolveTargets(project, decision, true));
@@ -192,9 +242,10 @@ function createAgent({ storage, llm, config }) {
     const notes = [];
     const parts = splitIntoParts(text);
     result.parts = parts.length;
-    for (const t of targets) {
-      for (let i = 0; i < parts.length; i++) {
-        const partText = parts.length > 1 ? `[Part ${i + 1} of ${parts.length} of one long message; earlier parts are already in the document]\n${parts[i]}` : parts[i];
+    for (let i = 0; i < parts.length; i++) {
+      const partText = parts.length > 1 ? `[Part ${i + 1} of ${parts.length} of one long message; earlier parts are already in the document]\n${parts[i]}` : parts[i];
+      const touched = [];
+      for (const t of targets) {
         try {
           // Read → compile → write must not interleave with another message editing the same doc.
           const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints));
@@ -203,10 +254,12 @@ function createAgent({ storage, llm, config }) {
           result.undo = result.undo || {};
           if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
           if (r.notes) notes.push(r.notes);
+          touched.push({ docId: t, edited: r.applied.length > 0 });
         } catch (e) {
           result.errors.push(`Could not update ${t}${parts.length > 1 ? ` (part ${i + 1})` : ''}: ${e.message}`);
         }
       }
+      if (touched.length) await guardDetails(fresh, touched, parts[i], result);
     }
     result.notes = notes.join(' ');
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];

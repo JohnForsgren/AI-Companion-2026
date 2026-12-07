@@ -40,6 +40,10 @@ const fake = async (url, init) => {
     ] };
     return ok({ choices: [{ message: { content: JSON.stringify(content) } }] });
   }
+  if (sys.includes('DETAIL CHECK')) {
+    // Mock: the repair step adds nothing, so the UI shows the "maybe not in the documents" notice.
+    return ok({ choices: [{ message: { content: JSON.stringify({ edits: [], leftOut: [] }) } }] });
+  }
   if (sys.includes('routing step')) {
     content = wantsShow
       ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'show', targets: [{ docId: 'characters' }] }

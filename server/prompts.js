@@ -108,4 +108,15 @@ Hard rules:
 
 Return ONLY a JSON object: { "markdown": "<the whole reorganized document>", "changes": "<one or two sentences on what you reorganized>" }`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE };
+
+const REPAIR = `You are the DETAIL CHECK after the compile step of a voice-first project companion. The user's message was compiled into the document below, but a code check found that some concrete details from the message (numbers, names) do not appear in the document. Your job: put each missing detail where it belongs, in the user's own wording, with the surrounding meaning from the message.
+
+Rules:
+- Add a detail ONLY if the user meant it as content. If the user corrected or abandoned it ("50, no wait, 40"), or it is not project content (a filler word, a greeting, the name of the assistant), or it is already in the document in another form (e.g. "three" for "3"), do NOT add it; list it in "leftOut" with a short reason.
+- Never invent anything. Never rewrite or remove existing text: use "append" (or "insert_section" for a new section) with just the missing information, phrased as the user said it.
+- Keep markers exactly as they are: {AI: ...}, [unsure: ...], [prio: ...].
+
+Return ONLY a JSON object:
+{ "edits": [ { "op": "append" | "insert_section", "heading": "<section heading without ##>", "content": "<markdown>" } ], "leftOut": [ { "detail": "<the detail>", "reason": "<short reason>" } ] }`;
+
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR };
