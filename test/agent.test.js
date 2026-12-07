@@ -386,3 +386,17 @@ test('undo info: each changed doc maps to the version saved before this message;
   storage.restoreVersion(p.id, d.id, r.undo[d.id]);
   assert.equal(storage.getDoc(p.id, d.id).content, '# Characters\n\n## Jessica\n\n- From York\n');
 });
+
+test('answers see what the user said recently in the project (verbatim), not other projects', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const other = storage.createProject({ name: 'Work' });
+  storage.appendTranscript(p.id, { source: 'voice', text: 'maybe the ending happens in Whitby at dawn' });
+  storage.appendTranscript(other.id, { source: 'voice', text: 'quarterly budget secret' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [] }, answer: { reply: 'You were on the ending.', display: null } });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'where were we?', sessionId: 's-recap', projectId: p.id });
+  const ans = llm.calls.find((c) => c.kind === 'answer').user;
+  assert.match(ans, /WHAT THE USER SAID RECENTLY[\s\S]*ending happens in Whitby/);
+  assert.doesNotMatch(ans, /quarterly budget/);
+  assert.doesNotMatch(ans.split('WHAT THE USER SAID RECENTLY')[1].split('RECENT CONVERSATION')[0], /where were we\?/);
+});

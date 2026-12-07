@@ -56,7 +56,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 .btn.ghost { background: none; }
 .btn.small { padding: 4px 10px; font-size: 0.85em; }
 .btn:disabled { opacity: 0.5; cursor: default; }
-.mic-btn { width: 54px; height: 54px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-ink); cursor: pointer; flex: none; display: grid; place-items: center; }
+.mic-btn { touch-action: none; -webkit-user-select: none; user-select: none; width: 54px; height: 54px; border-radius: 50%; border: none; background: var(--accent); color: var(--accent-ink); cursor: pointer; flex: none; display: grid; place-items: center; }
 .mic-btn.recording { background: var(--rec); color: white; }
 .mic-btn:disabled { opacity: 0.5; }
 

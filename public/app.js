@@ -787,7 +787,31 @@ function autoGrow() {
 }
 
 function wire() {
-  $('micBtn').onclick = () => (rec.mr ? togglePause() : startRecording());
+  // Mic button: quick tap = start / pause-resume (then Done); press and HOLD (> 350 ms) = push-to-talk:
+  // records while held and sends on release. Space bar does the same on a PC when not typing.
+  let holdTimer = null;
+  let holding = false;
+  let startedByPress = false;
+  const press = async () => {
+    holding = false;
+    startedByPress = !rec.mr;
+    if (startedByPress) await startRecording();
+    holdTimer = setTimeout(() => { if (rec.mr) { holding = true; $('recStatus').textContent = 'Recording, release to send'; } }, 350);
+  };
+  const release = async () => {
+    clearTimeout(holdTimer);
+    if (holding) { holding = false; await finishRecording(); return; }
+    if (!startedByPress && rec.mr) togglePause(); // short tap on a running recording = pause/resume
+  };
+  $('micBtn').onclick = null;
+  $('micBtn').addEventListener('pointerdown', (e) => { if (e.button === 0 && !$('micBtn').disabled) { e.preventDefault(); press(); } });
+  $('micBtn').addEventListener('pointerup', (e) => { e.preventDefault(); release(); });
+  $('micBtn').addEventListener('pointerleave', () => { if (holding) release(); });
+  $('micBtn').addEventListener('contextmenu', (e) => e.preventDefault()); // long-press menu on phones
+  let spaceDown = false;
+  const typing = () => ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName) || document.querySelector('dialog[open]');
+  window.addEventListener('keydown', (e) => { if (e.code === 'Space' && !e.repeat && !typing()) { e.preventDefault(); if (!spaceDown) { spaceDown = true; press(); } } });
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space' && spaceDown) { e.preventDefault(); spaceDown = false; release(); } });
   $('pauseBtn').onclick = togglePause;
   $('doneBtn').onclick = finishRecording;
   $('cancelRecBtn').onclick = discardRecording;

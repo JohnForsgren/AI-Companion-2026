@@ -22,3 +22,4 @@
 - (cont.) Drive robustness: recreate docs deleted in Drive (cache → newest version → clear 410), strictly increasing version stamps. 73/73 tests.
 - (cont.) Long monologues compiled in ~900-word parts at sentence boundaries, sequentially (each sees the updated doc); raw transcript stays whole. 75/75 tests.
 - (cont.) Undo per message: saveDoc returns savedVersion (local + Drive); agent returns result.undo {docId: version}; ↶ Undo chip in the UI. 76/76 tests; browser check OK.
+- (cont.) Hold-to-talk (pointer + Space bar, tap flow unchanged); answer context includes recent verbatim project transcripts. 77/77 tests; all 3 browser checks pass.

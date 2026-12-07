@@ -141,7 +141,18 @@ function createAgent({ storage, llm, config }) {
       docsBlock = parts.join('\n\n');
       docsBlock += `\n\nOther documents in this project: ${project.docs.filter((d) => !ids.includes(d.id)).map((d) => d.title).join(', ') || 'none'}`;
     }
-    const user = `PROJECT: ${project ? project.name : '(none)'}\n${instructionsBlock(project)}ALL PROJECTS:\n${await projectsText()}\n\nDOCUMENTS:\n${docsBlock}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 8)}\n\nUSER (${intent}):\n${text}`;
+    // What the user said most recently in this project (any device/session), verbatim: lets the agent
+    // answer "where were we?" / "what did I say last time about X?" beyond the compiled documents.
+    let recentSaid = '';
+    if (project) {
+      const entries = (await storage.listTranscripts(project.id, 40)).filter((e) => e.source !== 'voice-raw' && e.text !== text);
+      for (const e of entries) {
+        const line = `[${e.ts}] ${String(e.text).slice(0, 1500)}\n`;
+        if (recentSaid.length + line.length > 6000) break;
+        recentSaid = line + recentSaid;
+      }
+    }
+    const user = `PROJECT: ${project ? project.name : '(none)'}\n${instructionsBlock(project)}ALL PROJECTS:\n${await projectsText()}\n\nDOCUMENTS:\n${docsBlock}\n\nWHAT THE USER SAID RECENTLY IN THIS PROJECT (verbatim, oldest first):\n${recentSaid || '(nothing yet)'}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 8)}\n\nUSER (${intent}):\n${text}`;
     const r = await llm.chatJSON({ system: prompts.ANSWER, user, model: config.openai && config.openai.answerModel });
     const display = r.display && r.display.markdown ? { title: String(r.display.title || ''), markdown: String(r.display.markdown) } : null;
     return { reply: String(r.reply || ''), display, captureSuggested: r.captureSuggested === true };

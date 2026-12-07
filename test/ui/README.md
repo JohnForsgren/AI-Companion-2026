@@ -5,5 +5,6 @@ Not part of `npm test`. Run them where Python Playwright + Chromium exist (the c
     node scripts/dev-mock.js 8799 &
     python3 test/ui/flow_check.py        # text + voice + "show me" flow, screenshots to /tmp
     python3 test/ui/recording_check.py   # crash-safe recording: reload mid-recording, failed upload + retry, segments
+    python3 test/ui/hold_to_talk_check.py  # hold mic / tap-pause-done / hold Space
 
 `recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).

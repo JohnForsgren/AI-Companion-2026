@@ -4,6 +4,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 
 ## M1: Voice → compiled documents (local storage) — v0.1 built 2026-12-07
 - [x] Push-to-talk recording with pause/resume, discard and Done (no auto-send on silence)
+- [x] Real hold-to-talk: hold the mic button (or Space on a PC) while speaking, release to send
 - [x] OpenAI transcription (`gpt-4o-transcribe`), with project/doc names as a spelling hint
 - [x] Raw transcripts saved verbatim and append-only, before any LLM call
 - [x] Router: project (use/create), intent (capture/question/show/chat), target documents
@@ -46,6 +47,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Import from Google Drive via the Picker (per-file access) once Drive is connected
 
 ## M3: Big projects and smoother voice navigation
+- [x] Answers see the user's recent verbatim words in the project ("where were we?", "what did I say last time about…")
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
 - [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
