@@ -50,7 +50,9 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 
 ## M4: Reach it from the phone and other devices
-- [ ] HTTPS access (see QUESTIONS Q2), PWA install on Android, APP_TOKEN required
+- [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1
+- [ ] Owner sets it up (Q2) → live test on the phone (mic, PWA install, offline recording)
+- [ ] Optional: always-on cloud hosting (needs a decision on where documents live)
 
 ## M5: "Plugin" mode
 - [x] MCP server (`server/mcp.js`, stdio, zero deps): list/read/search documents, search verbatim transcripts, write with the compile guard, create projects, optional `compile_speech`. Setup in README

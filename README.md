@@ -40,9 +40,9 @@ To connect it, add this to Claude Desktop's config (Settings → Developer → E
 Tools: `list_projects`, `read_document` (whole or one section), `search_documents`, `search_transcripts` (your exact words), `write_to_document` (keeps your words, marks AI additions `{AI: …}`, refuses destructive rewrites, keeps history), `create_project`, `compile_speech`.
 
 ## Using it from your phone
-Browsers only allow the microphone on `https://` pages (or localhost). The options for reaching your PC from the phone are listed in `docs/QUESTIONS.md` (Q2). Until that is set up, use it on the PC.
+See **docs/PHONE.md** (Tailscale Serve: a private https address for your own devices; about 10 minutes, once). Windows: `scripts\windows\Start AI Companion.cmd` starts the server and opens the app.
 
-If you set `HOST=0.0.0.0` to reach it on your Wi-Fi, **also set `APP_TOKEN`** and enter the same token in the app's settings.
+If you instead set `HOST=0.0.0.0` to reach it on your Wi-Fi, you must also set `APP_TOKEN` (the server refuses otherwise) and enter the same token in the app's settings. Note that phones still need HTTPS for the microphone.
 
 ## Development
 - `npm test` runs all tests (OpenAI is mocked; no key or network needed).

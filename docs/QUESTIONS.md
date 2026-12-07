@@ -7,11 +7,8 @@ Put your key in a file named `.env` in the project folder (copy `.env.example`),
 Also: may unattended agent sessions make a **small number of real OpenAI calls** (well under $1 per session) to test the compile prompts on sample speech? If yes, add `ALLOW_AGENT_API_CALLS=true` to `.env`.
 Answer:
 
-## Q2: How should your phone reach the app?
-Phones only allow the microphone on HTTPS. Options, all free:
-- **(a) Tailscale** (recommended): install on PC and phone, run `tailscale serve 8787`, and you get a private HTTPS address only your devices can open. Works away from home too, and the PC must be on.
-- **(b) Cloudflare Tunnel**: a public HTTPS URL to your PC (protected by APP_TOKEN). The PC must be on.
-- **(c) Host it in the cloud** (e.g. Render/Fly free tier): always on, but the documents then live on that server (or in Drive after M2).
+## Q2: Phone access (prepared; your part is about 10 minutes, whenever you like)
+Recommended: **Tailscale Serve**, which is free, private to your own devices and works away from home. Full steps are in **docs/PHONE.md**: install Tailscale on the PC and the phone, run one command (`tailscale serve --bg 8787`), and open the printed https address on the phone. The PC must be on for this. Always-on would need cloud hosting (tell us if you want that instead).
 Answer:
 
 ## Q3: Google Drive for the app (only when you want it; about 10 minutes)
