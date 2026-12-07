@@ -25,6 +25,10 @@ const fake = async (url, init) => {
   const userMsg = body.messages[1].content.split('NEW MESSAGE').pop().split('USER (').pop();
   const wantsShow = /show|visa|list/i.test(userMsg);
   let content;
+  if (sys.includes('You reorganize ONE project document')) {
+    const doc = body.messages[1].content.split('-----\n')[1].split('\n-----')[0];
+    return ok({ choices: [{ message: { content: JSON.stringify({ markdown: doc.replace(/^## (.*)$/m, '## $1 (tidied)'), changes: 'Renamed the first section (mock).' }) } }] });
+  }
   if (sys.includes('recorded group discussion')) {
     return ok({ choices: [{ message: { content: JSON.stringify({ title: 'Weekly sync', discussion: 'Anna: the backend migration is two weeks late because the vendor changed pricing. Ben thinks the managed service is still cheaper.', decisions: ['One-week spike on self-hosted Postgres'], actionItems: [{ what: 'Run the spike', who: 'Anna', due: 'Friday' }], openQuestions: ['Offsite in April?'] }) } }] });
   }

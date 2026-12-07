@@ -415,3 +415,46 @@ test('captured content with no matching project lands in an Inbox project (never
   const r2 = await agent.handleMessage({ text: 'and new headphones', sessionId: 's-inbox' });
   assert.equal(r2.projectId, r.projectId, 'the same Inbox is reused');
 });
+
+const { coverage } = require('../server/agent');
+const MESSY = '# Characters\n\n## Notes\n\n- Jessica is brave\n- Tom is older, about thirty\n\n## More\n\n- Jessica grew up in York\n- Jessica is left-handed, comes back in chapter three\n';
+
+test('reorganize saves a faithful restructure (undoable) and refuses one that drops content', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: MESSY });
+  const good = '# Characters\n\n## Jessica\n\n- Brave\n- Grew up in York\n- Left-handed, comes back in chapter three\n\n## Tom\n\n- Older, about thirty\n';
+  let reply = { markdown: good, changes: 'Grouped by character.' };
+  const llm = mockLLM({ answer: () => reply });
+  const agent = createAgent({ storage, llm, config });
+  const ok = await agent.reorganizeDoc(p.id, d.id);
+  assert.equal(ok.ok, true, JSON.stringify(ok.coverage));
+  assert.equal(storage.getDoc(p.id, d.id).content, good);
+  assert.equal(storage.getVersion(p.id, d.id, ok.undoVersion), MESSY);
+
+  reply = { markdown: '# Characters\n\n## Jessica\n\n- Brave, from York\n', changes: 'Shortened.' };
+  const bad = await agent.reorganizeDoc(p.id, d.id);
+  assert.equal(bad.ok, false);
+  assert.match(bad.message, /Not saved/);
+  assert.equal(storage.getDoc(p.id, d.id).content, good, 'unchanged after a refused reorganization');
+});
+
+test('coverage measures surviving content words', () => {
+  assert.equal(coverage(MESSY, MESSY).distinct, 1);
+  assert.ok(coverage(MESSY, '# Characters\n\nJessica').distinct < 0.5);
+});
+
+test('voice: "tidy up the character sheet" runs reorganize via the router', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: MESSY });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'reorganize', targets: [{ docId: d.id }] },
+    answer: { markdown: MESSY.replace('## More', '## Background'), changes: 'Renamed a section.' },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'tidy up the character sheet', sessionId: 's-tidy', projectId: p.id });
+  assert.equal(r.intent, 'reorganize');
+  assert.match(r.reply, /Tidied up Characters: Renamed a section\./);
+  assert.ok(r.undo[d.id]);
+  assert.match(storage.getDoc(p.id, d.id).content, /## Background/);
+});

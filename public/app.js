@@ -214,13 +214,14 @@ async function showDoc(flashHeading) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   try {
     const { content } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
     view.innerHTML = renderMarkdown(content);
     view.dataset.raw = content;
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
+    $('tidyBtn').hidden = false;
     applyCardsMode();
     if (flashHeading) {
       const h = view.querySelector(`[data-heading="${CSS.escape(String(flashHeading).toLowerCase())}"]`);
@@ -876,6 +877,17 @@ function wire() {
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
   $('auditBtn').onclick = runAudit;
+  $('tidyBtn').onclick = async () => {
+    if (!state.projectId || !state.docId) return;
+    if (!confirm('Reorganize this document? Same content, better structure. It is only saved if nothing gets lost, and you can undo it from History.')) return;
+    $('tidyBtn').disabled = true;
+    banner('Reorganizing… (this can take a little while for long documents)');
+    try {
+      const r = await api(`/api/projects/${state.projectId}/docs/${state.docId}/reorganize`, { method: 'POST' });
+      banner(r.ok ? `Tidied up: ${r.message} (Undo: History → newest version.)` : r.message, r.ok ? 'warn' : 'error');
+      await showDoc();
+    } catch (e) { banner(`Tidy up failed: ${e.message}`, 'error'); } finally { $('tidyBtn').disabled = false; }
+  };
   $('meetingToggle').checked = state.meeting;
   document.body.classList.toggle('meeting', state.meeting);
   $('meetingToggle').onchange = (e) => {

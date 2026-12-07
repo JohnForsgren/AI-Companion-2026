@@ -24,3 +24,4 @@
 - (cont.) Undo per message: saveDoc returns savedVersion (local + Drive); agent returns result.undo {docId: version}; ↶ Undo chip in the UI. 76/76 tests; browser check OK.
 - (cont.) Hold-to-talk (pointer + Space bar, tap flow unchanged); answer context includes recent verbatim project transcripts. 77/77 tests; all 3 browser checks pass.
 - (cont.) Inbox project for content with no project; unsent typed/transcribed messages persisted in localStorage and re-offered after reload. 78/78 tests; browser check OK.
+- (cont.) Tidy up / reorganize: REORGANIZE prompt, coverage check (old body words vs whole new doc), API + voice intent + button, undoable. 81/81 tests; browser check OK.

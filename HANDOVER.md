@@ -22,7 +22,8 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 - ↶ Undo per message (saveDoc now returns `savedVersion`, the pre-save history entry).
 - Hold-to-talk (mic button or Space); answers see recent verbatim transcripts ("where were we?").
 - Inbox project for project-less content; unsent typed messages survive reloads.
-- Tests: `npm test` → 78/78. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- **Tidy up** (reorganize a doc under a code-enforced "nothing lost" check; button or voice).
+- Tests: `npm test` → 81/81. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

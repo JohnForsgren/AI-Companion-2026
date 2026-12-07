@@ -11,6 +11,25 @@ const { applyEdit, contextView, setItemPriority } = require('./markdown');
 const { createLocks } = require('./lock');
 
 const MAX_TARGETS = 3;
+
+/** Content words (lowercased, ≥ 3 letters, without markdown syntax), for the "nothing lost" check. */
+function contentWords(md, { bodyOnly = true } = {}) {
+  // Old headings are structure (a restructure may rename them), so only body text must survive;
+  // but content may move INTO a new heading (e.g. "## Jessica"), so the new version is read whole.
+  const text = bodyOnly ? String(md).split('\n').filter((l) => !/^#{1,6}\s/.test(l)).join('\n') : String(md);
+  return (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
+}
+
+/**
+ * How much of `before` survives in `after`: share of distinct content words of `before` still present,
+ * plus total word ratio. Used to refuse a reorganization that drops content.
+ */
+function coverage(before, after) {
+  const a = new Set(contentWords(after, { bodyOnly: false }));
+  const b = [...new Set(contentWords(before))];
+  const kept = b.filter((w) => a.has(w)).length;
+  return { distinct: b.length ? kept / b.length : 1, ratio: contentWords(after, { bodyOnly: false }).length / Math.max(1, contentWords(before).length), missing: b.filter((w) => !a.has(w)).slice(0, 30) };
+}
 const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
 
 /** Split long text into parts of about maxWords at sentence boundaries (never inside a sentence if avoidable). */
@@ -245,7 +264,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
@@ -254,6 +273,20 @@ function createAgent({ storage, llm, config }) {
     if (mode === 'meeting' && project) {
       result.intent = 'meeting';
       await handleMeeting({ text, project, conv, result });
+    } else if (intent === 'reorganize' && project) {
+      const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+      const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : null;
+      if (!tid) {
+        result.reply = 'Which document should I tidy up?';
+      } else {
+        const r = await reorganizeDoc(project.id, tid);
+        result.focusDocId = tid;
+        result.reply = r.ok ? `Tidied up ${r.title}: ${r.message}` : r.message;
+        if (r.ok) {
+          result.edits.push({ docId: tid, docTitle: r.title, op: 'reorganize', heading: '(whole document)' });
+          if (r.undoVersion) result.undo = { [tid]: r.undoVersion };
+        }
+      }
     } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
       const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
@@ -363,7 +396,23 @@ function createAgent({ storage, llm, config }) {
     });
   }
 
-  return { handleMessage, auditProject, applyUserEdit, setPriority };
+  /** Tidy up a document under a hard "nothing lost" check; saves (undoable) only if the check passes. */
+  async function reorganizeDoc(projectId, docId) {
+    const project = await storage.getProject(projectId);
+    return withLock(`${projectId}/${docId}`, async () => {
+      const { meta, content } = await storage.getDoc(projectId, docId);
+      const r = await llm.chatJSON({ system: prompts.REORGANIZE, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT "${meta.title}":\n-----\n${content}\n-----`, model: config.openai && config.openai.answerModel });
+      const next = String(r.markdown || '').trim();
+      const cov = coverage(content, next);
+      if (!next || cov.distinct < 0.97 || cov.ratio < 0.7) {
+        return { ok: false, docId, title: meta.title, coverage: cov, message: `Not saved: the tidied version would have lost content (${Math.round(cov.distinct * 100)}% of words kept${cov.missing.length ? `, e.g. missing: ${cov.missing.slice(0, 8).join(', ')}` : ''}). Your document is unchanged.` };
+      }
+      const saved = await storage.saveDoc(projectId, docId, `${next}\n`);
+      return { ok: true, docId, title: meta.title, coverage: cov, undoVersion: saved.savedVersion || null, message: String(r.changes || 'Reorganized.') };
+    });
+  }
+
+  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc };
 }
 
-module.exports = { createAgent, splitIntoParts };
+module.exports = { createAgent, splitIntoParts, coverage };

@@ -2,6 +2,9 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
+## 2026-12-07: Reorganize safety check
+- `coverage(before, after)` in agent.js compares the distinct content words (≥3 letters) of the OLD body (headings excluded, since they're structure) against ALL words of the NEW version (headings included, since content may move into "## Jessica"). Save only if distinct ≥ 0.97 and the word ratio is ≥ 0.7 (merging true duplicates legitimately shortens). Tests show a faithful regroup passes and a summary fails. Tune thresholds with real-key results if needed.
+
 ## 2026-12-07: OpenAI model deprecations (checked on developers.openai.com/api/docs/deprecations)
 - **gpt-5-mini shuts down 2026-12-11** → default chat model is now **gpt-6.1-terra** (OpenAI's recommended replacement; Chat Completions + structured output supported, tool calling only via the Responses API, which we don't need; $1 / $5 per 1M input/output tokens as of Nov 2026). OpenAI also has a cheaper "GPT-6 Luna" (~1/10 of Terra), a candidate for the router step once real-key evals exist. Don't switch without an eval.
 - **Transcription:** gpt-4o-transcribe / mini / whisper-1 / gpt-4o-transcribe-diarize shut down **2027-02-26** → default is now **gpt-transcribe** (`/v1/audio/transcriptions`; fields `prompt` (free-text context), `keywords` (literal terms), `languages` (replaces `language`); default JSON `{text, languages}`). `server/openai.js` picks the fields by model generation. We send `languages[]` as a repeated form field: the docs don't show the multipart array syntax, so **verify on the first real-key run**. The `keywords` field isn't used yet; it could carry project/character names (better than prompt).
