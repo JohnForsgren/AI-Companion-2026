@@ -582,3 +582,16 @@ test('a change made elsewhere during the compile call (MCP plugin, Drive edit) i
   assert.match(doc, /## Tom\n\n- Added from Claude Desktop/);
   assert.match(r.notes, /changed elsewhere/);
 });
+
+test('reorganize refuses to save when the document changed elsewhere during the model call', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: MESSY });
+  const good = '# Characters\n\n## Jessica\n\n- Brave\n- Grew up in York\n- Left-handed, comes back in chapter three\n\n## Tom\n\n- Older, about thirty\n';
+  const changed = `${MESSY}\n## Maud\n\n- Added in Drive meanwhile\n`;
+  const llm = mockLLM({ answer: () => { storage.saveDoc(p.id, d.id, changed); return { markdown: good, changes: 'x' }; } });
+  const r = await createAgent({ storage, llm, config }).reorganizeDoc(p.id, d.id);
+  assert.equal(r.ok, false);
+  assert.match(r.message, /changed elsewhere/);
+  assert.equal(storage.getDoc(p.id, d.id).content, changed);
+});

@@ -553,6 +553,10 @@ function createAgent({ storage, llm, config }) {
       if (!next || cov.distinct < 0.97 || cov.ratio < 0.7) {
         return { ok: false, docId, title: meta.title, coverage: cov, message: `Not saved: the tidied version would have lost content (${Math.round(cov.distinct * 100)}% of words kept${cov.missing.length ? `, e.g. missing: ${cov.missing.slice(0, 8).join(', ')}` : ''}). Your document is unchanged.` };
       }
+      // A whole-document rewrite can't be merged: if the text changed elsewhere meanwhile, don't overwrite it.
+      if ((await storage.getDoc(projectId, docId)).content !== content) {
+        return { ok: false, docId, title: meta.title, coverage: cov, message: 'Not saved: the document was changed elsewhere while it was being tidied. Try again.' };
+      }
       const saved = await storage.saveDoc(projectId, docId, `${next}\n`);
       return { ok: true, docId, title: meta.title, coverage: cov, undoVersion: saved.savedVersion || null, message: String(r.changes || 'Reorganized.') };
     });
