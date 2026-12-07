@@ -595,3 +595,15 @@ test('reorganize refuses to save when the document changed elsewhere during the 
   assert.match(r.message, /changed elsewhere/);
   assert.equal(storage.getDoc(p.id, d.id).content, changed);
 });
+
+test('the router uses OPENAI_ROUTER_MODEL when set (other steps keep the chat model)', async () => {
+  const storage = tmpStorage();
+  const models = [];
+  const llm = { configured: () => true, async chatJSON({ system, model }) {
+    models.push([system === prompts.ROUTER ? 'router' : 'other', model]);
+    return system === prompts.ROUTER ? { project: { action: 'none' }, intent: 'chat', targets: [] } : { reply: 'hi' };
+  } };
+  await createAgent({ storage, llm, config: { ...config, openai: { routerModel: 'cheap-router' } } }).handleMessage({ text: 'hello', sessionId: 's-rm' });
+  assert.deepEqual(models[0], ['router', 'cheap-router']);
+  assert.notEqual(models[1][1], 'cheap-router');
+});

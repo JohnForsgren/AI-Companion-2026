@@ -44,6 +44,8 @@ function loadConfig(overrides = {}) {
       chatModel: env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
       // Optional different model for answering questions / discussion. Defaults to chatModel.
       answerModel: env.OPENAI_ANSWER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
+      // Optional cheaper model for the routing step only (which project/doc). Defaults to chatModel.
+      routerModel: env.OPENAI_ROUTER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
       // gpt-4o-transcribe shuts down 2027-02-26; gpt-transcribe is the recommended replacement.
       transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-transcribe',
       // Optional ISO-639-1 hint(s), comma-separated, e.g. "sv,en". Empty = auto-detect.

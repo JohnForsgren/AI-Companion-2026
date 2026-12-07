@@ -109,7 +109,7 @@ function createAgent({ storage, llm, config }) {
       if (docId) current += `\nThe user currently has document "${docId}" open.`;
     }
     const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;
-    return llm.chatJSON({ system: prompts.ROUTER, user });
+    return llm.chatJSON({ system: prompts.ROUTER, user, model: config.openai && config.openai.routerModel });
   }
 
   async function resolveProject(decision, fallbackPid) {
