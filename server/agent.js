@@ -147,7 +147,40 @@ function createAgent({ storage, llm, config }) {
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];
   }
 
-  async function handleMessage({ text, source = 'text', sessionId, projectId, docId }) {
+  /** Build the Markdown body of one meeting section from the MEETING prompt's JSON (deterministic). */
+  function meetingMarkdown(m) {
+    const list = (xs) => (xs || []).map((x) => String(x).trim()).filter(Boolean);
+    const parts = [String(m.discussion || '').trim() || '_(no discussion captured)_'];
+    const dec = list(m.decisions);
+    if (dec.length) parts.push(`**Decisions**\n\n${dec.map((d) => `- ${d}`).join('\n')}`);
+    const acts = (m.actionItems || []).filter((a) => a && String(a.what || '').trim());
+    if (acts.length) parts.push(`**Action items**\n\n${acts.map((a) => `- [ ] ${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? ` (due: ${a.due})` : ''}`).join('\n')}`);
+    const oq = list(m.openQuestions);
+    if (oq.length) parts.push(`**Open questions**\n\n${oq.map((q) => `- ${q}`).join('\n')}`);
+    return parts.join('\n\n');
+  }
+
+  async function handleMeeting({ text, project, conv, result }) {
+    const m = await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nRECORDED DISCUSSION (verbatim transcript):\n${text}` });
+    const docId = await withLock('__structure__', async () => {
+      const existing = (await storage.listDocs(project.id)).find((d) => d.title === 'Meeting notes');
+      return (existing || (await storage.createDoc(project.id, { title: 'Meeting notes' }))).id;
+    });
+    const stampText = new Date().toLocaleString('sv-SE').slice(0, 16); // local time of the server PC, e.g. 2026-12-07 23:24
+    const heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
+    const applied = await withLock(`${project.id}/${docId}`, async () => {
+      const { content, meta } = await storage.getDoc(project.id, docId);
+      const r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
+      await storage.saveDoc(project.id, docId, r.markdown);
+      return { docId, docTitle: meta.title, ...r.applied };
+    });
+    result.edits.push(applied);
+    result.focusDocId = docId;
+    const n = (xs) => (Array.isArray(xs) ? xs.length : 0);
+    result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
+  }
+
+  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode }) {
     text = String(text || '').trim();
     if (!text) throw Object.assign(new Error('Empty message'), { status: 400 });
     if (!sessionId) throw Object.assign(new Error('sessionId required'), { status: 400 });
@@ -156,14 +189,21 @@ function createAgent({ storage, llm, config }) {
     await storage.appendTranscript(null, { source, sessionId, projectId: projectId || null, text });
 
     const conv = await storage.getConversation(sessionId);
-    const decision = await route({ text, conv, projectId, docId });
+    // Meeting mode with a chosen project needs no routing call; otherwise the router picks the project.
+    const decision = mode === 'meeting' && projectId && (await storage.hasProject(projectId))
+      ? { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] }
+      : await route({ text, conv, projectId, docId });
+    if (mode === 'meeting' && (!decision.project || decision.project.action === 'none')) decision.project = { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
     const intent = ['capture', 'question', 'show', 'chat', 'navigate'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
 
-    if (intent === 'navigate') {
+    if (mode === 'meeting' && project) {
+      result.intent = 'meeting';
+      await handleMeeting({ text, project, conv, result });
+    } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
       const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
       result.focusDocId = firstTarget ? firstTarget.docId : null;

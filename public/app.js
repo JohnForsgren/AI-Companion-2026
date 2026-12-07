@@ -14,6 +14,7 @@ const state = {
   token: store.get('token', ''),
   review: store.get('review', false),
   speak: store.get('speak', false),
+  meeting: store.get('meeting', false),
   projects: [],
   busy: false,
 };
@@ -452,7 +453,7 @@ async function sendMessage(text, source = 'text') {
   try {
     const result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined },
+      body: { text, source, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined },
     });
     pending.classList.remove('pending');
     pending.textContent = result.reply || '(no reply)';
@@ -805,6 +806,15 @@ function wire() {
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
   $('auditBtn').onclick = runAudit;
+  $('meetingToggle').checked = state.meeting;
+  document.body.classList.toggle('meeting', state.meeting);
+  $('meetingToggle').onchange = (e) => {
+    state.meeting = e.target.checked;
+    store.set('meeting', state.meeting);
+    document.body.classList.toggle('meeting', state.meeting);
+    if (state.meeting) banner('Meeting mode: record the discussion and press Done when the meeting (or a part of it) is over. It becomes dated meeting notes.');
+    else banner('');
+  };
   $('cardsBtn').onclick = () => { cardsMode = !cardsMode; applyCardsMode(); };
   $('prioFilter').onchange = renderCards;
   $('prioSort').onchange = renderCards;

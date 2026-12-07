@@ -18,3 +18,4 @@
 - (cont.) Phone access prepared (researched Tailscale Serve docs): docs/PHONE.md, Windows start script, QUESTIONS Q2 updated.
 - (cont.) Card view: list items as cards with High/Medium/Low priority stored as `[prio: …]` in the Markdown; priority endpoint (locked, history kept); compile prompt keeps/sets markers. 67/67 tests; browser check OK.
 - (cont.) Researched OpenAI deprecations: gpt-5-mini shuts down 2026-12-11 → default chat model gpt-6.1-terra; transcription → gpt-transcribe (model-aware fields); diarization/TTS deprecations documented. 68/68 tests.
+- (cont.) Meeting mode: MEETING prompt → dated section in "Meeting notes" (discussion, decisions, action items, open questions), toggle in the UI. 70/70 tests; browser check OK.

@@ -16,14 +16,14 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 - Phone access prepared: docs/PHONE.md (Tailscale Serve) + `scripts/windows/Start AI Companion.cmd`.
 - **Card view** with priorities (`[prio: …]` markers in the Markdown).
 - Models updated for OpenAI deprecations (see Known issues).
-- Tests: `npm test` → 68/68. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- **Meeting mode** (toggle next to the mic).
+- Tests: `npm test` → 70/70. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
 1. **If a real key is available:** run `node scripts/eval-compile.js`, read the compiled docs critically, and tune `server/prompts.js` until all 5 fixtures pass. Also check that the device shell can reach api.openai.com. Record results in INSIGHTS. **If there's no key:** skip, but do a careful self-review of the prompts against VISION §2.3 with the mock, and add 3 more tricky fixtures (e.g. the user dictates a list then reorders it; a long monologue touching 3 documents; a correction of something said in an *earlier* message).
 2. **Continue the strict self-review** (started: concurrency and network-exposure fixed). Still to look at: Drive edge cases (a doc deleted in Drive, quota errors), UI on a phone-sized screen, very long conversations (context size), router mistakes (e.g. capture wrongly classified as chat: should the agent then still keep the content?).
-3. **Meeting / group mode** (owner-endorsed use case): capture a room discussion and compile it into meeting notes plus decisions/action items without summarizing away content. Researched 2026-12-07: speaker labels only via the deprecated gpt-4o-transcribe-diarize (until 2027-02-26), so build it without diarization first (see INSIGHTS).
-4. **Drive Picker import** (open an existing Google Doc/Drive file by explicit per-file permission) and an optional "export as Google Doc".
+3. **Drive Picker import** (open an existing Google Doc/Drive file by explicit per-file permission) and an optional "export as Google Doc".
 
 ## Known issues / caveats
 - On a phone, the mic needs HTTPS (QUESTIONS Q2). PC/localhost works.

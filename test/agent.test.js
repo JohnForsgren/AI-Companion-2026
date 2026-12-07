@@ -293,3 +293,37 @@ test('completeness check with no transcripts makes no LLM call', async () => {
   assert.deepEqual(r.missing, []);
   assert.equal(llm.calls.length, 0);
 });
+
+test('meeting mode: one dated section with discussion, decisions, action items, open questions', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  const llm = mockLLM({
+    answer: (user) => {
+      assert.match(user, /RECORDED DISCUSSION/);
+      return { title: 'Backend migration', discussion: 'Anna: the migration is two weeks late because the vendor changed pricing.', decisions: ['One-week spike on self-hosted Postgres'], actionItems: [{ what: 'Run the spike', who: 'Anna', due: 'Friday the 18th' }, { what: '' }], openQuestions: ['Offsite date: April 14?'] };
+    },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'so anna said ...', sessionId: 's-meet', projectId: p.id, mode: 'meeting' });
+  assert.equal(r.intent, 'meeting');
+  assert.equal(llm.calls.length, 1, 'no router call when the project is chosen');
+  assert.equal(r.reply, 'Meeting notes saved: 1 decision(s), 1 action item(s), 1 open question(s).');
+  const doc = storage.getDoc(p.id, r.focusDocId);
+  assert.equal(doc.meta.title, 'Meeting notes');
+  assert.match(doc.content, /## \d{4}-\d{2}-\d{2} \d{2}:\d{2} · Backend migration\n\nAnna: the migration is two weeks late/);
+  assert.match(doc.content, /\*\*Decisions\*\*\n\n- One-week spike on self-hosted Postgres/);
+  assert.match(doc.content, /- \[ \] Run the spike \(Anna\) \(due: Friday the 18th\)/);
+  assert.match(doc.content, /\*\*Open questions\*\*\n\n- Offsite date: April 14\?/);
+  assert.equal(storage.listTranscripts(p.id)[0].text, 'so anna said ...');
+});
+
+test('meeting mode without a project uses a "Meetings" project', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({
+    router: { project: { action: 'none' }, intent: 'chat', targets: [] },
+    answer: { title: 'Sync', discussion: 'We talked.', decisions: [], actionItems: [], openQuestions: [] },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'meeting talk', sessionId: 's-meet2', mode: 'meeting' });
+  assert.equal(r.projectName, 'Meetings');
+  assert.match(storage.getDoc(r.projectId, r.focusDocId).content, /We talked\./);
+});

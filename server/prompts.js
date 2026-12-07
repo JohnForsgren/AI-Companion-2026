@@ -81,4 +81,16 @@ Rules:
 Return ONLY a JSON object:
 { "missing": [ { "fact": "<one-line description>", "quote": "<verbatim quote>", "docId": "<existing doc id or null>", "newDocTitle": "<title if no doc fits, else null>", "heading": "<section heading>", "content": "<markdown to append>" } ] }`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT };
+const MEETING = `You turn a recorded group discussion (meeting, brainstorm, planning session) into meeting notes. This is "sammanställa" (compile), NOT summarize: keep every substantive point, argument, number, name and example, in the participants' own wording, and remove only filler and repetition. Never invent. Write in the language that was spoken. If speakers are identifiable from context ("Anna said..."), keep the names; otherwise don't guess.
+
+Return ONLY a JSON object:
+{
+  "title": "<short topic of the meeting>",
+  "discussion": "<markdown: the full discussion compiled, grouped by topic with '### ' sub-headings if there are several topics>",
+  "decisions": ["<each decision that was clearly agreed>"],
+  "actionItems": [ { "what": "<task>", "who": "<person or empty>", "due": "<date/deadline as said, or empty>" } ],
+  "openQuestions": ["<unresolved questions or things to confirm>"]
+}
+Use empty arrays when there are none. Mark unsure facts inline as [unsure: ...].`;
+
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING };

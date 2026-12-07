@@ -54,6 +54,10 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Priority stored in the Markdown (`[prio: high]`), shown as a badge in the normal view; compile keeps markers and sets them when the user states a priority
 - [ ] Images on cards (Topic Explorer style) when a card refers to a place or thing (needs an image source decision)
 
+## Meeting mode (owner-endorsed use case), added 2026-12-07
+- [x] "Meeting mode" toggle: a recorded group discussion becomes a dated section in "Meeting notes": the full discussion compiled (not summarized), decisions, action items (who/what/due as checkboxes), open questions. No router call when a project is chosen; otherwise a "Meetings" project
+- [ ] Speaker labels: only the deprecated gpt-4o-transcribe-diarize offers them (until 2027-02-26); revisit if a newer model adds diarization
+
 ## M4: Reach it from the phone and other devices
 - [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1
 - [ ] Owner sets it up (Q2) → live test on the phone (mic, PWA install, offline recording)
