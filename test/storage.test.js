@@ -70,3 +70,22 @@ test('writeFileAtomic retries a rename that Windows refuses while another progra
   assert.deepEqual(fs.readdirSync(dir), ['doc.md']);
   assert.equal(fs.readFileSync(file, 'utf8'), 'hello');
 });
+
+test('a document file missing from project.json (crash / concurrent writer) is re-attached, not lost', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-orphan-'));
+  const s = new LocalStorage(dir);
+  const p = s.createProject({ name: 'Story' });
+  s.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- brave\n' });
+  // Simulate the lost update: a second doc file exists, but project.json doesn't list it.
+  fs.writeFileSync(path.join(dir, 'projects', p.id, 'docs', 'world.md'), '# World building\n\n## Salt\n\nSalt is money.\n');
+  const healed = s.getProject(p.id);
+  const w = healed.docs.find((d) => d.id === 'world');
+  assert.ok(w, 'orphan re-attached');
+  assert.equal(w.title, 'World building');
+  assert.deepEqual(w.sections, ['Salt']);
+  assert.equal(s.getDoc(p.id, 'world').content, '# World building\n\n## Salt\n\nSalt is money.\n');
+  // Persisted, and listProjects sees it too; temp files are ignored.
+  fs.writeFileSync(path.join(dir, 'projects', p.id, 'docs', 'characters.md.123.456.tmp'), 'x');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'projects', p.id, 'project.json'), 'utf8')).docs.length, 2);
+  assert.equal(s.listProjects()[0].docs.length, 2);
+});

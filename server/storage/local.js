@@ -85,12 +85,34 @@ class LocalStorage {
       .filter((d) => d.isDirectory())
       .map((d) => readJson(path.join(root, d.name, 'project.json'), null))
       .filter(Boolean)
+      .map((p) => this._healOrphans(p))
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   }
 
   getProject(pid) {
     const p = readJson(path.join(this._pdir(pid), 'project.json'), null);
     if (!p) throw Object.assign(new Error(`Project not found: ${pid}`), { status: 404 });
+    return this._healOrphans(p);
+  }
+
+  /**
+   * A document file without an entry in project.json (crash between the two writes, or the MCP plugin
+   * and the web server updating project.json at the same moment) is re-attached instead of being invisible.
+   */
+  _healOrphans(p) {
+    let files = [];
+    try { files = fs.readdirSync(path.join(this._pdir(p.id), 'docs')).filter((f) => /^[a-z0-9][a-z0-9-]{0,63}\.md$/.test(f)); } catch { return p; }
+    const known = new Set(p.docs.map((d) => d.id));
+    const orphans = files.map((f) => f.slice(0, -3)).filter((id) => !known.has(id));
+    if (!orphans.length) return p;
+    for (const id of orphans.sort()) {
+      const file = path.join(this._pdir(p.id), 'docs', `${id}.md`);
+      const text = fs.readFileSync(file, 'utf8');
+      const title = (parseDoc(text).title || id.replace(/-/g, ' ')).slice(0, 120);
+      const at = fs.statSync(file).mtime.toISOString();
+      p.docs.push({ id, title, summary: '', createdAt: at, updatedAt: at, sections: sectionsOf(text), recovered: true });
+    }
+    try { this._saveProject(p); } catch { /* still returned healed; saved next time */ }
     return p;
   }
 
