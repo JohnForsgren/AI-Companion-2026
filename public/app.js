@@ -256,17 +256,25 @@ async function restoreVersion() {
   } catch (e) { banner(`Restore failed: ${e.message}`, 'error'); }
 }
 
-async function showDoc(flashHeading) {
+async function showDoc(flashHeading, { force = false } = {}) {
   const view = $('docView');
+  // Never throw away an open edit: a reply arriving meanwhile must not close the editor.
+  if (!force && !$('docEditor').hidden) {
+    if ($('docEditText').value !== (view.dataset.raw || '')) {
+      banner('The document was just updated while you are editing. Your edit is still open; saving checks that nothing gets overwritten.', 'warn');
+      return;
+    }
+  }
   $('docEditor').hidden = true;
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
   if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   try {
-    const { content } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
+    const { content, rev } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
     view.innerHTML = renderMarkdown(content);
     view.dataset.raw = content;
+    view.dataset.rev = rev || '';
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
     $('tidyBtn').hidden = false;
@@ -1012,18 +1020,38 @@ function wire() {
   $('textInput').addEventListener('input', autoGrow);
   $('textInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('sendBtn').click(); } });
   $('projectSelect').onchange = async (e) => { state.projectId = e.target.value; store.set('projectId', state.projectId); state.docId = ''; await loadDocs(); };
-  $('docSelect').onchange = async (e) => { state.docId = e.target.value; store.set('docId', state.docId); await showDoc(); };
+  $('docSelect').onchange = async (e) => {
+    if (!$('docEditor').hidden && $('docEditText').value !== ($('docView').dataset.raw || '') && !confirm('Leave the editor? Your unsaved changes are discarded.')) { e.target.value = state.docId; return; }
+    state.docId = e.target.value; store.set('docId', state.docId); await showDoc(undefined, { force: true });
+  };
   document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => showTab(t.dataset.tab); });
   $('toggleScreen').onclick = () => $('screen').classList.toggle('hidden');
-  $('editDocBtn').onclick = () => { cardsMode = false; applyCardsMode(); $('docEditText').value = $('docView').dataset.raw || ''; $('docView').hidden = true; $('docEditor').hidden = false; };
-  $('cancelEditBtn').onclick = () => showDoc();
+  $('editDocBtn').onclick = () => {
+    cardsMode = false; applyCardsMode();
+    $('docEditText').value = $('docView').dataset.raw || '';
+    $('docEditText').dataset.base = $('docView').dataset.rev || '';
+    // The editor stays bound to THIS document, even if a reply switches the selected document meanwhile.
+    $('docEditText').dataset.pid = state.projectId;
+    $('docEditText').dataset.docId = state.docId;
+    $('docView').hidden = true; $('docEditor').hidden = false;
+  };
+  $('cancelEditBtn').onclick = () => {
+    if ($('docEditText').value !== ($('docView').dataset.raw || '') && !confirm('Discard your changes to this document?')) return;
+    showDoc(undefined, { force: true });
+  };
   $('historySelect').onchange = (e) => showVersion(e.target.value);
   $('restoreBtn').onclick = restoreVersion;
   $('backToCurrentBtn').onclick = () => showDoc();
   $('saveEditBtn').onclick = async () => {
     try {
-      await api(`/api/projects/${state.projectId}/docs/${state.docId}`, { method: 'PUT', body: { content: $('docEditText').value } });
-      await showDoc();
+      const ed = $('docEditText');
+      await api(`/api/projects/${ed.dataset.pid}/docs/${ed.dataset.docId}`, { method: 'PUT', body: { content: ed.value, baseRev: ed.dataset.base || undefined } });
+      if (state.projectId !== ed.dataset.pid || state.docId !== ed.dataset.docId) {
+        state.projectId = ed.dataset.pid; state.docId = ed.dataset.docId; store.set('projectId', state.projectId); store.set('docId', state.docId);
+        $('docEditor').hidden = true;
+        await loadProjects();
+      }
+      await showDoc(undefined, { force: true });
     } catch (e) { banner(`Save failed: ${e.message}`, 'error'); }
   };
   $('driveConnectBtn').onclick = async () => {

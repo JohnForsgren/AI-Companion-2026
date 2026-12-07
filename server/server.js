@@ -8,7 +8,7 @@ const crypto = require('crypto');
 const { loadConfig } = require('./config');
 const { LocalStorage } = require('./storage/local');
 const { createOpenAI } = require('./openai');
-const { createAgent } = require('./agent');
+const { createAgent, docRev } = require('./agent');
 const { DriveStorage } = require('./storage/drive');
 const { createGoogleAuth } = require('./google/auth');
 const { importFile } = require('./importers');
@@ -167,11 +167,13 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
           return send(res, 201, await storage.createDoc(pid, body));
         }
         const docId = parts[4];
-        if (parts.length === 5 && m === 'GET') return send(res, 200, await storage.getDoc(pid, docId));
+        if (parts.length === 5 && m === 'GET') {
+          const doc = await storage.getDoc(pid, docId);
+          return send(res, 200, { ...doc, rev: docRev(doc.content) });
+        }
         if (parts.length === 5 && m === 'PUT') {
           const body = await readJsonBody(req);
-          if (typeof body.content !== 'string') return send(res, 400, { error: 'content (string) required' });
-          return send(res, 200, await storage.saveDoc(pid, docId, body.content));
+          return send(res, 200, await agent.saveDocManual(pid, docId, body));
         }
         if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: await storage.listHistory(pid, docId) });
         if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
@@ -179,7 +181,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
         if (parts[5] === 'priority' && m === 'POST') return send(res, 200, await agent.setPriority(pid, docId, await readJsonBody(req)));
         if (parts[5] === 'restore' && m === 'POST') {
           const body = await readJsonBody(req);
-          return send(res, 200, await storage.restoreVersion(pid, docId, body.version));
+          return send(res, 200, await agent.restoreDocVersion(pid, docId, body.version));
         }
       }
     }

@@ -200,3 +200,28 @@ test('priority endpoint updates the item and keeps history', async (t) => {
   const gone = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/priority`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ section: 'Places', text: 'Nope', prio: 'low' }) });
   assert.equal(gone.status, 409);
 });
+
+test('manual edit: saved when the document is unchanged, refused (409) when it changed after the editor opened', async (t) => {
+  const { server, base, storage } = await startServer();
+  t.after(() => server.close());
+  const p = storage.createProject({ name: 'E' });
+  const d = storage.createDoc(p.id, { title: 'Doc', content: '# Doc\n\nv1\n' });
+  const url = `${base}/api/projects/${p.id}/docs/${d.id}`;
+  const put = (body) => fetch(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const opened = await (await fetch(url)).json();
+  assert.match(opened.rev, /^[0-9a-f]{16}$/);
+
+  // A compile lands while the editor is open → the edit is refused, nothing overwritten.
+  storage.saveDoc(p.id, d.id, '# Doc\n\nv1\n\n## Jessica\n\n- compiled meanwhile\n');
+  const r1 = await put({ content: '# Doc\n\nmy edit\n', baseRev: opened.rev });
+  assert.equal(r1.status, 409);
+  assert.match((await r1.json()).error, /changed while you were editing/);
+  assert.match(storage.getDoc(p.id, d.id).content, /compiled meanwhile/);
+
+  // Re-opened → saves fine; without baseRev (old clients) it still saves.
+  const again = await (await fetch(url)).json();
+  assert.equal((await put({ content: '# Doc\n\nmy edit\n', baseRev: again.rev })).status, 200);
+  assert.equal(storage.getDoc(p.id, d.id).content, '# Doc\n\nmy edit\n');
+  assert.equal((await put({ content: '# Doc\n\nlegacy\n' })).status, 200);
+  assert.equal((await put({})).status, 400);
+});

@@ -13,6 +13,11 @@ const { keyDetails, missingDetails } = require('./details');
 
 const MAX_TARGETS = 3;
 
+/** Short content hash of a document, for "did it change since the editor was opened?" checks. */
+function docRev(content) {
+  return require('crypto').createHash('sha1').update(String(content)).digest('hex').slice(0, 16);
+}
+
 /** Content words (lowercased, ≥ 3 letters, without markdown syntax), for the "nothing lost" check. */
 function contentWords(md, { bodyOnly = true } = {}) {
   // Old headings are structure (a restructure may rename them), so only body text must survive;
@@ -548,7 +553,28 @@ function createAgent({ storage, llm, config }) {
     });
   }
 
-  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc };
+  /**
+   * The user's own edit from the editor. Locked like every agent write, and refused (409) if the document
+   * changed after the editor was opened (e.g. a voice message was compiled meanwhile), so neither side's
+   * text is silently overwritten. The client keeps the user's text and offers to reload.
+   */
+  async function saveDocManual(projectId, docId, { content, baseRev } = {}) {
+    if (typeof content !== 'string') throw Object.assign(new Error('content (string) required'), { status: 400 });
+    return withLock(`${projectId}/${docId}`, async () => {
+      const current = await storage.getDoc(projectId, docId);
+      if (baseRev && baseRev !== docRev(current.content)) {
+        throw Object.assign(new Error('The document changed while you were editing (probably a message was compiled into it). Your text is still in the editor: copy what you need, reload, and apply it again.'), { status: 409 });
+      }
+      return storage.saveDoc(projectId, docId, content);
+    });
+  }
+
+  /** Restore an old version (locked, so it can't interleave with a compile of the same document). */
+  async function restoreDocVersion(projectId, docId, version) {
+    return withLock(`${projectId}/${docId}`, () => storage.restoreVersion(projectId, docId, version));
+  }
+
+  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion };
 }
 
-module.exports = { createAgent, splitIntoParts, coverage };
+module.exports = { createAgent, splitIntoParts, coverage, docRev };

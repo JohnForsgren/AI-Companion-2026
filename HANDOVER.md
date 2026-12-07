@@ -31,9 +31,11 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 - Meetings compiled in ~1200-word parts; detail guard on the new meeting section.
 - `[tentative]` marker for undecided ideas (VISION §2.3: established vs tentative), dashed badge in the UI.
 - **Offline outbox** (PWA): text/recordings that never reached the server are sent automatically when it's reachable again. Browser check: `test/ui/offline_outbox_check.py`.
+- **Editor safety:** manual saves/restores go through the agent's per-doc locks; PUT sends `baseRev` (content hash from GET) and gets 409 if the doc changed since the editor opened; a reply arriving while editing no longer closes the editor; the editor is bound to the doc it was opened on.
+- Settings → Voice: OpenAI or device voice; automatic device-voice fallback when TTS fails.
 - Windows: atomic writes retry EPERM/EBUSY (antivirus/OneDrive locks).
 - Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
-- Tests: `npm test` → 101/101. Browser checks (test/ui, 7 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Tests: `npm test` → 102/102. Browser checks (test/ui, 9 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
