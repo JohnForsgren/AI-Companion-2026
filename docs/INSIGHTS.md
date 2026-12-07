@@ -2,6 +2,21 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
+## 2026-12-08: Detail guard (server/details.js)
+- Deterministic check after every compile part: numbers with ≥ 2 digits and runs of capitalised words that are NOT the first word of a sentence ("Margaret Hale", "Great Britain", "MVP") must appear in the target docs. Names match by stem (Swedish genitive "Jessicas" / English "Jessica's" → "jessica"), multi-word names when every word is present; numbers match after stripping separators ("10 000" = "10,000"; "2,5" = "2.5") or when the digits stand alone anywhere ("10:30" vs "10.30").
+- Missing → ONE `REPAIR` call (append-only, may answer `leftOut` for corrected/abandoned details such as "Leeds, no, York") → still missing → `result.possiblyMissing` → UI notice with "Add the original sentences" (verbatim, under "Unsorted (verbatim)"). Single digits are ignored on purpose (compile writes "three").
+- Risk to verify with the real key: the repair step re-adding abandoned content. The eval's `mustNotContain` (e.g. Leeds, nine euros) catches this.
+- Meetings: guard checks only the NEW meeting section, so names from older meetings can't mask a dropped one.
+
+## 2026-12-08: Robustness learnings
+- Windows `fs.renameSync` over a file held by antivirus/OneDrive/an editor fails with EPERM/EBUSY → writeFileAtomic retries ~2 s (Atomics.wait as a sync sleep).
+- project.json lost updates (crash between doc write and meta write; MCP process + web server are separate processes, in-process locks don't cover that) → LocalStorage re-attaches orphan `docs/*.md` on read.
+- Manual edits: GET doc returns `rev` (sha1 prefix of the content); PUT with `baseRev` → 409 if changed. Timestamps were not enough (two saves in the same millisecond in tests).
+- The client's `api()` marks "fetch threw" (server unreachable) as `offline`; only those items go to the outbox and are retried automatically. HTTP errors keep manual Retry, so an empty OpenAI account can't cause a retry loop.
+- OpenAI request shapes are unverified: a 400 naming a parameter triggers one retry without optional fields (transcription: only file + model; chat: without response_format). `node scripts/check-openai.js` verifies the setup with a 1 s WAV tone.
+- The device shell's /sessions disk is shared and nearly full: tests must delete their temp dirs (test/helpers/tmp-cleanup.js). On "No space left on device", `rm -rf $HOME/tmp/aic*`.
+- Google Doc export: upload Markdown with file mimeType `application/vnd.google-apps.document` (Drive converts); re-export = media PATCH on the same file id. Conversion of Markdown is per Drive docs (2024+), unverified here until the owner's OAuth client exists.
+
 ## 2026-12-07: Reorganize safety check
 - `coverage(before, after)` in agent.js compares the distinct content words (≥3 letters) of the OLD body (headings excluded, since they're structure) against ALL words of the NEW version (headings included, since content may move into "## Jessica"). Save only if distinct ≥ 0.97 and the word ratio is ≥ 0.7 (merging true duplicates legitimately shortens). Tests show a faithful regroup passes and a summary fails. Tune thresholds with real-key results if needed.
 
