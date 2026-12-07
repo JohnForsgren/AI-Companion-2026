@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/tmp-cleanup');
 // HTTP-level tests with a mocked OpenAI (fetch is replaced; no network, no key needed).
 const test = require('node:test');
 const assert = require('node:assert');

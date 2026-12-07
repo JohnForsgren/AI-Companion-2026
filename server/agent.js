@@ -105,7 +105,7 @@ function createAgent({ storage, llm, config }) {
     let current = '(none)';
     if (projectId && await storage.hasProject(projectId)) {
       const p = await storage.getProject(projectId);
-      current = `id=${p.id} name=${p.name}\nIts documents:\n${await docsText(projectId)}`;
+      current = `id=${p.id} name=${p.name}\n${String(p.instructions || '').trim() ? `The user's standing instructions for this project (use them to choose and name documents):\n${String(p.instructions).trim().slice(0, 1500)}\n` : ''}Its documents:\n${await docsText(projectId)}`;
       if (docId) current += `\nThe user currently has document "${docId}" open.`;
     }
     const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;

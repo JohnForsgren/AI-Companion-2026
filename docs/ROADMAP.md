@@ -60,6 +60,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
 - [x] Device voice (browser speechSynthesis, free/offline) as a setting and as automatic fallback when OpenAI TTS fails (covers the gpt-4o-mini-tts shutdown on 2027-01-06)
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
+- [x] Purpose templates for the standing instructions (story, software spec, business idea, personal reflection, work planning); the router sees the instructions too, so they shape which documents get created
 
 ## Card view (an established requirement in the owner's Compilation doc §3), added 2026-12-07
 - [x] Cards toggle in the Document tab: list items per section as cards, High / Medium / Low priority, filter + high-first sort

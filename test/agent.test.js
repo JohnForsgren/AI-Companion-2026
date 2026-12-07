@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/tmp-cleanup');
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
@@ -551,4 +552,13 @@ test('meeting mode: two meetings with the same title in the same minute get sepa
   await agent.handleMessage({ text: 'second standup', sessionId: 's-su', projectId: p.id, mode: 'meeting' });
   const doc = storage.getDoc(p.id, a.focusDocId).content;
   assert.equal((doc.match(/^## .*Standup/gm) || []).length, 2, doc);
+});
+
+test('the router sees the current project\'s standing instructions (they describe which documents to keep)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Saga' });
+  storage.updateProject(p.id, { instructions: 'Keep separate documents for Characters and Plot.' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] }, answer: { reply: 'ok' } });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'hi', sessionId: 's-instr', projectId: p.id });
+  assert.match(llm.calls[0].user, /standing instructions for this project[^\n]*\nKeep separate documents for Characters and Plot\./);
 });

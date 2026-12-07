@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/tmp-cleanup');
 const test = require('node:test');
 const assert = require('node:assert');
 const { score, validate, fixtures } = require('../scripts/eval-compile');

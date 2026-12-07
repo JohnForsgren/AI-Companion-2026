@@ -925,6 +925,17 @@ async function checkUnsentRecordings() {
   }
 }
 
+// Purpose templates for a project's standing instructions (VISION §1: custom prompts per purpose).
+// They shape structure and the discussion partner's focus; the compile rules (keep every detail, never
+// invent, mark AI text) always apply on top.
+const INSTRUCTION_TEMPLATES = {
+  story: 'This is a story I am writing. Keep separate documents for Characters (one section per character: looks, background, traits, relationships), Plot (by act or chapter, in story order), World (places, rules, history) and Manuscript notes. When I talk about a scene, note which chapter it belongs to if I say so. As a discussion partner, point out contradictions with what is already established (ages, timelines, who knows what) and ask about motivations.',
+  spec: 'This is a software app I am specifying. Keep documents for Overview (problem, target users, positioning), Features (one section per feature: what it does, use cases, edge cases), Requirements (separate established requirements from tentative ideas), Tech notes and Open questions. Use short bullet lists. As a discussion partner, ask about the user, the edge cases and what is in or out of the first version.',
+  business: 'This is a business idea. Keep documents for Idea and value proposition, Customers and market, Revenue model and pricing, Marketing and channels, Risks and Next steps. Keep every number I say exactly as I said it. As a discussion partner, ask who pays, how much and why now, and point out assumptions I have not checked.',
+  reflection: 'These are my personal reflections. Write them in the first person, in my own words and tone; do not make them sound clinical or turn them into advice. Organize by theme (with the date when I mention one). As a discussion partner, listen more than you advise, reflect back what you hear, and ask at most one gentle question.',
+  planning: 'This is work planning. Keep documents for Goals, Tasks (as checkboxes "- [ ]", with owner and deadline when I say them), Decisions (with the date) and Notes. Mark priorities with [prio: high|medium|low] when I state them. As a discussion partner, point out tasks without an owner or a deadline and conflicting priorities.',
+};
+
 // ---------- Outbox: send what was said offline, automatically ----------
 // Only items that never reached the server are queued (network failure). Server-side errors keep their
 // manual Retry, so a broken key or an empty account can never cause a retry loop.
@@ -1080,6 +1091,14 @@ function wire() {
       banner(r.ok ? `Tidied up: ${r.message} (Undo: History → newest version.)` : r.message, r.ok ? 'warn' : 'error');
       await showDoc();
     } catch (e) { banner(`Tidy up failed: ${e.message}`, 'error'); } finally { $('tidyBtn').disabled = false; }
+  };
+  $('instrTemplate').onchange = (e) => {
+    const t = INSTRUCTION_TEMPLATES[e.target.value];
+    e.target.value = '';
+    if (!t) return;
+    const box = $('projectInstrInput');
+    if (box.value.trim() && !confirm('Replace the current instructions with this template? (You can edit it afterwards.)')) return;
+    box.value = t;
   };
   $('gdocBtn').onclick = async () => {
     // Open the tab now (inside the click), so the browser doesn't block it as a popup after the wait.
