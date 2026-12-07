@@ -16,9 +16,8 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - CSS gotcha: `[hidden]` gets overridden by `display:flex` on the same element. There is a global `[hidden]{display:none!important}` in styles.css.
 
 ## Autonomy / restart setup (2026-12-07)
-- The owner's RPA tool (`ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer`) drives **Codex** desktop chats (it reads `~/.codex/sessions` and sends to Codex thread IDs). It **cannot resume a Claude session**. Its power logic (wake task, keep-awake, sleep cutoff) is the model for ours.
-- Claude scheduled tasks start fresh sessions, but they can't wake a sleeping PC, and the device shell is a Linux VM that can't sleep or wake Windows.
-- Solution: `tools/sleep-wake/AICompanion-SleepWake.ps1`, run by the owner once on Windows. It registers Windows tasks that wake the PC a few minutes before each Claude session time, keep it awake for 2 h, then sleep it (skipped if the PC was used in the last 10 min). `-Test` performs a real sleep→wake check; `-Status` shows tasks, log and Windows power events.
-- Session times must match between the Claude scheduled task and the script (`-Times`). Default: 04:47, 09:47, 14:47, 19:47, 23:47 Europe/Berlin, until 2026-12-10 23:00.
-- Runs need the laptop awake with the Claude desktop app open and signed in (the device bridge goes through it). The deploy key and the device shell (the only place with ssh to GitHub) live there. The cloud workspace has no ssh client, and GitHub isn't linked to the Claude account.
-- The script could not be syntax-checked with PowerShell in the sandbox (download blocked). It was hand-reviewed, so the owner's `-Test` run is its first real check.
+- The owner's RPA tool (`ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer`) drives **Codex** chats only. For Claude, the tested solution is **Claude Wake** (Framegrid repo `tools/Claude-Wake`, `scripts/claude-wake.sh`). Source of truth for restart/wake knowledge: `RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md`. Put new insights there, not here.
+- Setup used for this project: a recurring **scheduled task** (fresh session each run, the computer + AI Companion folder + Framegrid repo attached, permission mode auto) every 5 h until 2026-12-10 23:00, plus one pre-added Claude Wake entry per run (`--keep 120`).
+- 2026-12-07 22:27 live test PASS: timer wake from sleep (locked, no login) → fresh session reached the device. Caveat: folders had to be requested once inside the session (granted immediately).
+- The laptop must be plugged in (wake timers are off on battery). The Claude desktop app must stay running and signed in.
+- A Windows sleep script written earlier the same evening (`tools/sleep-wake`) was removed: Claude Wake already does this and is tested.

@@ -6,3 +6,4 @@
 - Built M1 v0.1: zero-dependency Node server + PWA; push-to-talk with pause; transcription; router/compile/answer pipeline; section-level edits with shrink guard; history; transcripts; display panel.
 - Tests: 18/18 pass (`npm test`). Headless browser check against `scripts/dev-mock.js`: no console errors, and the record → pause → resume → done → compile → show flow works. Fixed a `[hidden]` CSS bug and mobile record-bar overflow.
 - Not yet tested with a real OpenAI key (owner must add `.env`).
+- 22:00–22:45: autonomy. Found that the RPA is Codex-only; reused the tested Claude Wake tool from Framegrid instead (my own sleep script removed). Live test of a fresh scheduled session after a timer wake: PASS. Recurring 5-hourly scheduled task + 15 Claude Wake entries set up until 2026-12-10 23:00. Pointer doc written in the RPA folder (CLAUDE-CONTINUATION.md); Framegrid weekly plan marked lower priority than AI Companion.
