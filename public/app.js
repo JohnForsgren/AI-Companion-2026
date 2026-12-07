@@ -39,7 +39,8 @@ function inline(s) {
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\{(AI:[^{}]*)\}/g, '<span class="ai" title="Written by the AI, not by you">{$1}</span>')
-    .replace(/\[(unsure:[^\]]*)\]/gi, '<span class="unsure" title="Needs checking">[$1]</span>');
+    .replace(/\[(unsure:[^\]]*)\]/gi, '<span class="unsure" title="Needs checking">[$1]</span>')
+    .replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, (_, p) => ` <span class="prio-badge ${p.toLowerCase()}">${p.toLowerCase()}</span>`);
 }
 function renderMarkdown(md) {
   const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
@@ -174,6 +175,7 @@ async function showVersion(version) {
     $('versionBar').hidden = false;
     $('versionBar').dataset.version = version;
     $('versionLabel').textContent = `Viewing the version saved before ${versionLabel(version)}`;
+    $('cardsBar').hidden = true; $('cardsView').hidden = true;
     $('editDocBtn').hidden = true;
   } catch (e) { banner(`Could not load that version: ${e.message}`, 'error'); }
 }
@@ -193,12 +195,14 @@ async function showDoc(flashHeading) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; return; }
+  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   try {
     const { content } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
     view.innerHTML = renderMarkdown(content);
     view.dataset.raw = content;
     $('editDocBtn').hidden = false;
+    $('cardsBtn').hidden = false;
+    applyCardsMode();
     if (flashHeading) {
       const h = view.querySelector(`[data-heading="${CSS.escape(String(flashHeading).toLowerCase())}"]`);
       if (h) { h.classList.add('flash'); h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
@@ -245,6 +249,75 @@ function showTab(name) {
   document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== name; });
   if (name === 'transcripts') renderTranscripts();
   if (name === 'search') setTimeout(() => $('searchInput').focus(), 0);
+}
+
+// ---------- Card view (prioritise list items) ----------
+let cardsMode = false;
+function clientListItems(md) {
+  const groups = [];
+  let cur = null;
+  let fence = false;
+  for (const line of String(md).split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
+    if (/^##\s+/.test(line)) { cur = { section: line.replace(/^##\s+/, '').trim(), items: [] }; groups.push(cur); continue; }
+    const m = /^\s*[-*]\s+(\S.*)$/.exec(line);
+    if (m && cur) {
+      const p = /\s*\[prio:\s*(high|medium|low)\]\s*$/i.exec(m[1]);
+      cur.items.push({ text: m[1].replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, ''), prio: p ? p[1].toLowerCase() : null });
+    }
+  }
+  return groups.filter((g) => g.items.length);
+}
+
+function renderCards() {
+  const box = $('cardsView');
+  const md = $('docView').dataset.raw || '';
+  const filter = $('prioFilter').value;
+  const rank = { high: 0, medium: 1, low: 2, null: 3 };
+  box.innerHTML = '';
+  const groups = clientListItems(md);
+  if (!groups.length) { box.innerHTML = '<p class="muted">This document has no list items yet. Cards show bullet points (like ideas or options) so you can prioritise them.</p>'; return; }
+  for (const g of groups) {
+    let items = g.items.filter((it) => filter === 'all' || (filter === 'high' && it.prio === 'high') || (filter === 'medium+' && (it.prio === 'high' || it.prio === 'medium')) || (filter === 'none' && !it.prio));
+    if ($('prioSort').checked) items = [...items].sort((a, b) => rank[a.prio] - rank[b.prio]);
+    if (!items.length) continue;
+    const h = document.createElement('h3');
+    h.textContent = g.section;
+    const grid = document.createElement('div');
+    grid.className = 'card-grid';
+    for (const it of items) {
+      const c = document.createElement('div');
+      c.className = `card${it.prio ? ` p-${it.prio}` : ''}`;
+      c.innerHTML = `<div>${inline(it.text)}</div>`;
+      const bar = document.createElement('div');
+      bar.className = 'prio';
+      for (const p of ['high', 'medium', 'low']) {
+        const b = document.createElement('button');
+        b.textContent = p;
+        if (it.prio === p) b.classList.add('on');
+        b.onclick = async () => {
+          try {
+            await api(`/api/projects/${state.projectId}/docs/${state.docId}/priority`, { method: 'POST', body: { section: g.section, text: it.text, prio: it.prio === p ? null : p } });
+            await showDoc();
+          } catch (e) { banner(e.message, 'error'); }
+        };
+        bar.appendChild(b);
+      }
+      c.appendChild(bar);
+      grid.appendChild(c);
+    }
+    box.append(h, grid);
+  }
+  if (!box.children.length) box.innerHTML = '<p class="muted">No items match this filter.</p>';
+}
+
+function applyCardsMode() {
+  $('cardsBtn').textContent = cardsMode ? 'Document' : 'Cards';
+  $('cardsBar').hidden = !cardsMode;
+  $('cardsView').hidden = !cardsMode;
+  $('docView').hidden = cardsMode;
+  if (cardsMode) renderCards();
 }
 
 // ---------- Search & export ----------
@@ -706,7 +779,7 @@ function wire() {
   $('docSelect').onchange = async (e) => { state.docId = e.target.value; store.set('docId', state.docId); await showDoc(); };
   document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => showTab(t.dataset.tab); });
   $('toggleScreen').onclick = () => $('screen').classList.toggle('hidden');
-  $('editDocBtn').onclick = () => { $('docEditText').value = $('docView').dataset.raw || ''; $('docView').hidden = true; $('docEditor').hidden = false; };
+  $('editDocBtn').onclick = () => { cardsMode = false; applyCardsMode(); $('docEditText').value = $('docView').dataset.raw || ''; $('docView').hidden = true; $('docEditor').hidden = false; };
   $('cancelEditBtn').onclick = () => showDoc();
   $('historySelect').onchange = (e) => showVersion(e.target.value);
   $('restoreBtn').onclick = restoreVersion;
@@ -732,6 +805,9 @@ function wire() {
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
   $('auditBtn').onclick = runAudit;
+  $('cardsBtn').onclick = () => { cardsMode = !cardsMode; applyCardsMode(); };
+  $('prioFilter').onchange = renderCards;
+  $('prioSort').onchange = renderCards;
   $('searchForm').onsubmit = runSearch;
   $('searchAllProjects').onchange = () => runSearch();
   $('exportBtn').onclick = () => downloadExport(false);

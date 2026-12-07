@@ -7,7 +7,7 @@
 //   4. Save the conversation turn.
 
 const prompts = require('./prompts');
-const { applyEdit, contextView } = require('./markdown');
+const { applyEdit, contextView, setItemPriority } = require('./markdown');
 const { createLocks } = require('./lock');
 
 const MAX_TARGETS = 3;
@@ -263,7 +263,16 @@ function createAgent({ storage, llm, config }) {
     });
   }
 
-  return { handleMessage, auditProject, applyUserEdit };
+  /** Card view: set the priority of one list item (locked, history kept like any save). */
+  async function setPriority(projectId, docId, { section, text, prio }) {
+    return withLock(`${projectId}/${docId}`, async () => {
+      const { content } = await storage.getDoc(projectId, docId);
+      await storage.saveDoc(projectId, docId, setItemPriority(content, section, text, prio || null));
+      return { ok: true };
+    });
+  }
+
+  return { handleMessage, auditProject, applyUserEdit, setPriority };
 }
 
 module.exports = { createAgent };

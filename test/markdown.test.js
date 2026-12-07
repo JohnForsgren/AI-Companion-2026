@@ -68,3 +68,25 @@ test('contextView returns outline + hinted sections for large docs', () => {
   assert.doesNotMatch(v.text, /x{100}/);
   assert.match(v.text, /Manuscript \(5000 chars\)/);
 });
+
+const { listItems, setItemPriority } = require('../server/markdown');
+const IDEAS = '# Germany trip\n\n## Places\n\n- Miniatur Wunderland\n- Oktoberfest [prio: low]\n\nSome prose.\n\n## Food\n\n* Currywurst\n';
+
+test('listItems groups list items by section and reads priority markers', () => {
+  assert.deepEqual(listItems(IDEAS), [
+    { section: 'Places', items: [{ index: 0, text: 'Miniatur Wunderland', prio: null }, { index: 1, text: 'Oktoberfest', prio: 'low' }] },
+    { section: 'Food', items: [{ index: 0, text: 'Currywurst', prio: null }] },
+  ]);
+});
+
+test('setItemPriority sets, changes and clears markers on the right item only', () => {
+  let md = setItemPriority(IDEAS, 'places', 'Miniatur Wunderland', 'high');
+  assert.match(md, /- Miniatur Wunderland \[prio: high\]\n- Oktoberfest \[prio: low\]/);
+  md = setItemPriority(md, 'Places', 'Oktoberfest', 'medium');
+  assert.match(md, /- Oktoberfest \[prio: medium\]/);
+  md = setItemPriority(md, 'Places', 'Oktoberfest', null);
+  assert.match(md, /- Oktoberfest\n/);
+  assert.match(md, /Some prose\./);
+  assert.throws(() => setItemPriority(IDEAS, 'Places', 'Not there', 'high'), /not found/);
+  assert.throws(() => setItemPriority(IDEAS, 'Places', 'Oktoberfest', 'urgent'), /prio must be/);
+});

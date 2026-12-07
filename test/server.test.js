@@ -186,3 +186,16 @@ test('import endpoint creates a document from an uploaded file', async (t) => {
   const bad = await fetch(`${base}/api/projects/${p.id}/import?filename=x.pdf`, { method: 'POST', body: 'x' });
   assert.equal(bad.status, 415);
 });
+
+test('priority endpoint updates the item and keeps history', async (t) => {
+  const { server, base, storage } = await startServer();
+  t.after(() => server.close());
+  const p = storage.createProject({ name: 'Trip' });
+  const d = storage.createDoc(p.id, { title: 'Ideas', content: '# Ideas\n\n## Places\n\n- Oktoberfest\n' });
+  const r = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/priority`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ section: 'Places', text: 'Oktoberfest', prio: 'low' }) });
+  assert.equal(r.status, 200);
+  assert.match(storage.getDoc(p.id, d.id).content, /- Oktoberfest \[prio: low\]/);
+  assert.equal(storage.listHistory(p.id, d.id).length, 1);
+  const gone = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/priority`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ section: 'Places', text: 'Nope', prio: 'low' }) });
+  assert.equal(gone.status, 409);
+});

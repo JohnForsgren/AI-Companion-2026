@@ -49,6 +49,11 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 
+## Card view (an established requirement in the owner's Compilation doc §3), added 2026-12-07
+- [x] Cards toggle in the Document tab: list items per section as cards, High / Medium / Low priority, filter + high-first sort
+- [x] Priority stored in the Markdown (`[prio: high]`), shown as a badge in the normal view; compile keeps markers and sets them when the user states a priority
+- [ ] Images on cards (Topic Explorer style) when a card refers to a place or thing (needs an image source decision)
+
 ## M4: Reach it from the phone and other devices
 - [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1
 - [ ] Owner sets it up (Q2) → live test on the phone (mic, PWA install, offline recording)
@@ -59,7 +64,6 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Live check in the owner's Claude Desktop (needs the config snippet from the README)
 
 ## Later / tentative (from VISION §3)
-- Card-based view (AI Topic Explorer style) with priorities
 - Multi-model routing (cheap compile, strong reasoning)
 - Group/meeting capture
 - Research agents (explicitly out of focus for now)

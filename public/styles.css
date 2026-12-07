@@ -126,3 +126,19 @@ textarea.text-input { resize: vertical; }
 .search-results .hit mark { background: rgba(255, 207, 107, 0.35); color: inherit; border-radius: 3px; }
 .tab { padding: 10px 4px; }
 .search-row .check { white-space: nowrap; margin: 0; }
+.cards-bar { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+.cards-bar select { background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+.cards h3 { margin: 14px 0 6px; font-size: 0.95em; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.card { background: var(--panel2); border: 1px solid var(--line); border-left: 4px solid var(--line); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; line-height: 1.4; }
+.card.p-high { border-left-color: #ff6b6b; }
+.card.p-medium { border-left-color: #ffcf6b; }
+.card.p-low { border-left-color: #6aa8ff; }
+.card .prio { display: flex; gap: 4px; margin-top: auto; }
+.card .prio button { flex: 1; font-size: 0.75em; padding: 3px 0; border-radius: 6px; border: 1px solid var(--line); background: none; cursor: pointer; color: var(--muted); }
+.card .prio button.on { color: var(--text); background: rgba(255,255,255,0.1); border-color: var(--muted); }
+.md .prio-badge { font-size: 0.75em; border-radius: 5px; padding: 0 5px; margin-left: 4px; border: 1px solid var(--line); color: var(--muted); }
+.md .prio-badge.high { color: #ff8a8a; border-color: #ff8a8a; }
+.md .prio-badge.medium { color: #ffd98a; border-color: #ffd98a; }
+.cards .ai { color: var(--ai); }
+.cards .unsure { color: var(--unsure); }

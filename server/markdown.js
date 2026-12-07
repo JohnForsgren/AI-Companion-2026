@@ -134,4 +134,39 @@ function contextView(markdown, maxChars, sectionHints = []) {
   return { text, partial: true };
 }
 
-module.exports = { parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading };
+const PRIO_RE = /\s*\[prio:\s*(high|medium|low)\]\s*$/i;
+
+/** List items per section, for the card view: [{ section, items: [{ index, text, prio }] }]. */
+function listItems(markdown) {
+  return parseDoc(markdown).sections
+    .map((s) => ({
+      section: s.heading,
+      items: s.body.split('\n').map((l, i) => ({ l, i })).filter(({ l }) => /^\s*[-*]\s+\S/.test(l)).map(({ l }, index) => {
+        const raw = l.replace(/^\s*[-*]\s+/, '');
+        const m = PRIO_RE.exec(raw);
+        return { index, text: raw.replace(PRIO_RE, ''), prio: m ? m[1].toLowerCase() : null };
+      }),
+    }))
+    .filter((g) => g.items.length);
+}
+
+/**
+ * Set (or clear with prio=null) the priority marker of one list item. The item is identified by section
+ * heading + its text (not just the index), so a concurrent edit can't make us mark the wrong item.
+ */
+function setItemPriority(markdown, section, itemText, prio) {
+  if (prio !== null && !['high', 'medium', 'low'].includes(prio)) throw Object.assign(new Error('prio must be high, medium, low or null'), { status: 400 });
+  const doc = parseDoc(markdown);
+  const idx = findSection(doc, section);
+  if (idx === -1) throw Object.assign(new Error(`Section not found: ${section}`), { status: 404 });
+  const lines = doc.sections[idx].body.split('\n');
+  const want = String(itemText).trim();
+  const li = lines.findIndex((l) => /^\s*[-*]\s+/.test(l) && l.replace(/^\s*[-*]\s+/, '').replace(PRIO_RE, '').trim() === want);
+  if (li === -1) throw Object.assign(new Error('That item was not found (the document may have changed). Reload and try again.'), { status: 409 });
+  const base = lines[li].replace(PRIO_RE, '');
+  lines[li] = prio ? `${base} [prio: ${prio}]` : base;
+  doc.sections[idx].body = lines.join('\n');
+  return serializeDoc(doc);
+}
+
+module.exports = { parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading, listItems, setItemPriority };

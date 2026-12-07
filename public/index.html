@@ -65,6 +65,7 @@
           <select id="docSelect" title="Document"></select>
           <select id="historySelect" title="Earlier versions of this document" hidden></select>
           <button id="editDocBtn" class="btn ghost small" hidden>Edit</button>
+          <button id="cardsBtn" class="btn ghost small" title="Show list items as cards you can prioritise" hidden>Cards</button>
           <button id="importBtn" class="btn ghost small" title="Import existing documents (.md, .txt, .docx) into this project" hidden>Import</button>
           <input id="importInput" type="file" accept=".md,.markdown,.txt,.docx" multiple hidden>
           <button id="auditBtn" class="btn ghost small" title="Compare everything you said in this project with the documents and list what is missing" hidden>Check completeness</button>
@@ -75,6 +76,11 @@
           <button id="restoreBtn" class="btn primary small">Restore this version</button>
           <button id="backToCurrentBtn" class="btn ghost small">Back to current</button>
         </div>
+        <div id="cardsBar" class="cards-bar" hidden>
+          <label class="small">Show <select id="prioFilter"><option value="all">all</option><option value="high">high</option><option value="medium+">medium and high</option><option value="none">not yet rated</option></select></label>
+          <label class="small check"><input id="prioSort" type="checkbox" checked> high first</label>
+        </div>
+        <div id="cardsView" class="cards" hidden></div>
         <div id="docView" class="md"></div>
         <div id="docEditor" hidden>
           <textarea id="docEditText" class="doc-edit"></textarea>

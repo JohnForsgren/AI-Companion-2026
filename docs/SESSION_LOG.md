@@ -16,3 +16,4 @@
 - (cont.) completeness check (AUDIT prompt, /audit + /edit endpoints, UI with Add/Skip/Add all), file import (.md/.txt/.docx zero-dep reader, /import endpoint, UI). 62/62 tests; browser checks OK.
 - (cont.) Search tab + /api/search (docs + transcripts), project export (.md, optional transcripts), shared server/search.js (MCP reuses it). 64/64 tests.
 - (cont.) Phone access prepared (researched Tailscale Serve docs): docs/PHONE.md, Windows start script, QUESTIONS Q2 updated.
+- (cont.) Card view: list items as cards with High/Medium/Low priority stored as `[prio: …]` in the Markdown; priority endpoint (locked, history kept); compile prompt keeps/sets markers. 67/67 tests; browser check OK.
