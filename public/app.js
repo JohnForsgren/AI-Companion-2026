@@ -184,7 +184,7 @@ async function loadProjects() {
   state.projects = projects;
   const sel = $('projectSelect');
   sel.innerHTML = '';
-  sel.append(new Option('Auto (agent picks from what you say)', ''));
+  sel.append(new Option('Auto (by topic)', ''));
   for (const p of projects) sel.append(new Option(p.name, p.id));
   if (state.projectId && !projects.some((p) => p.id === state.projectId)) state.projectId = '';
   sel.value = state.projectId;

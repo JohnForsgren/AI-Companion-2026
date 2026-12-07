@@ -151,3 +151,5 @@ body.meeting .mic-btn:not(.recording) { background: #ffcf6b; }
 .md .tentative, .cards .tentative { display: inline-block; font-size: 0.75em; padding: 0 6px; margin-left: 4px; border-radius: 8px; border: 1px dashed currentColor; opacity: 0.75; vertical-align: 1px; }
 .settings-form label.indent { margin-left: 26px; font-size: 0.9em; }
 .settings-form label.indent select { display: block; width: 100%; margin-top: 4px; }
+#textInput::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#projectSelect { text-overflow: ellipsis; }
