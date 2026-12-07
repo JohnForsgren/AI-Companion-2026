@@ -556,7 +556,8 @@ async function speakReply(text) {
 // Unsent messages survive reloads: kept in localStorage until the server has accepted them.
 const pendingTexts = {
   all: () => store.get('pendingTexts', []),
-  add(text, source, reuseId = null) { const id = reuseId || `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all().filter((x) => x.id !== id), { id, text, source, at: new Date().toISOString() }]); return id; },
+  // ctx = where/how it was said (project, open doc, meeting mode), so a later resend means the same thing.
+  add(text, source, reuseId = null, ctx = {}) { const id = reuseId || `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all().filter((x) => x.id !== id), { id, text, source, ctx, at: new Date().toISOString() }]); return id; },
   remove(id) { store.set('pendingTexts', this.all().filter((x) => x.id !== id)); },
   queue(id) { store.set('pendingTexts', this.all().map((x) => (x.id === id ? { ...x, queued: true } : x))); },
 };
@@ -570,7 +571,7 @@ function offerUnsentTexts() {
     const go = document.createElement('button');
     go.className = 'btn small primary';
     go.textContent = 'Send now';
-    go.onclick = () => { el.remove(); pendingTexts.remove(p.id); sendMessage(p.text, p.source, p.id); };
+    go.onclick = () => { el.remove(); pendingTexts.remove(p.id); sendMessage(p.text, p.source, p.id, p.ctx || null); };
     const drop = document.createElement('button');
     drop.className = 'btn small ghost';
     drop.textContent = 'Discard';
@@ -582,10 +583,12 @@ function offerUnsentTexts() {
 
 // `msgId` keeps the same id across resends (Retry, outbox, "Send now"), so the server can recognise a
 // message it already processed when only the response was lost.
-async function sendMessage(text, source = 'text', msgId = null) {
+async function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   text = text.trim();
   if (!text || state.busy) return;
-  const pendingId = pendingTexts.add(text, source, msgId);
+  // Context of the original message (on resends) or the current one.
+  const c = ctx || { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined };
+  const pendingId = pendingTexts.add(text, source, msgId, c);
   state.busy = true;
   setBusy(true);
   addMessage('user', text);
@@ -593,7 +596,7 @@ async function sendMessage(text, source = 'text', msgId = null) {
   try {
     const result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined },
+      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode },
     });
     pendingTexts.remove(pendingId);
     pending.classList.remove('pending');
@@ -638,7 +641,7 @@ async function sendMessage(text, source = 'text', msgId = null) {
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry';
-    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source, pendingId); };
+    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source, pendingId, c); };
     pending.appendChild(document.createElement('br'));
     pending.appendChild(retry);
   } finally {
@@ -770,7 +773,7 @@ async function startRecording() {
   rec.elapsed = 0;
   rec.startedAt = Date.now();
   rec.paused = false;
-  await audioDb.putRec({ recId: rec.recId, createdAt: new Date().toISOString(), mime: rec.mime, segs: 1, texts: {}, state: 'recording', projectId: state.projectId || null }).catch(() => {});
+  await audioDb.putRec({ recId: rec.recId, createdAt: new Date().toISOString(), mime: rec.mime, segs: 1, texts: {}, state: 'recording', projectId: state.projectId || null, ctx: { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined } }).catch(() => {});
   startSegment();
   rec.timer = setInterval(() => { updateRecTime(); rotateSegmentIfDue(); }, 500);
   try { rec.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
@@ -863,7 +866,7 @@ async function processRecording(recId) {
     } else {
       // The server logs the transcript before any LLM call, so the audio can go now.
       await audioDb.remove(recId);
-      await sendMessage(full, 'voice');
+      await sendMessage(full, 'voice', null, meta.ctx || null); // as it was recorded (project, meeting mode)
     }
   } catch (e) {
     pending.classList.remove('pending');
@@ -978,7 +981,7 @@ async function flushOutbox() {
     for (const t of texts) {
       document.querySelectorAll(`[data-outbox-text="${t.id}"]`).forEach((el) => el.remove());
       pendingTexts.remove(t.id);
-      await sendMessage(t.text, t.source, t.id);
+      await sendMessage(t.text, t.source, t.id, t.ctx || null);
       if (outbox.offline) return;
       sent += 1;
     }
