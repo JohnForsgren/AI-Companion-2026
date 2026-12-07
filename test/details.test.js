@@ -116,3 +116,17 @@ test('missingDetails: times and dates written in another format still count', ()
   assert.deepEqual(missingDetails(d, 'Meeting 10.30 on the 14th; budget 2,5 million.'), []);
   assert.deepEqual(missingDetails(keyDetails('The room fits 120 people.'), 'Room for 1200 people.').map((x) => x.value), ['120']);
 });
+
+test('detail guard: project and document names are routing words, not missing content', async () => {
+  const handlers = {
+    compile: { edits: [{ op: 'append', heading: 'Jessica', content: '- Has a sister' }], docSummary: 'x' },
+    repair: { edits: [], leftOut: [] },
+    ack: { reply: 'ok' },
+  };
+  const t = setup(handlers);
+  handlers.router = t.router;
+  t.storage.updateProject(t.p.id, { name: 'The Salt Road' });
+  const r = await t.agent.handleMessage({ text: 'For The Salt Road, on the Characters doc: Jessica has a sister.', sessionId: 's' });
+  assert.ok(!t.calls.some((c) => c.kind === 'repair'), 'no repair call for routing words');
+  assert.equal(r.possiblyMissing, undefined);
+});

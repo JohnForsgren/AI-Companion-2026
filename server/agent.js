@@ -9,7 +9,7 @@
 const prompts = require('./prompts');
 const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, normalizeHeading } = require('./markdown');
 const { createLocks } = require('./lock');
-const { keyDetails, missingDetails } = require('./details');
+const { keyDetails, missingDetails, nameStem } = require('./details');
 
 const MAX_TARGETS = 3;
 
@@ -202,7 +202,14 @@ function createAgent({ storage, llm, config }) {
    * deliberately left out as corrected/abandoned) is reported to the user with its verbatim sentence.
    */
   async function guardDetails(project, touched, partText, result, { section = null, max = 40 } = {}) {
-    const details = keyDetails(partText, { max });
+    // Project and document names are how the user points somewhere ("for the DesignJoy app…", "on the
+    // Character sheet…"), not content; they needn't appear in the body and must not trigger a repair.
+    const routingWords = new Set(
+      [project.name, ...(project.docs || []).map((d) => d.title), 'Meeting notes', 'Inbox']
+        .flatMap((t) => String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
+        .map(nameStem),
+    );
+    const details = keyDetails(partText, { max }).filter((d) => d.kind === 'number' || !d.value.split(' ').every((w) => routingWords.has(nameStem(w))));
     if (!details.length) return;
     // With `section` (meeting notes), only that section counts: older meetings must not mask a dropped name.
     const scope = (md) => {
