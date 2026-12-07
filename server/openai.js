@@ -10,6 +10,16 @@ class OpenAIError extends Error {
   }
 }
 
+/** A 400 that says a request parameter is unknown/unsupported/invalid (not a problem with the content). */
+function isParamError(e) {
+  if (!e || e.upstreamStatus !== 400) return false;
+  const body = String(e.body || '');
+  let param = '';
+  let code = '';
+  try { const err = JSON.parse(body).error || {}; param = err.param || ''; code = err.code || ''; } catch { /* raw */ }
+  return Boolean(param) || /unknown_parameter|unsupported_parameter|unsupported_value|invalid_parameter/.test(code) || /(unknown|unrecognized|unsupported|invalid)[^.]{0,40}(parameter|field|argument)/i.test(body);
+}
+
 function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
   const headers = () => {
     if (!cfg.apiKey) throw Object.assign(new Error('OPENAI_API_KEY is not set. Add it to .env and restart the server.'), { status: 503 });
@@ -69,18 +79,31 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     const model = cfg.transcribeModel;
     const legacy = /^(gpt-4o|whisper)/.test(model);
     const ext = (mimeType.split('/')[1] || 'webm').split(';')[0].replace('x-', '').replace('mpeg', 'mp3');
-    const form = new FormData();
-    form.append('file', new Blob([audio], { type: mimeType }), filename || `speech.${ext}`);
-    form.append('model', model);
-    if (prompt && !/diarize/.test(model)) form.append('prompt', String(prompt).slice(0, 800));
     const langs = String(language || cfg.transcribeLanguage || '').split(',').map((x) => x.trim()).filter(Boolean);
-    if (legacy) {
-      if (langs[0]) form.append('language', langs[0]);
-      form.append('response_format', 'json');
-    } else {
-      for (const l of langs) form.append('languages[]', l);
+    const build = (minimal) => {
+      const form = new FormData();
+      form.append('file', new Blob([audio], { type: mimeType }), filename || `speech.${ext}`);
+      form.append('model', model);
+      if (minimal) return form; // only the required fields
+      if (prompt && !/diarize/.test(model)) form.append('prompt', String(prompt).slice(0, 800));
+      if (legacy) {
+        if (langs[0]) form.append('language', langs[0]);
+        form.append('response_format', 'json');
+      } else {
+        for (const l of langs) form.append('languages[]', l);
+      }
+      return form;
+    };
+    let text;
+    try {
+      text = await call('/audio/transcriptions', { method: 'POST', headers: headers(), body: build(false) });
+    } catch (e) {
+      // Never verified against the real API: if an optional field is rejected, transcribe without the
+      // optional fields rather than failing every recording (slightly worse name spelling at worst).
+      if (!isParamError(e)) throw e;
+      console.warn(`[openai] transcription rejected an optional field (${String(e.body || '').slice(0, 200)}); retrying with only file + model.`);
+      text = await call('/audio/transcriptions', { method: 'POST', headers: headers(), body: build(true) });
     }
-    const text = await call('/audio/transcriptions', { method: 'POST', headers: headers(), body: form });
     return JSON.parse(text).text || '';
   }
 
@@ -94,11 +117,22 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
       ],
       response_format: { type: 'json_object' },
     };
-    const text = await call('/chat/completions', {
+    const send = (b) => call('/chat/completions', {
       method: 'POST',
       headers: { ...headers(), 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(b),
     });
+    let text;
+    try {
+      text = await send(body);
+    } catch (e) {
+      // JSON mode not supported by the configured model: the prompts demand JSON anyway, and the parser
+      // below extracts the object, so retry once without it.
+      if (!isParamError(e) || !/response_format|json/i.test(String(e.body || ''))) throw e;
+      console.warn(`[openai] ${body.model} rejected response_format=json_object; retrying without it.`);
+      const { response_format: _drop, ...rest } = body;
+      text = await send(rest);
+    }
     const content = JSON.parse(text).choices?.[0]?.message?.content || '';
     try {
       return JSON.parse(content);

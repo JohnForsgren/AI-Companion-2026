@@ -66,3 +66,42 @@ test('transcription fields follow the model generation (gpt-transcribe vs legacy
   assert.equal(legacy.get('response_format'), 'json');
   assert.equal(legacy.getAll('languages[]').length, 0);
 });
+
+test('transcription: a rejected optional field → one retry with only file + model', async () => {
+  const seen = [];
+  const f = async (url, init) => {
+    seen.push(init.body);
+    if (seen.length === 1) return new Response(JSON.stringify({ error: { message: "Unknown parameter: 'languages[]'.", type: 'invalid_request_error', param: 'languages[]', code: 'unknown_parameter' } }), { status: 400 });
+    return new Response(JSON.stringify({ text: 'hej då' }), { status: 200 });
+  };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const text = await createOpenAI({ ...cfg, transcribeLanguage: 'sv' }, f).transcribe(Buffer.from('a'), { prompt: 'Names: Jessica' });
+    assert.equal(text, 'hej då');
+  } finally { console.warn = warn; }
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].get('prompt'), null);
+  assert.equal(seen[1].getAll('languages[]').length, 0);
+  assert.equal(seen[1].get('model'), 'gpt-transcribe');
+});
+
+test('transcription: a 400 about the audio itself is not retried', async () => {
+  const f = seq([{ status: 400, body: { error: { message: 'Audio file might be corrupted or unsupported', type: 'invalid_request_error', code: 'invalid_value' } } }]);
+  await assert.rejects(createOpenAI(cfg, f).transcribe(Buffer.from('a')), /corrupted/);
+  assert.equal(f.calls.length, 1);
+});
+
+test('chat: response_format rejected by the model → one retry without JSON mode', async () => {
+  const bodies = [];
+  const f = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    if (bodies.length === 1) return new Response(JSON.stringify({ error: { message: "Invalid parameter: 'response_format' of type 'json_object' is not supported with this model.", param: 'response_format', code: null } }), { status: 400 });
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Sure: {"ok":true}' } }] }), { status: 200 });
+  };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    assert.deepEqual(await createOpenAI(cfg, f).chatJSON({ system: 's', user: 'u' }), { ok: true });
+  } finally { console.warn = warn; }
+  assert.equal(bodies.length, 2);
+  assert.ok(bodies[0].response_format && !bodies[1].response_format);
+});
