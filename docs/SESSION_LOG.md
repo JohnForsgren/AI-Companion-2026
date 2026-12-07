@@ -20,3 +20,4 @@
 - (cont.) Researched OpenAI deprecations: gpt-5-mini shuts down 2026-12-11 → default chat model gpt-6.1-terra; transcription → gpt-transcribe (model-aware fields); diarization/TTS deprecations documented. 68/68 tests.
 - (cont.) Meeting mode: MEETING prompt → dated section in "Meeting notes" (discussion, decisions, action items, open questions), toggle in the UI. 70/70 tests; browser check OK.
 - (cont.) Drive robustness: recreate docs deleted in Drive (cache → newest version → clear 410), strictly increasing version stamps. 73/73 tests.
+- (cont.) Long monologues compiled in ~900-word parts at sentence boundaries, sequentially (each sees the updated doc); raw transcript stays whole. 75/75 tests.

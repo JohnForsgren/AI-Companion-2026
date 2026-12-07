@@ -21,6 +21,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Safety net: if the router mislabels real content as chat/question, the answer step flags it (`captureSuggested`) and it's compiled too
 - [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
 - [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined
+- [x] Long messages are compiled in ~900-word parts at sentence boundaries; each part sees the document updated by the previous one (no compression of long monologues)
 - [x] Prompt eval script (`scripts/eval-compile.js` + `test/fixtures/speech.json`, 5 Swedish/English cases): checks facts survive, abandoned ideas are gone, no summarizing (word ratio). Live mode needs the key + `ALLOW_AGENT_API_CALLS=true`
 - [x] Plain-language errors for wrong key / no credit / rate limit / unknown model / OpenAI outage; no retries on an empty account
 

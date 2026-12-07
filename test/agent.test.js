@@ -327,3 +327,46 @@ test('meeting mode without a project uses a "Meetings" project', async () => {
   assert.equal(r.projectName, 'Meetings');
   assert.match(storage.getDoc(r.projectId, r.focusDocId).content, /We talked\./);
 });
+
+const { splitIntoParts } = require('../server/agent');
+
+test('splitIntoParts keeps short texts whole and splits long ones at sentence ends without losing words', () => {
+  assert.deepEqual(splitIntoParts('Short message. Two sentences.'), ['Short message. Two sentences.']);
+  const sentence = (i) => `This is sentence number ${i} with a few extra words to make it longer.`;
+  const long = Array.from({ length: 300 }, (_, i) => sentence(i)).join(' ');
+  const parts = splitIntoParts(long, 500);
+  assert.ok(parts.length >= 6);
+  for (const p of parts) {
+    assert.ok(p.split(/\s+/).length <= 520, 'part close to the limit');
+    assert.match(p, /longer\.$/, 'ends at a sentence boundary');
+  }
+  assert.equal(parts.join(' ').split(/\s+/).length, long.split(/\s+/).length, 'no words lost');
+  const noPunct = Array.from({ length: 3000 }, (_, i) => `w${i}`).join(' ');
+  const np = splitIntoParts(noPunct, 900);
+  assert.equal(np.join(' '), noPunct);
+});
+
+test('a long monologue is compiled part by part, each part seeing the updated document', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Book' });
+  const seenDocs = [];
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ newDocTitle: 'Draft' }] },
+    compile: (user) => {
+      seenDocs.push(user);
+      const n = seenDocs.length;
+      return { edits: [{ op: 'append', heading: 'Notes', content: `- point from part ${n}` }], docSummary: 'Draft', notes: '' };
+    },
+    ack: { reply: 'ok' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const text = Array.from({ length: 400 }, (_, i) => `Idea number ${i} is about the harbour and the maps.`).join(' ');
+  const r = await agent.handleMessage({ text, sessionId: 's-long', projectId: p.id });
+  assert.ok(r.parts >= 3);
+  assert.equal(seenDocs.length, r.parts);
+  assert.match(seenDocs[1], /point from part 1/, 'part 2 sees what part 1 wrote');
+  assert.match(seenDocs[1], /\[Part 2 of \d+ of one long message/);
+  const content = storage.getDoc(p.id, r.focusDocId).content;
+  for (let i = 1; i <= r.parts; i++) assert.match(content, new RegExp(`point from part ${i}`));
+  assert.equal(storage.listTranscripts(p.id)[0].text, text, 'the raw transcript stays whole');
+});

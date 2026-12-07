@@ -11,6 +11,31 @@ const { applyEdit, contextView, setItemPriority } = require('./markdown');
 const { createLocks } = require('./lock');
 
 const MAX_TARGETS = 3;
+const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
+
+/** Split long text into parts of about maxWords at sentence boundaries (never inside a sentence if avoidable). */
+function splitIntoParts(text, maxWords = PART_WORDS) {
+  const words = String(text).trim().split(/\s+/);
+  if (words.length <= maxWords * 1.2) return [String(text).trim()];
+  const sentences = String(text).trim().match(/[^.!?…]+(?:[.!?…]+["'”)]*\s*|$)/g) || [text];
+  const parts = [];
+  let cur = '';
+  let curWords = 0;
+  for (const sent of sentences) {
+    const n = sent.trim().split(/\s+/).filter(Boolean).length;
+    if (curWords && curWords + n > maxWords) { parts.push(cur.trim()); cur = ''; curWords = 0; }
+    // A single giant "sentence" (no punctuation in speech) is cut by words.
+    if (n > maxWords * 1.5) {
+      const w = sent.trim().split(/\s+/);
+      for (let i = 0; i < w.length; i += maxWords) parts.push(w.slice(i, i + maxWords).join(' '));
+      continue;
+    }
+    cur += sent;
+    curWords += n;
+  }
+  if (cur.trim()) parts.push(cur.trim());
+  return parts;
+}
 
 function recentTurnsText(conv, n = 8) {
   const turns = conv.turns.slice(-n);
@@ -133,14 +158,19 @@ function createAgent({ storage, llm, config }) {
     }
     const fresh = await storage.getProject(project.id);
     const notes = [];
+    const parts = splitIntoParts(text);
+    result.parts = parts.length;
     for (const t of targets) {
-      try {
-        // Read → compile → write must not interleave with another message editing the same doc.
-        const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, text, conv, decision.sectionHints));
-        result.edits.push(...r.applied);
-        if (r.notes) notes.push(r.notes);
-      } catch (e) {
-        result.errors.push(`Could not update ${t}: ${e.message}`);
+      for (let i = 0; i < parts.length; i++) {
+        const partText = parts.length > 1 ? `[Part ${i + 1} of ${parts.length} of one long message; earlier parts are already in the document]\n${parts[i]}` : parts[i];
+        try {
+          // Read → compile → write must not interleave with another message editing the same doc.
+          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints));
+          result.edits.push(...r.applied);
+          if (r.notes) notes.push(r.notes);
+        } catch (e) {
+          result.errors.push(`Could not update ${t}${parts.length > 1 ? ` (part ${i + 1})` : ''}: ${e.message}`);
+        }
       }
     }
     result.notes = notes.join(' ');
@@ -315,4 +345,4 @@ function createAgent({ storage, llm, config }) {
   return { handleMessage, auditProject, applyUserEdit, setPriority };
 }
 
-module.exports = { createAgent };
+module.exports = { createAgent, splitIntoParts };

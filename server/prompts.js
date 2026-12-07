@@ -35,6 +35,7 @@ Hard rules (most important first):
 5. If you correct a fact the user was unsure about (e.g. a year or a city), or something is ambiguous, mark it inline like this: [unsure: 2023 or 2024?].
 6. Anything that comes from YOU rather than the user (a suggestion, a filled-in fact, a clarification) must be wrapped in curly braces: {AI: ...}. Use this sparingly; the document is the user's.
 7. Do not touch sections the message is not about.
+9. If the message starts with "[Part N of M of one long message ...]", compile just that part. Earlier parts are already in the document; continue them naturally instead of repeating or re-summarizing them.
 8. Keep existing markers exactly as they are: priority markers like "[prio: high]" at the end of list items, "{AI: ...}" and "[unsure: ...]". If the user states a priority ("this is top priority", "low priority"), add or update a "[prio: high|medium|low]" marker at the end of that list item.
 
 Organisation:
