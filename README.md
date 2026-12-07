@@ -21,6 +21,22 @@ No `npm install` is needed: there are no dependencies.
 - Each document keeps its previous versions in `data/projects/<project>/history/`.
 - Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled.
 
+## Plugin mode: use your documents from Claude Desktop (MCP)
+`server/mcp.js` is an MCP server. With it, Claude Desktop (or another MCP app) can list, read, search and write your AI Companion projects, using the same documents as the app (local or Google Drive, per `.env`). Claude does the thinking; no OpenAI key is needed, except for the optional `compile_speech` tool.
+
+To connect it, add this to Claude Desktop's config (Settings → Developer → Edit config), then restart Claude Desktop:
+```json
+{
+  "mcpServers": {
+    "ai-companion": {
+      "command": "node",
+      "args": ["C:\\Users\\john_\\Documents\\_PROGRAMMING\\AI Companion Plugin [2026 App]\\server\\mcp.js"]
+    }
+  }
+}
+```
+Tools: `list_projects`, `read_document` (whole or one section), `search_documents`, `search_transcripts` (your exact words), `write_to_document` (keeps your words, marks AI additions `{AI: …}`, refuses destructive rewrites, keeps history), `create_project`, `compile_speech`.
+
 ## Using it from your phone
 Browsers only allow the microphone on `https://` pages (or localhost). The options for reaching your PC from the phone are listed in `docs/QUESTIONS.md` (Q2). Until that is set up, use it on the PC.
 

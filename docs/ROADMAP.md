@@ -45,7 +45,8 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] HTTPS access (see QUESTIONS Q2), PWA install on Android, APP_TOKEN required
 
 ## M5: "Plugin" mode
-- [ ] MCP server exposing the same tools (list projects, read doc, compile text into doc, search transcripts), so ChatGPT/Claude can use the user's AI Companion documents
+- [x] MCP server (`server/mcp.js`, stdio, zero deps): list/read/search documents, search verbatim transcripts, write with the compile guard, create projects, optional `compile_speech`. Setup in README
+- [ ] Live check in the owner's Claude Desktop (needs the config snippet from the README)
 
 ## Later / tentative (from VISION §3)
 - Card-based view (AI Topic Explorer style) with priorities
