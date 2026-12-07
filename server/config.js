@@ -46,6 +46,9 @@ function loadConfig(overrides = {}) {
       transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-4o-transcribe',
       // Optional ISO-639-1 hint, e.g. "sv" or "en". Empty = auto-detect.
       transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
+      // Spoken replies (optional, off by default in the app's settings).
+      ttsModel: env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',
+      ttsVoice: env.OPENAI_TTS_VOICE || 'alloy',
     },
     // 'local' (default) or 'drive' (Google Drive, drive.file scope; needs GOOGLE_CLIENT_ID/SECRET).
     storage: (env.STORAGE || 'local').toLowerCase() === 'drive' ? 'drive' : 'local',

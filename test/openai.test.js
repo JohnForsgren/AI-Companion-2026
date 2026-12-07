@@ -40,3 +40,14 @@ test('JSON wrapped in prose or code fences is still parsed', async () => {
   const f = seq([{ status: 200, body: { choices: [{ message: { content: 'Here you go:\n```json\n{"reply":"hi"}\n```' } }] } }]);
   assert.deepEqual(await createOpenAI(cfg, f).chatJSON({ system: 's', user: 'u' }), { reply: 'hi' });
 });
+
+test('speak returns MP3 bytes and sends the configured voice/model', async () => {
+  let sent;
+  const f = async (url, init) => { sent = { url, body: JSON.parse(init.body) }; return new Response(Buffer.from([0xff, 0xfb, 1, 2]), { status: 200 }); };
+  const buf = await createOpenAI({ ...cfg, ttsModel: 'gpt-4o-mini-tts', ttsVoice: 'alloy' }, f).speak('Saved to Characters.');
+  assert.ok(Buffer.isBuffer(buf));
+  assert.equal(buf[0], 0xff);
+  assert.match(sent.url, /\/audio\/speech$/);
+  assert.deepEqual([sent.body.model, sent.body.voice, sent.body.input], ['gpt-4o-mini-tts', 'alloy', 'Saved to Characters.']);
+  await assert.rejects(createOpenAI(cfg, f).speak('  '), /Nothing to say/);
+});

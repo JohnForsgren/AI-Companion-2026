@@ -13,6 +13,7 @@ const state = {
   docId: store.get('docId', ''),
   token: store.get('token', ''),
   review: store.get('review', false),
+  speak: store.get('speak', false),
   projects: [],
   busy: false,
 };
@@ -243,6 +244,26 @@ function showTab(name) {
   if (name === 'transcripts') renderTranscripts();
 }
 
+// ---------- Spoken replies ----------
+let currentAudio = null;
+function stopSpeaking() {
+  if (currentAudio) { currentAudio.pause(); URL.revokeObjectURL(currentAudio.src); currentAudio = null; }
+}
+async function speakReply(text) {
+  if (!state.speak || !text) return;
+  stopSpeaking();
+  try {
+    const h = { 'Content-Type': 'application/json' };
+    if (state.token) h['x-app-token'] = state.token;
+    const res = await fetch('/api/speak', { method: 'POST', headers: h, body: JSON.stringify({ text }) });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    currentAudio = new Audio(URL.createObjectURL(await res.blob()));
+    await currentAudio.play();
+  } catch (e) {
+    banner(`Could not read the reply aloud: ${e.message}`, 'warn');
+  }
+}
+
 // ---------- Sending messages ----------
 async function sendMessage(text, source = 'text') {
   text = text.trim();
@@ -259,6 +280,7 @@ async function sendMessage(text, source = 'text') {
     pending.classList.remove('pending');
     pending.textContent = result.reply || '(no reply)';
     addMeta(pending, result);
+    speakReply(result.reply);
     if (result.projectId && result.projectId !== state.projectId) {
       state.projectId = result.projectId;
       store.set('projectId', result.projectId);
@@ -399,6 +421,7 @@ async function rotateSegmentIfDue() {
 }
 
 async function startRecording() {
+  stopSpeaking(); // never record the app's own voice
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     banner('Recording is not available here. On a phone the app must be opened over HTTPS (see README).', 'error');
     return;
@@ -620,10 +643,12 @@ function wire() {
       banner('Project settings saved.');
     } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
   });
-  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('settings').showModal(); };
+  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('speakInput').checked = state.speak; $('settings').showModal(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
     state.review = $('reviewInput').checked; store.set('review', state.review);
+    state.speak = $('speakInput').checked; store.set('speak', state.speak);
+    if (!state.speak) stopSpeaking();
     await init(false);
   });
   window.addEventListener('beforeunload', (e) => { if (rec.mr) { e.preventDefault(); e.returnValue = ''; } });

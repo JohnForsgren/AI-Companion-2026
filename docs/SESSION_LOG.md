@@ -12,3 +12,4 @@
 - 23:40–00:00: M5 plugin: MCP server over stdio (7 tools, in-order processing, compile guard on writes), README setup for Claude Desktop. 49/49 tests.
 - 00:00–00:20: self-review fixes: per-document locks so concurrent messages can't overwrite each other (negative control verified), locked project/doc creation (no duplicates), Drive writes serialized per project, and the server refuses HOST≠localhost without APP_TOKEN. 52/52 tests.
 - 00:20–00:40: capture safety net (answer step flags misrouted content → compiled too), per-project standing instructions (storage, prompts, ✎ dialog). Mobile browser check OK. 55/55 tests.
+- 00:40–00:55: spoken replies (TTS endpoint + setting; stops when recording starts). README usage notes. 56/56 tests. End of session 1; next run 02:31.

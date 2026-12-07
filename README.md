@@ -19,7 +19,9 @@ No `npm install` is needed: there are no dependencies.
 - In documents, `{AI: …}` (purple) is text the AI added, and `[unsure: …]` (yellow) is something to check. Everything else is your own words.
 - **Transcripts** tab: everything you said, word for word, never edited.
 - Each document keeps its previous versions in `data/projects/<project>/history/`.
-- Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled.
+- Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled; "read replies aloud" makes it hands-free.
+- ✎ next to the project name: standing instructions for that project (e.g. "act as a strict story editor").
+- Say "open the character sheet" or "switch to DesignJoy" to navigate by voice.
 
 ## Plugin mode: use your documents from Claude Desktop (MCP)
 `server/mcp.js` is an MCP server. With it, Claude Desktop (or another MCP app) can list, read, search and write your AI Companion projects, using the same documents as the app (local or Google Drive, per `.env`). Claude does the thinking; no OpenAI key is needed, except for the optional `compile_speech` tool.

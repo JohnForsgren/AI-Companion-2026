@@ -39,7 +39,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 ## M3: Big projects and smoother voice navigation
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
-- [ ] Optional spoken replies (OpenAI TTS), toggle in settings
+- [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 
 ## M4: Reach it from the phone and other devices

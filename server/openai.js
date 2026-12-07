@@ -28,14 +28,15 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     return `OpenAI ${status}: ${String(msg).slice(0, 300)}`;
   }
 
-  async function call(pathname, init, attempt = 0) {
+  async function call(pathname, init, attempt = 0, binary = false) {
     let res;
     try {
       res = await fetchImpl(`${cfg.baseUrl}${pathname}`, init);
     } catch (e) {
-      if (attempt < 2) return call(pathname, init, attempt + 1);
+      if (attempt < 2) return call(pathname, init, attempt + 1, binary);
       throw new OpenAIError(`Could not reach OpenAI (${e.message}). Check the internet connection; your words are saved in Transcripts.`, 0);
     }
+    if (res.ok && binary) return Buffer.from(await res.arrayBuffer());
     const text = await res.text();
     if (!res.ok) {
       let msg = text;
@@ -50,7 +51,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
       // Retry only transient problems (rate limit, server errors), never an empty account.
       if ((res.status === 429 || res.status >= 500) && code !== 'insufficient_quota' && attempt < 2) {
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-        return call(pathname, init, attempt + 1);
+        return call(pathname, init, attempt + 1, binary);
       }
       const e = new OpenAIError(friendly(res.status, code, msg, pathname), res.status, text);
       e.code = code || undefined;
@@ -98,7 +99,18 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     }
   }
 
-  return { transcribe, chatJSON, configured: () => Boolean(cfg.apiKey) };
+  /** Text-to-speech for spoken replies. Returns an MP3 Buffer. */
+  async function speak(text) {
+    const input = String(text || '').trim().slice(0, 4000);
+    if (!input) throw Object.assign(new Error('Nothing to say'), { status: 400 });
+    return call('/audio/speech', {
+      method: 'POST',
+      headers: { ...headers(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: cfg.ttsModel || 'gpt-4o-mini-tts', voice: cfg.ttsVoice || 'alloy', input, response_format: 'mp3' }),
+    }, 0, true);
+  }
+
+  return { transcribe, chatJSON, speak, configured: () => Boolean(cfg.apiKey) };
 }
 
 module.exports = { createOpenAI, OpenAIError };

@@ -123,6 +123,13 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       return send(res, 200, { text });
     }
 
+    if (parts[1] === 'speak' && m === 'POST') {
+      const body = await readJsonBody(req);
+      const audio = await llm.speak(body.text);
+      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
+      return res.end(audio);
+    }
+
     if (parts[1] === 'message' && m === 'POST') {
       const body = await readJsonBody(req);
       const result = await agent.handleMessage(body);

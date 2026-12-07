@@ -1,6 +1,6 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-08 ~00:40 CET, end of Session 1 (interactive with the owner, then building)._
+_Last updated: 2026-12-08 ~00:55 CET, end of Session 1 (interactive with the owner, then building)._
 
 ## Where things stand
 - **M1 is done** (see docs/ROADMAP.md): push-to-talk PWA → OpenAI transcription → router → compile into Markdown project documents (scoped context, shrink guard) → short reply; "show me" → on-screen panel; raw transcripts kept verbatim; **version history with undoable restore**; **crash-safe recording** (chunks in IndexedDB, unsent recordings offered after a reload, retry on failure); **long recordings** in 10-min segments.
@@ -10,14 +10,14 @@ _Last updated: 2026-12-08 ~00:40 CET, end of Session 1 (interactive with the own
 - **M5 plugin built:** `server/mcp.js` (MCP over stdio); README has the Claude Desktop config. Not yet tried in the owner's Claude Desktop.
 - Self-review fixes: concurrency locks, refuse network binding without APP_TOKEN.
 - Also: capture safety net for misrouted content; standing instructions per project (UI ✎).
-- Tests: `npm test` → 55/55. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Also: spoken replies (Settings → read replies aloud).
+- Tests: `npm test` → 56/56. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
 1. **If a real key is available:** run `node scripts/eval-compile.js`, read the compiled docs critically, and tune `server/prompts.js` until all 5 fixtures pass. Also check that the device shell can reach api.openai.com. Record results in INSIGHTS. **If there's no key:** skip, but do a careful self-review of the prompts against VISION §2.3 with the mock, and add 3 more tricky fixtures (e.g. the user dictates a list then reorders it; a long monologue touching 3 documents; a correction of something said in an *earlier* message).
-2. **Spoken replies** (OpenAI TTS, toggle in settings): fits the hands-free use case (cooking, walking). Keep it optional and cheap (short replies only).
-3. **Phone access without extra work for the owner:** research the least-effort HTTPS option (QUESTIONS Q2) and prepare it fully (scripts + exact steps), so the owner only has to approve or click once.
-4. **Continue the strict self-review** (started: concurrency and network-exposure fixed). Still to look at: Drive edge cases (a doc deleted in Drive, quota errors), UI on a phone-sized screen, very long conversations (context size), router mistakes (e.g. capture wrongly classified as chat: should the agent then still keep the content?).
+2. **Phone access without extra work for the owner:** research the least-effort HTTPS option (QUESTIONS Q2) and prepare it fully (scripts + exact steps), so the owner only has to approve or click once.
+3. **Continue the strict self-review** (started: concurrency and network-exposure fixed). Still to look at: Drive edge cases (a doc deleted in Drive, quota errors), UI on a phone-sized screen, very long conversations (context size), router mistakes (e.g. capture wrongly classified as chat: should the agent then still keep the content?).
 
 ## Known issues / caveats
 - On a phone, the mic needs HTTPS (QUESTIONS Q2). PC/localhost works.
