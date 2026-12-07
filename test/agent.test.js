@@ -644,3 +644,19 @@ test('voice move into another project creates the destination document when need
   assert.match(storage.getDoc(home.id, garden.id).content, /## Garden plan\n\n- Tomatoes by the wall/);
   assert.equal(r.undoOther[0].docId, garden.id);
 });
+
+test('answers get a second look: related sections from documents the router did not pick', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Saga' });
+  const chars = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- Brave\n' });
+  storage.createDoc(p.id, { title: 'World', content: '# World\n\n## Salt economy\n\n- Bridges charge tolls paid in salt\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [{ docId: chars.id }] },
+    answer: (user) => {
+      assert.match(user, /RELATED SECTIONS FROM OTHER DOCUMENTS \(found by keyword search\):\n=== World › Salt economy ===\n- Bridges charge tolls paid in salt/);
+      return { reply: 'Tolls are paid in salt.' };
+    },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'What did I say about the tolls?', sessionId: 's-rel', projectId: p.id });
+  assert.equal(r.reply, 'Tolls are paid in salt.');
+});

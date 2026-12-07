@@ -10,6 +10,7 @@ const prompts = require('./prompts');
 const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, normalizeHeading } = require('./markdown');
 const { createLocks } = require('./lock');
 const { keyDetails, missingDetails, nameStem } = require('./details');
+const { relatedSections } = require('./search');
 
 const MAX_TARGETS = 3;
 
@@ -181,6 +182,10 @@ function createAgent({ storage, llm, config }) {
         parts.push(`=== ${meta.title} ===\n${contextView(content, perDoc, decision.sectionHints || []).text}`);
       }
       docsBlock = parts.join('\n\n');
+      // Second look: sections elsewhere in the project that share key terms with the question, in case
+      // the router picked the wrong document (big projects can't be loaded whole).
+      const related = await relatedSections(storage, project.id, text, { excludeDocIds: ids, maxChars: Math.min(8000, Math.floor(maxChars / 4)) }).catch(() => []);
+      if (related.length) docsBlock += `\n\nRELATED SECTIONS FROM OTHER DOCUMENTS (found by keyword search):\n${related.map((r) => `=== ${r.document} › ${r.section} ===\n${r.body}`).join('\n\n')}`;
       docsBlock += `\n\nOther documents in this project: ${project.docs.filter((d) => !ids.includes(d.id)).map((d) => d.title).join(', ') || 'none'}`;
     }
     // What the user said most recently in this project (any device/session), verbatim: lets the agent

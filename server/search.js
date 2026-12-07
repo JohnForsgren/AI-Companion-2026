@@ -49,4 +49,48 @@ async function exportProject(storage, projectId, { includeTranscripts = false } 
   return { filename: `${p.name.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'project'}.md`, markdown: parts.join('\n\n') + '\n' };
 }
 
-module.exports = { searchAll, exportProject };
+
+const STOPWORDS = new Set(('what that this with have from about there their would could should which when where your into than then them they were been does just like also what\'s '
+  + 'show tell said say says list main some more much many very only other again want need make made know think thing things '
+  + 'vad det den som har hade inte och eller från till med för att jag hon han vill kan ska skulle om när var hur sade sagt säga visa lista alla mycket').split(/\s+/));
+
+/**
+ * Sections of a project's documents (outside `excludeDocIds`) that share key terms with `text`: a cheap,
+ * deterministic second look for questions, so an answer isn't limited to the documents the router picked.
+ * Names (capitalised words) count double. Returns [{ docId, document, section, body, score }].
+ */
+async function relatedSections(storage, projectId, text, { excludeDocIds = [], maxChars = 6000, minScore = 2 } = {}) {
+  const { parseDoc } = require('./markdown');
+  const words = String(text).match(/[\p{L}\p{N}'’]+/gu) || [];
+  const terms = new Map(); // term -> weight
+  words.forEach((w, i) => {
+    const t = w.toLowerCase().replace(/['’]s$/, '');
+    const isName = i > 0 && /^\p{Lu}/u.test(w) && t.length >= 3;
+    if ((t.length >= 4 || isName) && !STOPWORDS.has(t)) terms.set(t, Math.max(terms.get(t) || 0, isName ? 2 : 1));
+  });
+  if (!terms.size) return [];
+  const p = await storage.getProject(projectId);
+  const found = [];
+  for (const d of p.docs) {
+    if (excludeDocIds.includes(d.id)) continue;
+    const { content } = await storage.getDoc(projectId, d.id);
+    for (const sec of parseDoc(content).sections) {
+      const hay = `${sec.heading}\n${sec.body}`.toLowerCase();
+      let score = 0;
+      for (const [t, w] of terms) if (hay.includes(t)) score += w;
+      if (score >= minScore) found.push({ docId: d.id, document: d.title, section: sec.heading, body: sec.body, score });
+    }
+  }
+  found.sort((a, b) => b.score - a.score);
+  const out = [];
+  let used = 0;
+  for (const f of found) {
+    const size = f.body.length + f.section.length + f.document.length + 20;
+    if (used + size > maxChars) continue;
+    out.push(f);
+    used += size;
+  }
+  return out;
+}
+
+module.exports = { searchAll, exportProject, relatedSections };

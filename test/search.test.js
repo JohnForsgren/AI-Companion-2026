@@ -43,3 +43,18 @@ test('export: one Markdown file, documents as sections, optional transcripts (wi
   const noTx = await exportProject(s, a.id);
   assert.doesNotMatch(noTx.markdown, /Raw transcripts/);
 });
+
+test('relatedSections finds sections in other documents that share key terms (names count double)', async () => {
+  const { relatedSections } = require('../server/search');
+  const { LocalStorage } = require('../server/storage/local');
+  const s = new LocalStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'aic-rel-')));
+  const p = s.createProject({ name: 'Saga' });
+  const chars = s.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- Brave\n' });
+  s.createDoc(p.id, { title: 'World', content: '# World\n\n## Salt economy\n\n- Bridges charge tolls paid in salt\n\n## Weather\n\n- Fog every morning\n' });
+  s.createDoc(p.id, { title: 'Plot', content: '# Plot\n\n## Chapter 4\n\n- Maud crosses the bridge without paying\n' });
+  const r = await relatedSections(s, p.id, 'What did I say about the tolls at the bridges?', { excludeDocIds: [chars.id] });
+  assert.deepEqual(r.map((x) => `${x.document} › ${x.section}`), ['World › Salt economy']);
+  const r2 = await relatedSections(s, p.id, 'What does Maud do at the bridge?', { excludeDocIds: [chars.id] });
+  assert.equal(r2[0].section, 'Chapter 4');
+  assert.deepEqual(await relatedSections(s, p.id, 'what did I say', {}), []);
+});
