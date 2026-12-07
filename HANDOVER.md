@@ -36,7 +36,7 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 - Windows: atomic writes retry EPERM/EBUSY (antivirus/OneDrive locks).
 - Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
 - Tests: `npm test` → 102/102. Browser checks (test/ui, 9 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
-- **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
+- **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable: start with `node scripts/check-openai.js` (models, JSON mode, transcription fields), then the eval.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
 1. **If a real key is available:** run `node scripts/eval-compile.js`, read the compiled docs critically, and tune `server/prompts.js` until all 5 fixtures pass. Also check that the device shell can reach api.openai.com. Record results in INSIGHTS. **If there's no key:** skip, but do a careful self-review of the prompts against VISION §2.3 with the mock, and add 3 more tricky fixtures (e.g. the user dictates a list then reorders it; a long monologue touching 3 documents; a correction of something said in an *earlier* message).

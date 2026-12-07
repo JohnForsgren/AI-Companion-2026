@@ -105,3 +105,12 @@ test('chat: response_format rejected by the model → one retry without JSON mod
   assert.equal(bodies.length, 2);
   assert.ok(bodies[0].response_format && !bodies[1].response_format);
 });
+
+test('check-openai: the test WAV is a valid 16-bit mono RIFF file', () => {
+  const { makeWav } = require('../scripts/check-openai');
+  const w = makeWav(1, 16000);
+  assert.equal(w.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(w.toString('ascii', 8, 12), 'WAVE');
+  assert.equal(w.readUInt32LE(40), 32000);
+  assert.equal(w.length, 44 + 32000);
+});

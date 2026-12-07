@@ -7,6 +7,7 @@ Status: **v0.1, Milestone 1** (voice → transcript → compiled documents, stor
 ## Run it on your PC (Windows)
 1. Install Node.js 18+ (you have it if `node -v` works in a terminal).
 2. In this folder, copy `.env.example` to `.env` and set `OPENAI_API_KEY=sk-...`.
+   Optional check (a fraction of a cent): `node scripts/check-openai.js` tells you whether the chat and speech models work with your key, and which `.env` setting to change if not.
 3. Run `npm start` (or `node server/server.js`).
 4. Open http://localhost:8787 in Chrome or Edge and allow the microphone.
 
