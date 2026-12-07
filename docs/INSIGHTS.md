@@ -19,6 +19,7 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - Transcripts and conversations stay in LocalStorage even in Drive mode (safety copy, works when Drive is down).
 - The OAuth callback is the only non-API route; it's protected by a single-use `state` (10 min), not the app token (it's a top-level navigation from Google). Errors redirect back to `/?drive_error=…`.
 - Google "Testing" apps may force reconnection about weekly; publishing a drive.file-only app shouldn't need verification (told the owner to double-check).
+- A doc deleted/trashed in Drive is recreated from the last content seen in this process, else from the newest history version; with no copy anywhere → 410 with a clear message. Drive version names are strictly increasing (same-ms saves made 'newest version' ambiguous; found by a test).
 - Gotcha: closures in a `while ((m = re.exec()))` loop capture the shared `m`. Copy it per iteration (bit the fake Drive's query parser).
 
 ## 2026-12-07: Recording

@@ -119,3 +119,40 @@ test('the agent pipeline works unchanged on Drive storage', async () => {
   assert.equal(r.reply, 'Saved.');
   assert.match((await storage.getDoc(r.projectId, r.focusDocId)).content, /## Jessica\n\n- From York/);
 });
+
+test('a document deleted in Drive is recreated from the last known content', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'P' });
+  const d = await storage.createDoc(p.id, { title: 'Doc', content: '# Doc\n\nkeep me\n' });
+  const oldFileId = d.fileId;
+  g.files.delete(oldFileId);
+  const { content, meta } = await storage.getDoc(p.id, d.id);
+  assert.equal(content, '# Doc\n\nkeep me\n');
+  assert.notEqual(meta.fileId, oldFileId);
+  assert.ok(g.files.has(meta.fileId));
+  await storage.saveDoc(p.id, d.id, '# Doc\n\nkeep me\n\nmore\n');
+  assert.match(g.files.get(meta.fileId).content, /more/);
+});
+
+test('after a restart (no cache), a deleted document is recreated from its newest history version', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'P' });
+  const d = await storage.createDoc(p.id, { title: 'Doc', content: 'v1' });
+  await storage.saveDoc(p.id, d.id, 'v2');
+  await storage.saveDoc(p.id, d.id, 'v3');
+  const fileId = (await storage.getProject(p.id)).docs[0].fileId;
+  g.files.delete(fileId);
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const fresh = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
+  assert.equal((await fresh.getDoc(p.id, d.id)).content, 'v2', 'newest saved version (v3 itself was never in history)');
+});
+
+test('a deleted document with no copy anywhere gives a clear 410', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'P' });
+  const d = await storage.createDoc(p.id, { title: 'Lost', content: 'x' });
+  g.files.delete(d.fileId);
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const fresh = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
+  await assert.rejects(fresh.getDoc(p.id, d.id), (e) => e.status === 410 && /deleted in Google Drive/.test(e.message));
+});

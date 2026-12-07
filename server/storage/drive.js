@@ -211,10 +211,34 @@ class DriveStorage {
     return { e, meta };
   }
 
+  /**
+   * Read a document's file. If it was deleted or trashed in Drive, recreate it from the last content we
+   * saw (or the newest history version) instead of failing; never silently return empty content.
+   */
+  async _readDoc(e, meta) {
+    try {
+      return await this._readText(meta.fileId, { fresh: true });
+    } catch (err) {
+      if (err.status !== 404) throw err;
+      let text = this.content.get(meta.fileId);
+      if (text === undefined) {
+        const versions = await this._list(`appProperties has { key='aicHist' and value=${q(`${e.meta.id}/${meta.id}`)} }`);
+        const newest = versions.sort((a, b) => String(b.appProperties.aicVersion).localeCompare(String(a.appProperties.aicVersion)))[0];
+        if (newest) text = await this._readText(newest.id, { fresh: true });
+      }
+      if (text === undefined) throw httpError(`"${meta.title}" was deleted in Google Drive and no copy is available. Restore it from Drive's trash.`, 410);
+      const f = await this._createFile(`${meta.title}.md`, e.folderId, { aicDoc: meta.id, aicProject: e.meta.id }, text);
+      meta.fileId = f.id;
+      meta.recreatedAt = new Date().toISOString();
+      await this._saveMeta(e);
+      return text;
+    }
+  }
+
   async getDoc(pid, docId) {
-    const { meta } = await this._docMeta(pid, docId);
+    const { e, meta } = await this._docMeta(pid, docId);
     // Always read fresh: the user may have edited the .md in Drive or on another device.
-    return { meta, content: await this._readText(meta.fileId, { fresh: true }) };
+    return { meta, content: await this._readDoc(e, meta) };
   }
 
   async _historyFolder(e) {
@@ -230,10 +254,14 @@ class DriveStorage {
 
   async _saveDoc(pid, docId, content, { summary } = {}) {
     const { e, meta } = await this._docMeta(pid, docId);
-    const prev = await this._readText(meta.fileId, { fresh: true });
+    const prev = await this._readDoc(e, meta);
     if (prev === content && summary === undefined) return meta;
     if (prev !== content) {
-      const version = `${stamp()}.md`;
+      // Strictly increasing version names, even for several saves within one millisecond.
+      let t = Date.now();
+      if (t <= (this.lastVersionMs || 0)) t = this.lastVersionMs + 1;
+      this.lastVersionMs = t;
+      const version = `${stamp(new Date(t))}.md`;
       await this._createFile(`${docId} ${version}`, await this._historyFolder(e), { aicHist: `${pid}/${docId}`, aicVersion: version }, prev);
       await this._updateText(meta.fileId, content);
     }
