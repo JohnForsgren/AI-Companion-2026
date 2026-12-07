@@ -271,6 +271,10 @@ async function sendMessage(text, source = 'text') {
     } else if (result.edits && result.edits.length) {
       showTab('doc');
       await showDoc(result.edits[0].heading);
+    } else if (result.intent === 'navigate') {
+      showTab('doc');
+      $('screen').classList.remove('hidden');
+      await showDoc(result.focusHeading);
     }
   } catch (e) {
     pending.classList.remove('pending');

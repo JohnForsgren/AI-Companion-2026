@@ -1,4 +1,6 @@
 'use strict';
+const { parseDoc } = require('../markdown');
+const sectionsOf = (md) => parseDoc(md).sections.map((x) => x.heading).slice(0, 60);
 // Google Drive storage (drive.file scope). Same interface as LocalStorage, but async.
 //
 // Layout in the user's Drive (all files created by the app, so drive.file can see them):
@@ -181,7 +183,7 @@ class DriveStorage {
     const now = new Date().toISOString();
     const text = content || `# ${title.trim()}\n`;
     const f = await this._createFile(`${title.trim()}.md`, e.folderId, { aicDoc: id, aicProject: pid }, text);
-    const meta = { id, title: title.trim(), summary, createdAt: now, updatedAt: now, fileId: f.id };
+    const meta = { id, title: title.trim(), summary, createdAt: now, updatedAt: now, fileId: f.id, sections: sectionsOf(text) };
     e.meta.docs.push(meta);
     await this._saveMeta(e);
     return meta;
@@ -217,6 +219,7 @@ class DriveStorage {
       await this._updateText(meta.fileId, content);
     }
     meta.updatedAt = new Date().toISOString();
+    meta.sections = sectionsOf(content);
     if (summary !== undefined && summary !== null) meta.summary = String(summary);
     await this._saveMeta(e);
     return meta;

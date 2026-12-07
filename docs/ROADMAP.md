@@ -21,7 +21,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
 - [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined
 - [x] Prompt eval script (`scripts/eval-compile.js` + `test/fixtures/speech.json`, 5 Swedish/English cases): checks facts survive, abandoned ideas are gone, no summarizing (word ratio). Live mode needs the key + `ALLOW_AGENT_API_CALLS=true`
-- [ ] Clearer errors when the OpenAI quota or key fails
+- [x] Plain-language errors for wrong key / no credit / rate limit / unknown model / OpenAI outage; no retries on an empty account
 
 ## M2: Google Drive storage (`drive.file` scope only): built 2026-12-07, waiting for the owner's OAuth client (QUESTIONS Q3)
 - [x] Async storage interface; `DriveStorage` with the same methods as `LocalStorage` (server/storage/drive.js)
@@ -36,8 +36,8 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Optional: also export as a Google Doc for nicer reading/sharing
 
 ## M3: Big projects and smoother voice navigation
-- [ ] Section index across all docs in a project, so the router can find "Jessica" without loading the manuscript
-- [ ] "Open the character sheet" / "switch to DesignJoy" handled as commands, with the UI following
+- [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
+- [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
 - [ ] Optional spoken replies (OpenAI TTS), toggle in settings
 - [ ] Custom system prompt per project (e.g. "act as a story editor")
 

@@ -133,3 +133,37 @@ test('conversation turns are recorded and fed back as context', async () => {
   assert.match(routerCalls[1].user, /USER: hello there\nASSISTANT: Hi!/);
   assert.equal(storage.getConversation('s-6').turns.length, 4);
 });
+
+test('router sees section headings of every document (finds content in big projects)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- brave\n\n## Tom\n\n- older\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] }, answer: { reply: 'ok', display: null } });
+  const agent = createAgent({ storage, llm, config });
+  await agent.handleMessage({ text: 'hi', sessionId: 's-idx', projectId: p.id });
+  assert.match(llm.calls[0].user, /title=Characters .*sections: Jessica; Tom/);
+});
+
+test('section index is updated when a document changes', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n' });
+  storage.saveDoc(p.id, d.id, '# Characters\n\n## Jessica\n\n## Margaret Hale\n');
+  assert.deepEqual(storage.getProject(p.id).docs[0].sections, ['Jessica', 'Margaret Hale']);
+});
+
+test('navigate intent opens a document without any extra LLM call or edit', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const d = storage.createDoc(p.id, { title: 'Marketing', content: '# Marketing\n\n## Channels\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'navigate', targets: [{ docId: d.id }], sectionHints: ['Channels'] } });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'open the marketing doc for DesignJoy', sessionId: 's-nav' });
+  assert.equal(r.intent, 'navigate');
+  assert.equal(r.projectId, p.id);
+  assert.equal(r.focusDocId, d.id);
+  assert.equal(r.focusHeading, 'Channels');
+  assert.equal(r.reply, 'Opened Marketing in DesignJoy.');
+  assert.equal(llm.calls.length, 1);
+  assert.equal(storage.listHistory(p.id, d.id).length, 0);
+});

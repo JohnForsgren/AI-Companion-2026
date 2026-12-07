@@ -7,7 +7,7 @@ const ROUTER = `You are the routing step of a voice-first project companion. The
 Return ONLY a JSON object:
 {
   "project": { "action": "use" | "create" | "none", "id": "<existing project id when action=use>", "name": "<name when action=create>", "description": "<one line when action=create>" },
-  "intent": "capture" | "question" | "show" | "chat",
+  "intent": "capture" | "question" | "show" | "chat" | "navigate",
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "reason": "<one short sentence>"
@@ -17,10 +17,12 @@ Rules:
 - intent "capture": the user is giving content, ideas, decisions or corrections that should be written into project documents. Most long messages are capture, even when they also contain a question.
 - intent "question": the user asks about what is already in the documents ("what did I say about...", "what are Jessica's traits?").
 - intent "show": the user asks to see something on screen ("show me the main features as a list").
+- intent "navigate": the user only wants to open or switch to a project/document/section ("open the character sheet", "switch to DesignJoy", "go to the marketing doc"), with no new content. Put the document in targets and the section in sectionHints.
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
 - Targets (capture only; may be empty for other intents): pick the 1-3 most relevant existing documents by title and summary. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview" or the topic). Prefer adding to existing documents over creating many small ones.
 - If the user explicitly names a document ("on the character sheet..."), target it.
+- Documents are listed with their section headings. Use them to find where a person, topic or feature already lives (e.g. a "Jessica" section in "Characters"), and put the matching headings in sectionHints.
 - For question/show intents, put the documents that likely contain the answer in targets.`;
 
 const COMPILE = `You are the COMPILE step of a voice-first project companion. The user speaks freely; your job is to put what they said into their project document. This is "sammanställa" (compile), NOT summarize.

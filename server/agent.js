@@ -29,7 +29,9 @@ function createAgent({ storage, llm, config }) {
   async function docsText(pid) {
     const docs = await storage.listDocs(pid);
     if (!docs.length) return '(no documents yet)';
-    return docs.map((d) => `- docId=${d.id} | title=${d.title} | summary=${d.summary || ''}`).join('\n');
+    return docs
+      .map((d) => `- docId=${d.id} | title=${d.title} | summary=${d.summary || ''}${d.sections && d.sections.length ? ` | sections: ${d.sections.join('; ').slice(0, 600)}` : ''}`)
+      .join('\n');
   }
 
   async function route({ text, conv, projectId, docId }) {
@@ -119,13 +121,20 @@ function createAgent({ storage, llm, config }) {
 
     const conv = await storage.getConversation(sessionId);
     const decision = await route({ text, conv, projectId, docId });
-    const intent = ['capture', 'question', 'show', 'chat'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await resolveProject(decision, projectId);
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
 
-    if (intent === 'capture' && project) {
+    if (intent === 'navigate') {
+      // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
+      const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+      result.focusDocId = firstTarget ? firstTarget.docId : null;
+      const docTitle = firstTarget ? project.docs.find((d) => d.id === firstTarget.docId).title : null;
+      result.focusHeading = (decision.sectionHints || [])[0] || null;
+      result.reply = project ? `Opened ${docTitle ? `${docTitle} in ` : ''}${project.name}.` : "I couldn't find that project.";
+    } else if (intent === 'capture' && project) {
       let targets = await resolveTargets(project, decision, true);
       if (!targets.length) {
         // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.

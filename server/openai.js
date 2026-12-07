@@ -16,28 +16,45 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     return { Authorization: `Bearer ${cfg.apiKey}` };
   };
 
+  /** Turn an OpenAI error into a message the owner can act on. */
+  function friendly(status, code, msg, pathname) {
+    const model = pathname.includes('audio') ? cfg.transcribeModel : cfg.chatModel;
+    if (status === 401) return 'OpenAI rejected the API key. Check OPENAI_API_KEY in .env and restart the server.';
+    if (code === 'insufficient_quota') return 'Your OpenAI account has no credit left. Add credit at platform.openai.com → Billing; your words are saved in Transcripts.';
+    if (status === 429) return 'OpenAI is rate-limiting right now. Wait a minute and press Retry; your words are saved in Transcripts.';
+    if (code === 'model_not_found' || (status === 404 && /model/i.test(msg))) return `The model "${model}" isn't available for this API key. Set another one in .env (OPENAI_CHAT_MODEL / OPENAI_TRANSCRIBE_MODEL).`;
+    if (status === 413 || /too large|maximum.*size/i.test(msg)) return 'That recording is too large for transcription. Shorter recordings, or segments, work.';
+    if (status >= 500) return 'OpenAI is having problems right now. Press Retry in a moment; your words are saved in Transcripts.';
+    return `OpenAI ${status}: ${String(msg).slice(0, 300)}`;
+  }
+
   async function call(pathname, init, attempt = 0) {
     let res;
     try {
       res = await fetchImpl(`${cfg.baseUrl}${pathname}`, init);
     } catch (e) {
       if (attempt < 2) return call(pathname, init, attempt + 1);
-      throw new OpenAIError(`Could not reach OpenAI: ${e.message}`, 0);
+      throw new OpenAIError(`Could not reach OpenAI (${e.message}). Check the internet connection; your words are saved in Transcripts.`, 0);
     }
     const text = await res.text();
     if (!res.ok) {
-      // Retry rate limits and transient server errors with backoff.
-      if ((res.status === 429 || res.status >= 500) && attempt < 2) {
-        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
-        return call(pathname, init, attempt + 1);
-      }
       let msg = text;
+      let code = '';
       try {
-        msg = JSON.parse(text).error.message;
+        const err = JSON.parse(text).error || {};
+        msg = err.message || text;
+        code = err.code || err.type || '';
       } catch {
         /* keep raw */
       }
-      throw new OpenAIError(`OpenAI ${res.status}: ${String(msg).slice(0, 300)}`, res.status, text);
+      // Retry only transient problems (rate limit, server errors), never an empty account.
+      if ((res.status === 429 || res.status >= 500) && code !== 'insufficient_quota' && attempt < 2) {
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+        return call(pathname, init, attempt + 1);
+      }
+      const e = new OpenAIError(friendly(res.status, code, msg, pathname), res.status, text);
+      e.code = code || undefined;
+      throw e;
     }
     return text;
   }

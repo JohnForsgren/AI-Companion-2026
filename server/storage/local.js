@@ -1,4 +1,6 @@
 'use strict';
+const { parseDoc } = require('../markdown');
+const sectionsOf = (md) => parseDoc(md).sections.map((x) => x.heading).slice(0, 60);
 // Local filesystem storage. Layout (under dataDir):
 //   projects/<projectId>/project.json            { id, name, description, createdAt, updatedAt, docs: [{id,title,summary,updatedAt}] }
 //   projects/<projectId>/docs/<docId>.md         compiled document (Markdown)
@@ -114,9 +116,10 @@ class LocalStorage {
     let id = base;
     for (let i = 2; p.docs.some((d) => d.id === id); i++) id = `${base}-${i}`;
     const now = new Date().toISOString();
-    const meta = { id, title: title.trim(), summary, createdAt: now, updatedAt: now };
+    const text = content || `# ${title.trim()}\n`;
+    const meta = { id, title: title.trim(), summary, createdAt: now, updatedAt: now, sections: sectionsOf(text) };
     p.docs.push(meta);
-    writeFileAtomic(path.join(this._pdir(pid), 'docs', `${id}.md`), content || `# ${meta.title}\n`);
+    writeFileAtomic(path.join(this._pdir(pid), 'docs', `${id}.md`), text);
     this._saveProject(p);
     return meta;
   }
@@ -145,6 +148,7 @@ class LocalStorage {
     }
     writeFileAtomic(file, content);
     meta.updatedAt = new Date().toISOString();
+    meta.sections = sectionsOf(content);
     if (summary !== undefined && summary !== null) meta.summary = String(summary);
     this._saveProject(p);
     return meta;
