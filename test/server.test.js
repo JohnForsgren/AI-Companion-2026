@@ -17,7 +17,8 @@ function fakeFetch(log) {
     log.push({ url, init });
     if (url.endsWith('/audio/transcriptions')) {
       assert.ok(init.body instanceof FormData);
-      assert.equal(init.body.get('model'), 'gpt-4o-transcribe');
+      assert.equal(init.body.get('model'), 'gpt-transcribe');
+      assert.equal(init.body.get('response_format'), null); // gpt-transcribe: default JSON, no response_format
       return new Response(JSON.stringify({ text: 'hello from audio' }), { status: 200 });
     }
     const body = JSON.parse(init.body);

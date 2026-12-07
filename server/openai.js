@@ -60,15 +60,26 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     return text;
   }
 
-  /** Transcribe an audio Buffer. `prompt` helps with spelling of names/terms. */
+  /**
+   * Transcribe an audio Buffer. `prompt` carries names/terms to spell correctly.
+   * gpt-transcribe (current) takes `prompt` + `languages`; the older gpt-4o and whisper models take
+   * `prompt` + `language` + response_format=json. Both return JSON with `text`.
+   */
   async function transcribe(audio, { mimeType = 'audio/webm', filename, prompt, language } = {}) {
+    const model = cfg.transcribeModel;
+    const legacy = /^(gpt-4o|whisper)/.test(model);
     const ext = (mimeType.split('/')[1] || 'webm').split(';')[0].replace('x-', '').replace('mpeg', 'mp3');
     const form = new FormData();
     form.append('file', new Blob([audio], { type: mimeType }), filename || `speech.${ext}`);
-    form.append('model', cfg.transcribeModel);
-    if (prompt) form.append('prompt', String(prompt).slice(0, 800));
-    if (language || cfg.transcribeLanguage) form.append('language', language || cfg.transcribeLanguage);
-    form.append('response_format', 'json');
+    form.append('model', model);
+    if (prompt && !/diarize/.test(model)) form.append('prompt', String(prompt).slice(0, 800));
+    const langs = String(language || cfg.transcribeLanguage || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (legacy) {
+      if (langs[0]) form.append('language', langs[0]);
+      form.append('response_format', 'json');
+    } else {
+      for (const l of langs) form.append('languages[]', l);
+    }
     const text = await call('/audio/transcriptions', { method: 'POST', headers: headers(), body: form });
     return JSON.parse(text).text || '';
   }

@@ -2,6 +2,12 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
+## 2026-12-07: OpenAI model deprecations (checked on developers.openai.com/api/docs/deprecations)
+- **gpt-5-mini shuts down 2026-12-11** → default chat model is now **gpt-6.1-terra** (OpenAI's recommended replacement; Chat Completions + structured output supported, tool calling only via the Responses API, which we don't need; $1 / $5 per 1M input/output tokens as of Nov 2026). OpenAI also has a cheaper "GPT-6 Luna" (~1/10 of Terra), a candidate for the router step once real-key evals exist. Don't switch without an eval.
+- **Transcription:** gpt-4o-transcribe / mini / whisper-1 / gpt-4o-transcribe-diarize shut down **2027-02-26** → default is now **gpt-transcribe** (`/v1/audio/transcriptions`; fields `prompt` (free-text context), `keywords` (literal terms), `languages` (replaces `language`); default JSON `{text, languages}`). `server/openai.js` picks the fields by model generation. We send `languages[]` as a repeated form field: the docs don't show the multipart array syntax, so **verify on the first real-key run**. The `keywords` field isn't used yet; it could carry project/character names (better than prompt).
+- **gpt-transcribe does NOT do speaker diarization.** Only the deprecated gpt-4o-transcribe-diarize does (`response_format=diarized_json`, `chunking_strategy=auto` for >30 s, `known_speaker_names[]`/`known_speaker_references[]`), until 2027-02-26. So meeting mode with speaker labels would have a short life; build meeting mode without diarization first.
+- **TTS:** gpt-4o-mini-tts / tts-1 shut down **2027-01-06**; the recommended replacement is gpt-realtime-2.1-mini (Realtime API, a different interface). Our `/api/speak` keeps gpt-4o-mini-tts until then; migrate before Jan 2027.
+
 ## 2026-12-07: Concurrency
 - Compile is read → LLM (seconds) → write. Two messages for the same doc would silently lose one edit. `server/lock.js` (keyed in-process mutex) serializes per `project/doc`; project/doc *creation* is serialized under `__structure__`; DriveStorage serializes writes per project (`project.json` is read-modify-write). The test `concurrent messages ... never lose` fails without the lock (verified).
 - Single server process assumed. If we ever run several instances against one Drive, this needs Drive-side revision checks (ETags) instead.

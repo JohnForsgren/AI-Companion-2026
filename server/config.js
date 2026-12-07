@@ -39,12 +39,14 @@ function loadConfig(overrides = {}) {
     openai: {
       apiKey: env.OPENAI_API_KEY || '',
       baseUrl: (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
-      // Router/compile/answer model. Cheap + good at following JSON instructions.
-      chatModel: env.OPENAI_CHAT_MODEL || 'gpt-5-mini',
-      // Optional heavier model for answering questions / discussion. Defaults to chatModel.
-      answerModel: env.OPENAI_ANSWER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-5-mini',
-      transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-4o-transcribe',
-      // Optional ISO-639-1 hint, e.g. "sv" or "en". Empty = auto-detect.
+      // Router/compile/answer model. gpt-5-mini shuts down 2026-12-11; OpenAI's recommended replacement
+      // is gpt-6.1-terra (Chat Completions + structured output; checked 2026-12-07, see docs/INSIGHTS.md).
+      chatModel: env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
+      // Optional different model for answering questions / discussion. Defaults to chatModel.
+      answerModel: env.OPENAI_ANSWER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
+      // gpt-4o-transcribe shuts down 2027-02-26; gpt-transcribe is the recommended replacement.
+      transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-transcribe',
+      // Optional ISO-639-1 hint(s), comma-separated, e.g. "sv,en". Empty = auto-detect.
       transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
       // Spoken replies (optional, off by default in the app's settings).
       ttsModel: env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',

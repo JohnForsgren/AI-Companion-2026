@@ -31,6 +31,6 @@ The app's Drive storage is **built and tested** (against a simulated Drive). It 
 Note: while the Google app is in "Testing" status, Google may ask you to reconnect about once a week. Pressing **Publish app** on the Audience page avoids that; `drive.file` doesn't need Google's verification review, but double-check what the page says before publishing.
 Answer:
 
-## Q4: Models
-Defaults: `gpt-5-mini` for routing/compiling/answers and `gpt-4o-transcribe` for speech. Your notes mention GPT-5.4 mini / GPT-5.6. If your key has newer models, set `OPENAI_CHAT_MODEL` in `.env`, or tell us which one to use.
+## Q4: Models (updated 2026-12-07)
+`gpt-5-mini` shuts down on 2026-12-11, so the app now defaults to **gpt-6.1-terra** (chat/compile) and **gpt-transcribe** (speech), OpenAI's recommended replacements. Nothing to do unless your key can't use them; then the app shows which `.env` setting to change.
 Answer:
