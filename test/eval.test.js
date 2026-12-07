@@ -30,3 +30,14 @@ test('score: mustOrder checks the final order of a reordered list', () => {
   assert.equal(s.orderOk, false);
   assert.equal(s.pass, false);
 });
+
+test('score: tentative ideas must carry [tentative], decided requirements must not', () => {
+  const f = fixtures.find((x) => x.name === 'spec-decided-vs-tentative-en');
+  const good = "# Requirements\n\n## Requirements\n\n- Must work offline, because people cook in kitchens with bad wifi\n- Login with Google is definitely needed (decided)\n- Dark mode [tentative]\n- A home screen widget that shows today's recipe [tentative], just an idea\n";
+  assert.deepEqual(score(f, good).markWrong, []);
+  assert.equal(score(f, good).pass, true);
+  const flat = good.replace(/ \[tentative\]/g, '');
+  assert.deepEqual(score(f, flat).markWrong, ['dark mode', 'widget']);
+  const over = good.replace('Login with Google is definitely needed (decided)', 'Login with Google [tentative]');
+  assert.deepEqual(score(f, over).markWrong, ['Google']);
+});

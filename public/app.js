@@ -41,6 +41,7 @@ function inline(s) {
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\{(AI:[^{}]*)\}/g, '<span class="ai" title="Written by the AI, not by you">{$1}</span>')
     .replace(/\[(unsure:[^\]]*)\]/gi, '<span class="unsure" title="Needs checking">[$1]</span>')
+    .replace(/\[tentative\]/gi, '<span class="tentative" title="An idea you have not decided on yet">tentative</span>')
     .replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, (_, p) => ` <span class="prio-badge ${p.toLowerCase()}">${p.toLowerCase()}</span>`);
 }
 function renderMarkdown(md) {

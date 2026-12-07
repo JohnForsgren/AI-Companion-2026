@@ -174,5 +174,29 @@
       "nine euros"
     ],
     "minRatio": 0.4
+  },
+  {
+    "name": "spec-decided-vs-tentative-en",
+    "lang": "en",
+    "messages": [
+      "Okay, requirements for the recipe app. It must work offline, because people cook in kitchens with bad wifi. Login with Google is definitely needed, that's decided. Maybe we add a dark mode, I'm not sure yet. And I'm thinking about a home screen widget that shows today's recipe, but that's just an idea."
+    ],
+    "mustContain": [
+      "offline",
+      "bad wifi",
+      "Google",
+      "dark mode",
+      "widget",
+      "today's recipe"
+    ],
+    "mustBeTentative": [
+      "dark mode",
+      "widget"
+    ],
+    "mustNotBeTentative": [
+      "offline",
+      "Google"
+    ],
+    "minRatio": 0.45
   }
 ]

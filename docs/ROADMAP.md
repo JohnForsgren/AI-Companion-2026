@@ -28,6 +28,9 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Long messages are compiled in ~900-word parts at sentence boundaries; each part sees the document updated by the previous one (no compression of long monologues)
 - [x] Prompt eval script (`scripts/eval-compile.js` + `test/fixtures/speech.json`, 5 Swedish/English cases): checks facts survive, abandoned ideas are gone, no summarizing (word ratio). Live mode needs the key + `ALLOW_AGENT_API_CALLS=true`
 - [x] Plain-language errors for wrong key / no credit / rate limit / unknown model / OpenAI outage; no retries on an empty account
+- [x] Detail guard: numbers and names from each message must be in the documents after compile (code check → one targeted repair call → otherwise a visible notice with "add the original sentences"); also for meeting notes
+- [x] Established vs tentative: undecided ideas get a `[tentative]` marker (VISION §2.3), shown as a dashed badge; eval fixture checks it
+- [x] Windows: atomic document writes retry while antivirus/OneDrive briefly lock a file
 
 ## M2: Google Drive storage (`drive.file` scope only): built 2026-12-07, waiting for the owner's OAuth client (QUESTIONS Q3)
 - [x] Async storage interface; `DriveStorage` with the same methods as `LocalStorage` (server/storage/drive.js)
@@ -64,6 +67,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 
 ## Meeting mode (owner-endorsed use case), added 2026-12-07
 - [x] "Meeting mode" toggle: a recorded group discussion becomes a dated section in "Meeting notes": the full discussion compiled (not summarized), decisions, action items (who/what/due as checkboxes), open questions. No router call when a project is chosen; otherwise a "Meetings" project
+- [x] Long meetings compiled in ~1200-word parts and merged (decisions/action items de-duplicated), same-minute meetings kept apart
 - [ ] Speaker labels: only the deprecated gpt-4o-transcribe-diarize offers them (until 2027-02-26); revisit if a newer model adds diarization
 
 ## M4: Reach it from the phone and other devices

@@ -148,3 +148,4 @@ body.meeting .mode-toggle { color: #ffcf6b; }
 body.meeting .mic-btn:not(.recording) { background: #ffcf6b; }
 .msg .missing-notice { margin-top: 6px; font-size: 0.82em; padding: 6px 8px; border-radius: 6px; background: rgba(255, 190, 60, 0.12); border-left: 3px solid #e0a030; white-space: normal; }
 .msg .missing-notice .link-btn { background: none; border: none; color: inherit; text-decoration: underline; cursor: pointer; padding: 0; font: inherit; }
+.md .tentative, .cards .tentative { display: inline-block; font-size: 0.75em; padding: 0 6px; margin-left: 4px; border-radius: 8px; border: 1px dashed currentColor; opacity: 0.75; vertical-align: 1px; }

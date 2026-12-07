@@ -49,7 +49,7 @@ const fake = async (url, init) => {
       ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'show', targets: [{ docId: 'characters' }] }
       : { project: { action: 'create', name: 'Fantasy Story', description: 'Mock project' }, intent: 'capture', targets: [{ newDocTitle: 'Characters' }] };
   } else if (sys.includes('COMPILE step')) {
-    content = { edits: [{ op: 'append', heading: 'Jessica', content: '- Grew up in Great Britain [unsure: London or Leeds?]\n- Brave, a bit reckless {AI: consider giving her a fear to balance this}' }], docSummary: 'Main characters', notes: '' };
+    content = { edits: [{ op: 'append', heading: 'Jessica', content: '- Grew up in Great Britain [unsure: London or Leeds?]\n- Brave, a bit reckless {AI: consider giving her a fear to balance this}\n- Might have a twin sister [tentative] [prio: low]' }], docSummary: 'Main characters', notes: '' };
   } else if (sys.includes('thoughtful discussion partner')) {
     content = { reply: 'Here are Jessica\'s traits.', display: { title: 'Jessica', markdown: '- Grew up in Great Britain\n- Brave, a bit reckless' } };
   } else {

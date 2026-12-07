@@ -24,7 +24,7 @@ function validate() {
   for (const f of fixtures) {
     if (!f.name || !Array.isArray(f.messages) || !f.messages.length || !Array.isArray(f.mustContain)) throw new Error(`Bad fixture: ${f.name}`);
     const spoken = f.messages.join(' ').toLowerCase();
-    for (const fact of [...f.mustContain, ...(f.mustOrder || [])]) if (!spoken.includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
+    for (const fact of [...f.mustContain, ...(f.mustOrder || []), ...(f.mustBeTentative || []), ...(f.mustNotBeTentative || [])]) if (!spoken.includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
   }
 }
 
@@ -39,7 +39,15 @@ function score(f, docsText) {
   // mustOrder: the LAST mention of each item must come in this order (e.g. after "reorder those features").
   const positions = (f.mustOrder || []).map((x) => lower.lastIndexOf(x.toLowerCase()));
   const orderOk = positions.every((pos, i) => pos >= 0 && (i === 0 || pos > positions[i - 1]));
-  return { missing, leaked, ratio, orderOk, pass: !missing.length && !leaked.length && orderOk && ratio >= (f.minRatio || 0.4) };
+  // VISION §2.3: tentative ideas must stay distinguishable from decided requirements ([tentative] marker
+  // on the line that mentions them; decided ones must not carry it).
+  const lines = docsText.split('\n');
+  const lineOf = (x) => lines.filter((l) => l.toLowerCase().includes(x.toLowerCase())).pop() || '';
+  const markWrong = [
+    ...(f.mustBeTentative || []).filter((x) => !/\[tentative\]/i.test(lineOf(x))),
+    ...(f.mustNotBeTentative || []).filter((x) => /\[tentative\]/i.test(lineOf(x))),
+  ];
+  return { missing, leaked, ratio, orderOk, markWrong, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && ratio >= (f.minRatio || 0.4) };
 }
 
 async function runLive(filter, keep) {
@@ -60,7 +68,7 @@ async function runLive(filter, keep) {
     for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
     const s = score(f, docsText);
     results.push({ name: f.name, ...s });
-    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}`);
+    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}`);
     console.log(docsText.trim());
     if (keep) console.log(`(data: ${dataDir})`);
     else fs.rmSync(dataDir, { recursive: true, force: true });
