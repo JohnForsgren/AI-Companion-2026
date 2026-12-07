@@ -25,7 +25,14 @@ async function api(path, { method = 'GET', body, headers = {}, raw = false } = {
   const h = { ...headers };
   if (state.token) h['x-app-token'] = state.token;
   if (body !== undefined && !raw) { h['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
-  const res = await fetch(path, { method, headers: h, body });
+  let res;
+  try {
+    res = await fetch(path, { method, headers: h, body });
+  } catch (e) {
+    // fetch only throws when the server can't be reached at all (phone offline, PC asleep, tunnel down).
+    markOffline();
+    throw Object.assign(new Error('No connection to the server'), { offline: true });
+  }
   let data = {};
   try { data = await res.json(); } catch { /* non-JSON */ }
   if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -507,10 +514,11 @@ const pendingTexts = {
   all: () => store.get('pendingTexts', []),
   add(text, source) { const id = `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all(), { id, text, source, at: new Date().toISOString() }]); return id; },
   remove(id) { store.set('pendingTexts', this.all().filter((x) => x.id !== id)); },
+  queue(id) { store.set('pendingTexts', this.all().map((x) => (x.id === id ? { ...x, queued: true } : x))); },
 };
 
 function offerUnsentTexts() {
-  for (const p of pendingTexts.all()) {
+  for (const p of pendingTexts.all().filter((x) => !x.queued)) {
     $('emptyHint')?.remove();
     const el = document.createElement('div');
     el.className = 'msg assistant';
@@ -567,6 +575,19 @@ async function sendMessage(text, source = 'text') {
   } catch (e) {
     pending.classList.remove('pending');
     pending.classList.add('error');
+    if (e.offline) {
+      // Never reached the server: keep it on this device and send it automatically later (outbox).
+      pendingTexts.queue(pendingId);
+      pending.dataset.outboxText = pendingId;
+      pending.textContent = 'No connection right now. Your message is kept on this device and will be sent automatically when the server is reachable.';
+      pending.appendChild(document.createElement('br'));
+      const retryNow = document.createElement('button');
+      retryNow.className = 'btn small retry';
+      retryNow.textContent = 'Try now';
+      retryNow.onclick = () => flushOutbox();
+      pending.appendChild(retryNow);
+      return;
+    }
     pending.textContent = `Could not process that: ${e.message}\nYour words are saved in Transcripts.`;
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
@@ -801,6 +822,19 @@ async function processRecording(recId) {
   } catch (e) {
     pending.classList.remove('pending');
     pending.classList.add('error');
+    if (e.offline) {
+      const meta = await audioDb.getRec(recId).catch(() => null);
+      if (meta) await audioDb.putRec({ ...meta, state: 'queued' }).catch(() => {});
+      pending.dataset.outboxRec = recId;
+      pending.textContent = 'No connection right now. The recording is saved on this device and will be transcribed and sent automatically when the server is reachable.';
+      pending.appendChild(document.createElement('br'));
+      const retryNow = document.createElement('button');
+      retryNow.className = 'btn small retry';
+      retryNow.textContent = 'Try now';
+      retryNow.onclick = () => flushOutbox();
+      pending.appendChild(retryNow);
+      return;
+    }
     pending.textContent = `Transcription failed: ${e.message}. The recording is saved on this device.`;
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
@@ -827,7 +861,7 @@ async function checkUnsentRecordings() {
   let recs = [];
   try { recs = await audioDb.listRecs(); } catch { return; }
   for (const r of recs) {
-    if (rec.recId === r.recId && rec.mr) continue;
+    if ((rec.recId === r.recId && rec.mr) || r.state === 'queued') continue; // queued ones are sent by the outbox
     const segs = await audioDb.segments(r.recId).catch(() => []);
     const bytes = segs.reduce((n, s) => n + s.blob.size, 0);
     if (bytes < 1000) { await audioDb.remove(r.recId).catch(() => {}); continue; }
@@ -847,6 +881,56 @@ async function checkUnsentRecordings() {
     $('messages').appendChild(el);
   }
 }
+
+// ---------- Outbox: send what was said offline, automatically ----------
+// Only items that never reached the server are queued (network failure). Server-side errors keep their
+// manual Retry, so a broken key or an empty account can never cause a retry loop.
+const outbox = { offline: false, timer: null, flushing: false };
+
+function markOffline() {
+  if (outbox.offline) return;
+  outbox.offline = true;
+  document.body.classList.add('offline');
+  banner('Offline: what you record or type is kept on this device and sent automatically when the server is reachable again.', 'warn');
+  outbox.timer = setInterval(flushOutbox, 15000);
+}
+
+async function flushOutbox() {
+  if (outbox.flushing || state.busy || rec.mr) return;
+  outbox.flushing = true;
+  try {
+    try {
+      const h = state.token ? { 'x-app-token': state.token } : {};
+      const res = await fetch('/api/health', { headers: h, cache: 'no-store' });
+      if (!res.ok) return;
+    } catch { return; } // still offline
+    const wasOffline = outbox.offline;
+    outbox.offline = false;
+    clearInterval(outbox.timer);
+    document.body.classList.remove('offline');
+    if (wasOffline) await init(!state.initDone);
+    const recs = (await audioDb.listRecs().catch(() => [])).filter((r) => r.state === 'queued').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+    const texts = pendingTexts.all().filter((x) => x.queued);
+    let sent = 0;
+    for (const r of recs) {
+      document.querySelectorAll(`[data-outbox-rec="${r.recId}"]`).forEach((el) => el.remove());
+      await processRecording(r.recId);
+      if (outbox.offline) return; // lost the connection again; the rest stays queued
+      sent += 1;
+    }
+    for (const t of texts) {
+      document.querySelectorAll(`[data-outbox-text="${t.id}"]`).forEach((el) => el.remove());
+      pendingTexts.remove(t.id);
+      await sendMessage(t.text, t.source);
+      if (outbox.offline) return;
+      sent += 1;
+    }
+    if (wasOffline || sent) banner(sent ? `Back online: sent ${sent} saved item(s).` : 'Back online.');
+  } finally {
+    outbox.flushing = false;
+  }
+}
+window.addEventListener('online', () => flushOutbox());
 
 // ---------- Wiring ----------
 function autoGrow() {
@@ -1027,8 +1111,12 @@ async function init(first = true) {
     } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
     if (first) { checkUnsentRecordings(); offerUnsentTexts(); }
+    state.initDone = true;
+    // Items queued in an earlier offline session (the app was closed meanwhile) go out now.
+    if (first) setTimeout(flushOutbox, 0);
   } catch (e) {
-    if (/token/i.test(e.message)) { banner('This server needs an access token. Open ⚙ Settings.', 'error'); if (first) $('openSettings').click(); }
+    if (e.offline) banner('Offline: what you record or type is kept on this device and sent automatically when the server is reachable again.', 'warn');
+    else if (/token/i.test(e.message)) { banner('This server needs an access token. Open ⚙ Settings.', 'error'); if (first) $('openSettings').click(); }
     else banner(`Cannot reach the server: ${e.message}`, 'error');
   }
 }

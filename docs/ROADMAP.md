@@ -71,6 +71,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Speaker labels: only the deprecated gpt-4o-transcribe-diarize offers them (until 2027-02-26); revisit if a newer model adds diarization
 
 ## M4: Reach it from the phone and other devices
+- [x] Offline outbox: recordings and typed messages that never reached the server are queued on the device and sent automatically (in order) when it is reachable again (reconnect, every 15 s, or next app start); server errors keep the manual Retry
 - [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1
 - [ ] Owner sets it up (Q2) → live test on the phone (mic, PWA install, offline recording)
 - [ ] Optional: always-on cloud hosting (needs a decision on where documents live)

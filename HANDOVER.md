@@ -28,8 +28,12 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 - **Detail guard** (2026-12-08): after each compile, code checks that the message's numbers and names (`server/details.js`) are in the target docs; missing ones get ONE `REPAIR` call (may leave out corrected/abandoned details), the rest are shown under the reply with "Add the original sentences" (verbatim, under "Unsorted (verbatim)"). Browser check: `test/ui/missing_details_check.py`.
 - Eval: 8 fixtures (new: reordered list with `mustOrder`, 3-doc Swedish monologue, correction of an older message). COMPILE rule 4 now replaces old values already in the doc.
 - Router project list bounded: 25 most recent projects in full, older by id+name.
+- Meetings compiled in ~1200-word parts; detail guard on the new meeting section.
+- `[tentative]` marker for undecided ideas (VISION §2.3: established vs tentative), dashed badge in the UI.
+- **Offline outbox** (PWA): text/recordings that never reached the server are sent automatically when it's reachable again. Browser check: `test/ui/offline_outbox_check.py`.
+- Windows: atomic writes retry EPERM/EBUSY (antivirus/OneDrive locks).
 - Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
-- Tests: `npm test` → 96/96. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Tests: `npm test` → 101/101. Browser checks (test/ui, 7 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
