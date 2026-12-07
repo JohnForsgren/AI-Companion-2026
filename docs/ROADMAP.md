@@ -39,6 +39,8 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 ## M2.5: Never lose what was said, bring existing work in (added 2026-12-08)
 - [x] Completeness check: compares a project's raw transcripts with its documents and lists missing items (verbatim quote, target doc/section, compiled text) → Add / Skip / Add all (VISION: "checked against the original transcripts so no meaningful information is lost")
 - [x] Import existing documents into a project: .md / .txt verbatim, .docx via a zero-dependency reader (headings, lists, bold)
+- [x] Search tab: instant text search over documents and verbatim transcripts (this project or all); click a hit to open the section
+- [x] Download a project as one Markdown file, optionally with all raw transcripts
 - [ ] Import from Google Drive via the Picker (per-file access) once Drive is connected
 
 ## M3: Big projects and smoother voice navigation

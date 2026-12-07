@@ -12,7 +12,8 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 - Also: capture safety net for misrouted content; standing instructions per project (UI ✎).
 - Also: spoken replies (Settings → read replies aloud).
 - Also: **completeness check** (transcripts vs documents → missing items with one-click add) and **import** of .md/.txt/.docx files.
-- Tests: `npm test` → 62/62. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Also: **Search** tab (documents + transcripts, no AI call) and **project download** (.md, optionally with transcripts). Search logic shared with the MCP plugin (`server/search.js`).
+- Tests: `npm test` → 64/64. Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

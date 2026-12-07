@@ -14,3 +14,4 @@
 - (cont.) capture safety net (answer step flags misrouted content → compiled too), per-project standing instructions (storage, prompts, ✎ dialog). Mobile browser check OK. 55/55 tests.
 - (cont.) spoken replies (TTS endpoint + setting; stops when recording starts). README usage notes. 56/56 tests.
 - (cont.) completeness check (AUDIT prompt, /audit + /edit endpoints, UI with Add/Skip/Add all), file import (.md/.txt/.docx zero-dep reader, /import endpoint, UI). 62/62 tests; browser checks OK.
+- (cont.) Search tab + /api/search (docs + transcripts), project export (.md, optional transcripts), shared server/search.js (MCP reuses it). 64/64 tests.

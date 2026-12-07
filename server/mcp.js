@@ -8,6 +8,7 @@
 const readline = require('readline');
 const { loadConfig } = require('./config');
 const { applyEdit, parseDoc } = require('./markdown');
+const { searchAll } = require('./search');
 
 const PROTOCOL_VERSION = '2025-06-18';
 
@@ -77,21 +78,7 @@ function createMcpHandler({ storage, agent }) {
         return s ? text(`## ${s.heading}\n\n${s.body}`) : text(`No section "${args.section}". Sections: ${parseDoc(content).sections.map((x) => x.heading).join(', ')}`);
       }
       case 'search_documents': {
-        const q = String(args.query || '').toLowerCase();
-        if (!q) throw new Error('query is required');
-        const hits = [];
-        for (const p of await storage.listProjects()) {
-          if (args.projectId && p.id !== args.projectId) continue;
-          for (const d of p.docs) {
-            const { content } = await storage.getDoc(p.id, d.id);
-            let section = '';
-            for (const line of content.split('\n')) {
-              if (/^##\s+/.test(line)) section = line.replace(/^##\s+/, '');
-              if (line.toLowerCase().includes(q)) hits.push({ projectId: p.id, docId: d.id, document: d.title, section, line: line.trim().slice(0, 300) });
-              if (hits.length >= 50) return text(hits);
-            }
-          }
-        }
+        const hits = (await searchAll(storage, args.query, { projectId: args.projectId, includeTranscripts: false, limit: 50 })).map(({ kind, project, ...h }) => h);
         return text(hits.length ? hits : `No matches for "${args.query}".`);
       }
       case 'search_transcripts': {

@@ -12,6 +12,7 @@ const { createAgent } = require('./agent');
 const { DriveStorage } = require('./storage/drive');
 const { createGoogleAuth } = require('./google/auth');
 const { importFile } = require('./importers');
+const { searchAll, exportProject } = require('./search');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -146,6 +147,11 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       const pid = parts[2];
       if (parts.length === 3 && m === 'GET') return send(res, 200, await storage.getProject(pid));
       if (parts.length === 3 && m === 'PATCH') return send(res, 200, await storage.updateProject(pid, await readJsonBody(req)));
+      if (parts[3] === 'export' && m === 'GET') {
+        const { filename, markdown } = await exportProject(storage, pid, { includeTranscripts: url.searchParams.get('transcripts') === '1' });
+        res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`, 'Cache-Control': 'no-store' });
+        return res.end(markdown);
+      }
       if (parts[3] === 'import' && m === 'POST') {
         const buf = await readBody(req, 15 * 1024 * 1024);
         const { title, markdown } = importFile(url.searchParams.get('filename'), buf);
@@ -174,6 +180,9 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
           return send(res, 200, await storage.restoreVersion(pid, docId, body.version));
         }
       }
+    }
+    if (parts[1] === 'search' && m === 'GET') {
+      return send(res, 200, { hits: await searchAll(storage, url.searchParams.get('q'), { projectId: url.searchParams.get('projectId') || undefined }) });
     }
     if (parts[1] === 'transcripts' && m === 'GET') return send(res, 200, { entries: await storage.listTranscripts(null, Number(url.searchParams.get('limit')) || 200) });
 

@@ -244,6 +244,55 @@ function showTab(name) {
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
   document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== name; });
   if (name === 'transcripts') renderTranscripts();
+  if (name === 'search') setTimeout(() => $('searchInput').focus(), 0);
+}
+
+// ---------- Search & export ----------
+function highlight(text, q) {
+  const i = text.toLowerCase().indexOf(q.toLowerCase());
+  if (i < 0) return esc(text);
+  return `${esc(text.slice(0, i))}<mark>${esc(text.slice(i, i + q.length))}</mark>${esc(text.slice(i + q.length))}`;
+}
+
+async function runSearch(e) {
+  if (e) e.preventDefault();
+  const q = $('searchInput').value.trim();
+  const box = $('searchResults');
+  if (!q) { box.innerHTML = ''; return; }
+  const scope = !$('searchAllProjects').checked && state.projectId ? `&projectId=${encodeURIComponent(state.projectId)}` : '';
+  box.innerHTML = '<p class="muted">Searching…</p>';
+  try {
+    const { hits } = await api(`/api/search?q=${encodeURIComponent(q)}${scope}`);
+    box.innerHTML = hits.length ? '' : '<p class="muted">No matches.</p>';
+    for (const h of hits) {
+      const el = document.createElement('div');
+      el.className = 'hit';
+      if (h.kind === 'document') {
+        el.innerHTML = `<small>${esc(h.project)} › ${esc(h.document)}${h.section ? ` › ${esc(h.section)}` : ''}</small>${highlight(h.line, q)}`;
+        el.onclick = () => openDoc(h.projectId, h.docId, h.section || undefined);
+      } else {
+        el.innerHTML = `<small>${esc(h.project)} · you said, ${esc(new Date(h.ts).toLocaleString())}</small>${highlight(h.text, q)}`;
+      }
+      box.appendChild(el);
+    }
+  } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+}
+
+async function downloadExport(withTranscripts) {
+  if (!state.projectId) return;
+  try {
+    const h = {};
+    if (state.token) h['x-app-token'] = state.token;
+    const res = await fetch(`/api/projects/${state.projectId}/export${withTranscripts ? '?transcripts=1' : ''}`, { headers: h });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    const name = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '') || [, 'project.md'])[1]);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  } catch (e) { banner(`Download failed: ${e.message}`, 'error'); }
 }
 
 // ---------- Completeness check ----------
@@ -683,6 +732,10 @@ function wire() {
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
   $('auditBtn').onclick = runAudit;
+  $('searchForm').onsubmit = runSearch;
+  $('searchAllProjects').onchange = () => runSearch();
+  $('exportBtn').onclick = () => downloadExport(false);
+  $('exportTxBtn').onclick = () => downloadExport(true);
   $('importBtn').onclick = () => $('importInput').click();
   $('importInput').onchange = async (e) => {
     const files = [...e.target.files];

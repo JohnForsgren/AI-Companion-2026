@@ -119,3 +119,10 @@ textarea.text-input { resize: vertical; }
 .audit-item .quote { color: var(--muted); font-style: italic; margin: 4px 0; }
 .audit-item .where { font-size: 0.85em; color: var(--accent); }
 .audit-item pre { white-space: pre-wrap; background: var(--panel2); padding: 6px 8px; border-radius: 6px; margin: 6px 0; font-family: inherit; }
+.search-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; }
+.search-row .text-input { margin-top: 0; }
+.search-results .hit { border-bottom: 1px solid var(--line); padding: 8px 0; cursor: pointer; }
+.search-results .hit small { display: block; color: var(--muted); }
+.search-results .hit mark { background: rgba(255, 207, 107, 0.35); color: inherit; border-radius: 3px; }
+.tab { padding: 10px 4px; }
+.search-row .check { white-space: nowrap; margin: 0; }

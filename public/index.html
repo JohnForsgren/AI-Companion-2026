@@ -58,6 +58,7 @@
         <button class="tab active" data-tab="doc" role="tab">Document</button>
         <button class="tab" data-tab="shown" role="tab">Shown</button>
         <button class="tab" data-tab="transcripts" role="tab">Transcripts</button>
+        <button class="tab" data-tab="search" role="tab">Search</button>
       </nav>
       <div class="tab-body" data-body="doc">
         <div class="doc-bar">
@@ -82,6 +83,10 @@
       </div>
       <div class="tab-body" data-body="shown" hidden>
         <div id="shownView" class="md"><p class="muted">Ask "show me …" and the answer appears here.</p></div>
+      </div>
+      <div class="tab-body" data-body="search" hidden>
+        <form id="searchForm" class="search-row"><input id="searchInput" type="search" class="text-input" placeholder="Search documents and everything you said…"><label class="check small"><input id="searchAllProjects" type="checkbox"> all projects</label></form>
+        <div id="searchResults" class="search-results"></div>
       </div>
       <div class="tab-body" data-body="transcripts" hidden>
         <p class="muted small">Everything you said, word for word. Never edited.</p>
@@ -120,6 +125,7 @@
         <input id="projectDescInput" type="text" class="text-input"></label>
       <label>Standing instructions for the agent <small>(e.g. "Act as a strict story editor", "Always write in Swedish")</small>
         <textarea id="projectInstrInput" rows="5" class="text-input"></textarea></label>
+      <div class="row-start"><button type="button" id="exportBtn" class="btn small">Download project (.md)</button><button type="button" id="exportTxBtn" class="btn ghost small">…with all transcripts</button></div>
       <p class="muted small">These shape tone and focus. The agent still keeps every detail you say and marks its own text as {AI: …}.</p>
       <div class="row-end"><button class="btn ghost" value="cancel">Cancel</button><button id="projectSaveBtn" class="btn primary" value="save">Save</button></div>
     </form>
