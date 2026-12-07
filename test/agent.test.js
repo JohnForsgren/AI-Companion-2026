@@ -207,3 +207,48 @@ test('concurrent messages creating the same new project/doc do not create duplic
   assert.equal(ps.length, 1);
   assert.equal(ps[0].docs.length, 1);
 });
+
+test('safety net: content misrouted as chat is still compiled when the answer step flags it', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] },
+    answer: { reply: 'Nice idea! What is her job?', display: null, captureSuggested: true },
+    compile: { edits: [{ op: 'append', heading: 'Jessica', content: '- Afraid of deep water' }], docSummary: 'Notes', notes: '' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'hey, by the way Jessica is afraid of deep water', sessionId: 's-net', projectId: p.id });
+  assert.equal(r.reply, 'Nice idea! What is her job?');
+  assert.equal(r.capturedAlso, true);
+  const docs = storage.listDocs(p.id);
+  assert.match(storage.getDoc(p.id, docs[0].id).content, /Afraid of deep water/);
+});
+
+test('plain chat without new content writes nothing', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] }, answer: { reply: 'Hi!', display: null, captureSuggested: false } });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'hello, can you hear me?', sessionId: 's-hi', projectId: p.id });
+  assert.equal(r.capturedAlso, undefined);
+  assert.equal(storage.listDocs(p.id).length, 0);
+  assert.ok(!llm.calls.some((c) => c.kind === 'compile'));
+});
+
+test('per-project instructions reach compile and answer prompts, not other projects', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  storage.updateProject(p.id, { instructions: 'Act as a strict story editor. Write in British English.' });
+  const other = storage.createProject({ name: 'Work' });
+  const llm = mockLLM({
+    router: (user) => (/hello/.test(user) ? { project: { action: 'use', id: other.id }, intent: 'chat', targets: [] } : { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ newDocTitle: 'Plot' }] }),
+    compile: { edits: [{ op: 'append', heading: 'Ch1', content: 'Whitby.' }], docSummary: '', notes: '' },
+    ack: { reply: 'ok' },
+    answer: { reply: 'hi', display: null },
+  });
+  const agent = createAgent({ storage, llm, config });
+  await agent.handleMessage({ text: 'chapter one starts in Whitby', sessionId: 's-ins', projectId: p.id });
+  await agent.handleMessage({ text: 'hello', sessionId: 's-ins2', projectId: other.id });
+  assert.match(llm.calls.find((c) => c.kind === 'compile').user, /strict story editor/);
+  assert.doesNotMatch(llm.calls.find((c) => c.kind === 'answer').user, /story editor/);
+});

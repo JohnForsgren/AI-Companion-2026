@@ -18,6 +18,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Restore a previous version from the UI (History dropdown → preview → Restore; the restore itself is undoable)
 
 ## M1.5: Reliability (nothing is ever lost)
+- [x] Safety net: if the router mislabels real content as chat/question, the answer step flags it (`captureSuggested`) and it's compiled too
 - [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
 - [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined
 - [x] Prompt eval script (`scripts/eval-compile.js` + `test/fixtures/speech.json`, 5 Swedish/English cases): checks facts survive, abandoned ideas are gone, no summarizing (word ratio). Live mode needs the key + `ALLOW_AGENT_API_CALLS=true`
@@ -39,7 +40,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
 - [ ] Optional spoken replies (OpenAI TTS), toggle in settings
-- [ ] Custom system prompt per project (e.g. "act as a story editor")
+- [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 
 ## M4: Reach it from the phone and other devices
 - [ ] HTTPS access (see QUESTIONS Q2), PWA install on Android, APP_TOKEN required

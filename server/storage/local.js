@@ -102,6 +102,7 @@ class LocalStorage {
     const p = this.getProject(pid);
     if (patch.name) p.name = String(patch.name).trim();
     if (patch.description !== undefined) p.description = String(patch.description);
+    if (patch.instructions !== undefined) p.instructions = String(patch.instructions).slice(0, 4000);
     return this._saveProject(p);
   }
 

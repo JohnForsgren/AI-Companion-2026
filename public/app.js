@@ -123,6 +123,7 @@ async function loadProjects() {
 }
 
 async function loadDocs() {
+  $('projectSettingsBtn').hidden = !state.projectId;
   const sel = $('docSelect');
   sel.innerHTML = '';
   const p = state.projects.find((x) => x.id === state.projectId);
@@ -603,6 +604,22 @@ function wire() {
       await loadProjects();
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
+  $('projectSettingsBtn').onclick = () => {
+    const p = state.projects.find((x) => x.id === state.projectId);
+    if (!p) return;
+    $('projectNameInput').value = p.name;
+    $('projectDescInput').value = p.description || '';
+    $('projectInstrInput').value = p.instructions || '';
+    $('projectDialog').showModal();
+  };
+  $('projectDialog').addEventListener('close', async () => {
+    if ($('projectDialog').returnValue !== 'save' || !state.projectId) return;
+    try {
+      await api(`/api/projects/${state.projectId}`, { method: 'PATCH', body: { name: $('projectNameInput').value, description: $('projectDescInput').value, instructions: $('projectInstrInput').value } });
+      await loadProjects();
+      banner('Project settings saved.');
+    } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
+  });
   $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('settings').showModal(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);

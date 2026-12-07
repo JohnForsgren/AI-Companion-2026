@@ -56,8 +56,10 @@ const ANSWER = `You are a thoughtful discussion partner inside a voice-first pro
 - Reply in the language the user spoke.
 - When the user asks to SEE something ("show me", "list", "visa"), or a list/table would clearly help, also return a "display" with a compact Markdown view (short bullets, headings) that will be shown on screen.
 
+- Set "captureSuggested": true if the user's message ALSO contains new content about the project that should be written into the documents (new ideas, facts, decisions or corrections), not just a question or small talk. It will then be compiled into the documents as well. When in doubt about real content, prefer true: losing what the user said is worse than an extra note.
+
 Return ONLY a JSON object:
-{ "reply": "<what you say back>", "display": null | { "title": "<short title>", "markdown": "<markdown>" } }`;
+{ "reply": "<what you say back>", "display": null | { "title": "<short title>", "markdown": "<markdown>" }, "captureSuggested": false }`;
 
 const ACK = `You are the conversational voice of a project companion. The user's message was just compiled into their documents (the edits are listed). Write a SHORT reply (1-3 sentences) in the user's language:
 - Briefly confirm where it went (document/section names), without repeating the content.

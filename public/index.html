@@ -16,6 +16,7 @@
       <span class="sr">Project</span>
       <select id="projectSelect" title="Project. 'Auto' lets the agent decide from what you say."></select>
     </label>
+    <button id="projectSettingsBtn" class="icon-btn" title="Project settings: name and standing instructions" aria-label="Project settings" hidden>✎</button>
     <button id="toggleScreen" class="icon-btn" title="Show/hide the screen panel" aria-label="Toggle screen panel">▤</button>
     <button id="openSettings" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
   </header>
@@ -104,6 +105,19 @@
       </div>
       <p id="serverInfo" class="muted small"></p>
       <div class="row-end"><button class="btn primary" value="ok">Close</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="projectDialog">
+    <form method="dialog" class="settings-form">
+      <h2>Project settings</h2>
+      <label>Name<input id="projectNameInput" type="text" class="text-input"></label>
+      <label>Short description <small>(helps the agent recognise the project when you talk)</small>
+        <input id="projectDescInput" type="text" class="text-input"></label>
+      <label>Standing instructions for the agent <small>(e.g. "Act as a strict story editor", "Always write in Swedish")</small>
+        <textarea id="projectInstrInput" rows="5" class="text-input"></textarea></label>
+      <p class="muted small">These shape tone and focus. The agent still keeps every detail you say and marks its own text as {AI: …}.</p>
+      <div class="row-end"><button class="btn ghost" value="cancel">Cancel</button><button id="projectSaveBtn" class="btn primary" value="save">Save</button></div>
     </form>
   </dialog>
 

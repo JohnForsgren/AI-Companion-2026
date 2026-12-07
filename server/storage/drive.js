@@ -177,6 +177,7 @@ class DriveStorage {
     const e = await this._entry(pid);
     if (patch.name) e.meta.name = String(patch.name).trim();
     if (patch.description !== undefined) e.meta.description = String(patch.description);
+    if (patch.instructions !== undefined) e.meta.instructions = String(patch.instructions).slice(0, 4000);
     return this._saveMeta(e);
   }
 
