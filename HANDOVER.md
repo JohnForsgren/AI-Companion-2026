@@ -33,6 +33,9 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 2. **Continue the strict self-review** (started: concurrency and network-exposure fixed). Done: concurrency, network exposure, misrouted content (safety net), docs deleted in Drive. Still to look at: Drive quota/permission errors shown in the UI, the project list growing large (router prompt size).
 3. **Drive Picker import** (open an existing Google Doc/Drive file by explicit per-file permission) and an optional "export as Google Doc".
 
+## Owner-present task (do NOT do unattended)
+**Session-relative forced sleep (owner request 2026-12-07):** today `scripts/windows/sleep-schedule.ps1` sleeps the PC at fixed times (90 min after each scheduled run). The owner wants it tied to each session like the RPA ("sleep 2 h after a session starts"). Proper fix: in the Framegrid repo's Claude Wake (`tools/Claude-Wake/ClaudeWake.ps1`, wake worker), when `keepAwakeUntil` passes (or the entry is `done`), **suspend the PC** if it was idle ≥ 5 min, then remove the fixed-time tasks (`sleep-schedule.ps1 -Uninstall`). It changes the tool the wake-ups depend on and can't be tested from the Linux device shell, so do it only in a session with the owner present: offline tests (`ClaudeWake.tests.ps1`) plus one short live sleep/wake test as on 2026-11-20. Record the result in `RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md`.
+
 ## Known issues / caveats
 - On a phone, the mic needs HTTPS (QUESTIONS Q2). PC/localhost works.
 - Default models changed on 2026-12-07 (gpt-5-mini shuts down 2026-12-11): chat **gpt-6.1-terra**, speech **gpt-transcribe**. Unverified against the owner's key; on the first real-key run, verify transcription fields (`languages[]`) and JSON mode (see INSIGHTS). TTS (gpt-4o-mini-tts) must be migrated before 2027-01-06.
