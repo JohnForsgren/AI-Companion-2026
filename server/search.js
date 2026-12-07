@@ -69,6 +69,8 @@ async function relatedSections(storage, projectId, text, { excludeDocIds = [], m
     if ((t.length >= 4 || isName) && !STOPWORDS.has(t)) terms.set(t, Math.max(terms.get(t) || 0, isName ? 2 : 1));
   });
   if (!terms.size) return [];
+  // A one-term question ("…about the tolls?") can only score 1: never ask for more than the question has.
+  const need = Math.min(minScore, [...terms.values()].reduce((a, b) => a + b, 0));
   const p = await storage.getProject(projectId);
   const found = [];
   for (const d of p.docs) {
@@ -78,7 +80,7 @@ async function relatedSections(storage, projectId, text, { excludeDocIds = [], m
       const hay = `${sec.heading}\n${sec.body}`.toLowerCase();
       let score = 0;
       for (const [t, w] of terms) if (hay.includes(t)) score += w;
-      if (score >= minScore) found.push({ docId: d.id, document: d.title, section: sec.heading, body: sec.body, score });
+      if (score >= need) found.push({ docId: d.id, document: d.title, section: sec.heading, body: sec.body, score });
     }
   }
   found.sort((a, b) => b.score - a.score);
