@@ -117,7 +117,12 @@ function createApp({ config, storage, llm, agent }) {
           if (typeof body.content !== 'string') return send(res, 400, { error: 'content (string) required' });
           return send(res, 200, storage.saveDoc(pid, docId, body.content));
         }
-        if (parts[5] === 'history' && m === 'GET') return send(res, 200, { versions: storage.listHistory(pid, docId) });
+        if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: storage.listHistory(pid, docId) });
+        if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
+        if (parts[5] === 'restore' && m === 'POST') {
+          const body = await readJsonBody(req);
+          return send(res, 200, storage.restoreVersion(pid, docId, body.version));
+        }
       }
     }
     if (parts[1] === 'transcripts' && m === 'GET') return send(res, 200, { entries: storage.listTranscripts(null, Number(url.searchParams.get('limit')) || 200) });

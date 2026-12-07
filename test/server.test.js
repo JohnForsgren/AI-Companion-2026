@@ -95,3 +95,20 @@ test('invalid ids are rejected', async (t) => {
   const r = await fetch(`${base}/api/projects/..%2F..%2Fetc/docs/x`);
   assert.equal(r.status, 400);
 });
+
+test('history API: list, read and restore a version', async (t) => {
+  const { server, base, storage } = await startServer();
+  t.after(() => server.close());
+  const p = storage.createProject({ name: 'H' });
+  const d = storage.createDoc(p.id, { title: 'Doc', content: 'first' });
+  storage.saveDoc(p.id, d.id, 'second');
+  const { versions } = await (await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/history`)).json();
+  assert.equal(versions.length, 1);
+  const v = await (await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/history/${encodeURIComponent(versions[0])}`)).json();
+  assert.equal(v.content, 'first');
+  const r = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: versions[0] }) });
+  assert.equal(r.status, 200);
+  assert.equal(storage.getDoc(p.id, d.id).content, 'first');
+  const bad = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: '../x' }) });
+  assert.equal(bad.status, 400);
+});

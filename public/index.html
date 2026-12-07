@@ -61,7 +61,14 @@
       <div class="tab-body" data-body="doc">
         <div class="doc-bar">
           <select id="docSelect" title="Document"></select>
+          <select id="historySelect" title="Earlier versions of this document" hidden></select>
           <button id="editDocBtn" class="btn ghost small" hidden>Edit</button>
+        </div>
+        <div id="versionBar" class="version-bar" hidden>
+          <span id="versionLabel"></span>
+          <span class="spacer"></span>
+          <button id="restoreBtn" class="btn primary small">Restore this version</button>
+          <button id="backToCurrentBtn" class="btn ghost small">Back to current</button>
         </div>
         <div id="docView" class="md"></div>
         <div id="docEditor" hidden>

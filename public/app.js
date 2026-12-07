@@ -141,10 +141,54 @@ async function loadDocs() {
   renderTranscripts();
 }
 
+function versionLabel(v) {
+  // 2026-12-07T21-30-00-000Z.md -> local date/time
+  const m = String(v).match(/^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/);
+  if (!m) return v;
+  return new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`).toLocaleString();
+}
+
+async function loadHistory() {
+  const sel = $('historySelect');
+  sel.innerHTML = '';
+  if (!state.projectId || !state.docId) { sel.hidden = true; return; }
+  try {
+    const { versions } = await api(`/api/projects/${state.projectId}/docs/${state.docId}/history`);
+    sel.hidden = !versions.length;
+    sel.append(new Option(`History (${versions.length})`, ''));
+    for (const v of versions) sel.append(new Option(versionLabel(v), v));
+  } catch { sel.hidden = true; }
+}
+
+async function showVersion(version) {
+  if (!version) return showDoc();
+  try {
+    const { content } = await api(`/api/projects/${state.projectId}/docs/${state.docId}/history/${encodeURIComponent(version)}`);
+    $('docEditor').hidden = true;
+    $('docView').hidden = false;
+    $('docView').innerHTML = renderMarkdown(content);
+    $('versionBar').hidden = false;
+    $('versionBar').dataset.version = version;
+    $('versionLabel').textContent = `Viewing the version saved before ${versionLabel(version)}`;
+    $('editDocBtn').hidden = true;
+  } catch (e) { banner(`Could not load that version: ${e.message}`, 'error'); }
+}
+
+async function restoreVersion() {
+  const version = $('versionBar').dataset.version;
+  if (!version || !confirm('Restore this version? The current text is kept in History, so you can undo this.')) return;
+  try {
+    await api(`/api/projects/${state.projectId}/docs/${state.docId}/restore`, { method: 'POST', body: { version } });
+    await showDoc();
+  } catch (e) { banner(`Restore failed: ${e.message}`, 'error'); }
+}
+
 async function showDoc(flashHeading) {
   const view = $('docView');
   $('docEditor').hidden = true;
+  $('versionBar').hidden = true;
   view.hidden = false;
+  loadHistory();
   if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; return; }
   try {
     const { content } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
@@ -248,12 +292,105 @@ function setBusy(b) {
   $('sendBtn').disabled = b;
 }
 
-// ---------- Recording (push-to-talk with pause) ----------
-const rec = { mr: null, stream: null, chunks: [], startedAt: 0, elapsed: 0, timer: null, paused: false, wakeLock: null, lastFailed: null };
+// ---------- Recording (push-to-talk with pause; crash-safe; long recordings in segments) ----------
+// Every 1-second audio chunk is written to IndexedDB as it arrives, so a reload, a crashed tab or a
+// failed upload never loses speech. Long recordings are split into segments (a new MediaRecorder on
+// the same stream every SEGMENT_MS of recorded time): each segment is a complete audio file well under
+// the 25 MB transcription limit. Segments are transcribed in order, and texts are cached per segment
+// so a retry never pays twice.
+const SEGMENT_MS = Number(store.get('segmentMs', 0)) || 10 * 60 * 1000; // override only for tests
+const rec = { mr: null, stream: null, mime: '', recId: null, seg: 0, chunkNo: 0, segStartedRecMs: 0, startedAt: 0, elapsed: 0, timer: null, paused: false, wakeLock: null, rotating: false };
+
+// --- IndexedDB: store "chunks" {recId, seg, i, blob, mime}; store "recs" {recId, createdAt, mime, segs, texts, state}
+const audioDb = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('IndexedDB not available'));
+    const r = indexedDB.open('ai-companion-audio', 1);
+    r.onupgradeneeded = () => {
+      const db = r.result;
+      const c = db.createObjectStore('chunks', { autoIncrement: true });
+      c.createIndex('recId', 'recId');
+      db.createObjectStore('recs', { keyPath: 'recId' });
+    };
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  }));
+  const tx = async (stores, mode, fn) => {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+      const t = db.transaction(stores, mode);
+      let out;
+      Promise.resolve(fn(t)).then((v) => { out = v; });
+      t.oncomplete = () => resolve(out);
+      t.onerror = () => reject(t.error);
+      t.onabort = () => reject(t.error);
+    });
+  };
+  const req = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
+  return {
+    putRec: (recObj) => tx(['recs'], 'readwrite', (t) => { t.objectStore('recs').put(recObj); }),
+    getRec: (recId) => tx(['recs'], 'readonly', (t) => req(t.objectStore('recs').get(recId))),
+    listRecs: () => tx(['recs'], 'readonly', (t) => req(t.objectStore('recs').getAll())),
+    addChunk: (chunk) => tx(['chunks'], 'readwrite', (t) => { t.objectStore('chunks').add(chunk); }),
+    segments: (recId) => tx(['chunks'], 'readonly', async (t) => {
+      const rows = await req(t.objectStore('chunks').index('recId').getAll(recId));
+      const bySeg = new Map();
+      for (const r of rows.sort((a, b) => a.seg - b.seg || a.i - b.i)) {
+        if (!bySeg.has(r.seg)) bySeg.set(r.seg, []);
+        bySeg.get(r.seg).push(r);
+      }
+      return [...bySeg.entries()].map(([seg, list]) => ({ seg, blob: new Blob(list.map((x) => x.blob), { type: list[0].mime }) }));
+    }),
+    remove: (recId) => tx(['chunks', 'recs'], 'readwrite', async (t) => {
+      const keys = await req(t.objectStore('chunks').index('recId').getAllKeys(recId));
+      for (const k of keys) t.objectStore('chunks').delete(k);
+      t.objectStore('recs').delete(recId);
+    }),
+  };
+})();
 
 function pickMime() {
   const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
   return candidates.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+
+function recordedMs() {
+  return rec.elapsed + (rec.paused ? 0 : Date.now() - rec.startedAt);
+}
+
+function startSegment() {
+  const mr = new MediaRecorder(rec.stream, rec.mime ? { mimeType: rec.mime } : undefined);
+  const seg = rec.seg;
+  let i = 0;
+  mr.ondataavailable = (ev) => {
+    if (!ev.data || !ev.data.size) return;
+    audioDb.addChunk({ recId: rec.recId, seg, i: i++, blob: ev.data, mime: mr.mimeType || rec.mime || 'audio/webm' })
+      .catch((e) => banner(`Could not save audio locally (${e.message}). Keep this tab open until you press Done.`, 'error'));
+  };
+  mr.start(1000);
+  rec.mr = mr;
+  rec.segStartedRecMs = recordedMs();
+}
+
+function stopRecorder(mr = rec.mr) {
+  return new Promise((resolve) => {
+    if (!mr || mr.state === 'inactive') return resolve();
+    mr.addEventListener('stop', () => setTimeout(resolve, 50), { once: true }); // let the last dataavailable write land
+    mr.stop();
+  });
+}
+
+async function rotateSegmentIfDue() {
+  if (!rec.mr || rec.paused || rec.rotating) return;
+  if (recordedMs() - rec.segStartedRecMs < SEGMENT_MS) return;
+  rec.rotating = true;
+  const old = rec.mr;
+  rec.seg += 1;
+  startSegment(); // start the new one first so no speech falls in a gap
+  await stopRecorder(old);
+  await audioDb.putRec({ ...(await audioDb.getRec(rec.recId)), segs: rec.seg + 1 }).catch(() => {});
+  rec.rotating = false;
 }
 
 async function startRecording() {
@@ -267,15 +404,15 @@ async function startRecording() {
     banner(`Microphone not available: ${e.message}`, 'error');
     return;
   }
-  const mimeType = pickMime();
-  rec.mr = new MediaRecorder(rec.stream, mimeType ? { mimeType } : undefined);
-  rec.chunks = [];
-  rec.mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
-  rec.mr.start(1000);
+  rec.mime = pickMime();
+  rec.recId = `r-${Date.now()}`;
+  rec.seg = 0;
   rec.elapsed = 0;
   rec.startedAt = Date.now();
   rec.paused = false;
-  rec.timer = setInterval(updateRecTime, 500);
+  await audioDb.putRec({ recId: rec.recId, createdAt: new Date().toISOString(), mime: rec.mime, segs: 1, texts: {}, state: 'recording', projectId: state.projectId || null }).catch(() => {});
+  startSegment();
+  rec.timer = setInterval(() => { updateRecTime(); rotateSegmentIfDue(); }, 500);
   try { rec.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
   $('recBar').hidden = false;
   $('micBtn').classList.add('recording');
@@ -287,9 +424,10 @@ async function startRecording() {
 }
 
 function updateRecTime() {
-  const ms = rec.elapsed + (rec.paused ? 0 : Date.now() - rec.startedAt);
-  const s = Math.floor(ms / 1000);
-  $('recTime').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const s = Math.floor(recordedMs() / 1000);
+  const h = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  $('recTime').textContent = h ? `${h}:${String(mm).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}` : `${mm}:${String(s % 60).padStart(2, '0')}`;
 }
 
 function togglePause() {
@@ -311,14 +449,6 @@ function togglePause() {
   }
 }
 
-function stopRecorder() {
-  return new Promise((resolve) => {
-    if (!rec.mr || rec.mr.state === 'inactive') return resolve();
-    rec.mr.onstop = () => resolve();
-    rec.mr.stop();
-  });
-}
-
 function cleanupRecording() {
   clearInterval(rec.timer);
   rec.stream?.getTracks().forEach((t) => t.stop());
@@ -331,40 +461,58 @@ function cleanupRecording() {
 
 async function finishRecording() {
   if (!rec.mr) return;
-  const type = rec.mr.mimeType || 'audio/webm';
+  const recId = rec.recId;
   await stopRecorder();
-  const blob = new Blob(rec.chunks, { type });
   cleanupRecording();
-  await transcribeAndSend(blob);
+  const r = await audioDb.getRec(recId).catch(() => null);
+  if (r) await audioDb.putRec({ ...r, state: 'stopped' }).catch(() => {});
+  await processRecording(recId);
 }
 
-async function transcribeAndSend(blob) {
-  if (blob.size < 1000) { banner('That recording was empty. Try again.', 'warn'); return; }
+/** Transcribe all segments of a stored recording (cached per segment), then send the joined text. */
+async function processRecording(recId) {
   const pending = addMessage('user', 'Transcribing…', { pending: true });
   $('micBtn').disabled = true;
   try {
-    const { text } = await api(`/api/transcribe?sessionId=${encodeURIComponent(state.sessionId)}`, {
-      method: 'POST', body: blob, raw: true, headers: { 'Content-Type': blob.type.split(';')[0] || 'audio/webm' },
-    });
+    const meta = (await audioDb.getRec(recId)) || { recId, texts: {} };
+    const segs = await audioDb.segments(recId);
+    if (!segs.length || segs.every((s) => s.blob.size < 1000)) {
+      pending.remove();
+      await audioDb.remove(recId);
+      banner('That recording was empty. Try again.', 'warn');
+      return;
+    }
+    const texts = { ...(meta.texts || {}) };
+    for (const s of segs) {
+      if (texts[s.seg] !== undefined || s.blob.size < 1000) continue;
+      if (segs.length > 1) pending.textContent = `Transcribing part ${s.seg + 1} of ${segs.length}…`;
+      const { text } = await api(`/api/transcribe?sessionId=${encodeURIComponent(state.sessionId)}`, {
+        method: 'POST', body: s.blob, raw: true, headers: { 'Content-Type': s.blob.type.split(';')[0] || 'audio/webm' },
+      });
+      texts[s.seg] = text;
+      await audioDb.putRec({ ...meta, texts, state: 'transcribing' }).catch(() => {});
+    }
+    const full = segs.map((s) => texts[s.seg] || '').join(' ').replace(/\s+/g, ' ').trim();
     pending.remove();
-    rec.lastFailed = null;
-    if (!text.trim()) { banner('No speech was recognised in that recording.', 'warn'); return; }
+    if (!full) { await audioDb.remove(recId); banner('No speech was recognised in that recording.', 'warn'); return; }
     if (state.review) {
-      $('textInput').value = text;
+      $('textInput').value = full;
       autoGrow();
       $('textInput').focus();
+      await audioDb.remove(recId); // the text is in the box and in the server's raw transcript log
     } else {
-      await sendMessage(text, 'voice');
+      // The server logs the transcript before any LLM call, so the audio can go now.
+      await audioDb.remove(recId);
+      await sendMessage(full, 'voice');
     }
   } catch (e) {
-    rec.lastFailed = blob;
     pending.classList.remove('pending');
     pending.classList.add('error');
-    pending.textContent = `Transcription failed: ${e.message}. The recording is kept on this page.`;
+    pending.textContent = `Transcription failed: ${e.message}. The recording is saved on this device.`;
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry transcription';
-    retry.onclick = () => { pending.remove(); transcribeAndSend(blob); };
+    retry.onclick = () => { pending.remove(); processRecording(recId); };
     pending.appendChild(document.createElement('br'));
     pending.appendChild(retry);
   } finally {
@@ -375,9 +523,36 @@ async function transcribeAndSend(blob) {
 async function discardRecording() {
   if (!rec.mr) return;
   if (!confirm('Discard this recording?')) return;
+  const recId = rec.recId;
   await stopRecorder();
-  rec.chunks = [];
   cleanupRecording();
+  await audioDb.remove(recId).catch(() => {});
+}
+
+/** On start-up: offer recordings that were never transcribed (tab closed, crash, network failure). */
+async function checkUnsentRecordings() {
+  let recs = [];
+  try { recs = await audioDb.listRecs(); } catch { return; }
+  for (const r of recs) {
+    if (rec.recId === r.recId && rec.mr) continue;
+    const segs = await audioDb.segments(r.recId).catch(() => []);
+    const bytes = segs.reduce((n, s) => n + s.blob.size, 0);
+    if (bytes < 1000) { await audioDb.remove(r.recId).catch(() => {}); continue; }
+    $('emptyHint')?.remove();
+    const el = document.createElement('div');
+    el.className = 'msg assistant';
+    el.textContent = `You have an unsent recording from ${new Date(r.createdAt).toLocaleString()} (${Math.round(bytes / 1024)} KB). `;
+    const go = document.createElement('button');
+    go.className = 'btn small primary';
+    go.textContent = 'Transcribe and send';
+    go.onclick = () => { el.remove(); processRecording(r.recId); };
+    const drop = document.createElement('button');
+    drop.className = 'btn small ghost';
+    drop.textContent = 'Discard';
+    drop.onclick = async () => { if (confirm('Delete this recording permanently?')) { await audioDb.remove(r.recId); el.remove(); } };
+    el.append(document.createElement('br'), go, ' ', drop);
+    $('messages').appendChild(el);
+  }
 }
 
 // ---------- Wiring ----------
@@ -401,6 +576,9 @@ function wire() {
   $('toggleScreen').onclick = () => $('screen').classList.toggle('hidden');
   $('editDocBtn').onclick = () => { $('docEditText').value = $('docView').dataset.raw || ''; $('docView').hidden = true; $('docEditor').hidden = false; };
   $('cancelEditBtn').onclick = () => showDoc();
+  $('historySelect').onchange = (e) => showVersion(e.target.value);
+  $('restoreBtn').onclick = restoreVersion;
+  $('backToCurrentBtn').onclick = () => showDoc();
   $('saveEditBtn').onclick = async () => {
     try {
       await api(`/api/projects/${state.projectId}/docs/${state.docId}`, { method: 'PUT', body: { content: $('docEditText').value } });
@@ -423,6 +601,7 @@ async function init(first = true) {
     if (!h.openaiConfigured) banner('The server has no OpenAI API key yet. Add OPENAI_API_KEY to .env and restart the server.', 'error');
     else banner('');
     await loadProjects();
+    if (first) checkUnsentRecordings();
   } catch (e) {
     if (/token/i.test(e.message)) { banner('This server needs an access token. Open ⚙ Settings.', 'error'); if (first) $('openSettings').click(); }
     else banner(`Cannot reach the server: ${e.message}`, 'error');

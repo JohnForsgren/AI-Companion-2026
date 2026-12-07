@@ -11,9 +11,15 @@ const { createOpenAI } = require('../server/openai');
 const { createAgent } = require('../server/agent');
 const { createApp } = require('../server/server');
 
+let transcribeCalls = 0;
 const fake = async (url, init) => {
   const ok = (obj) => new Response(JSON.stringify(obj), { status: 200 });
-  if (url.endsWith('/audio/transcriptions')) return ok({ text: 'This is a fake transcription from the mock server.' });
+  if (url.endsWith('/audio/transcriptions')) {
+    // Touch /tmp/aic-fail-transcribe to simulate an outage (tests the retry path).
+    if (fs.existsSync(path.join(os.tmpdir(), 'aic-fail-transcribe'))) return new Response(JSON.stringify({ error: { message: 'simulated outage' } }), { status: 500 });
+    transcribeCalls += 1;
+    return ok({ text: `Fake transcription part ${transcribeCalls}.` });
+  }
   const body = JSON.parse(init.body);
   const sys = body.messages[0].content;
   const userMsg = body.messages[1].content.split('NEW MESSAGE').pop().split('USER (').pop();

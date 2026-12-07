@@ -15,11 +15,11 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Manual document editing; transcripts tab
 - [x] Tests (18, mocked OpenAI) + mock dev server + headless UI check
 - [ ] **Live test with the owner's real API key and real (Swedish + English) speech**, then tune the prompts on the results
-- [ ] Restore a previous version from the UI (history API exists; there is no restore button yet)
+- [x] Restore a previous version from the UI (History dropdown → preview → Restore; the restore itself is undoable)
 
 ## M1.5: Reliability (nothing is ever lost)
-- [ ] Keep unsent recordings in IndexedDB until transcription succeeds (survives a reload or a closed tab)
-- [ ] Long recordings: split audio over 25 MB or ~20 min into chunks for transcription and stitch the text
+- [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
+- [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined
 - [ ] Prompt eval script (`scripts/eval-compile.js`): sample rambling transcripts → compile → check that key facts survive (run with the real key only when allowed, see AGENTS.md)
 - [ ] Clearer errors when the OpenAI quota or key fails
 

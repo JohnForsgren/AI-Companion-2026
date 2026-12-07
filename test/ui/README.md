@@ -1,0 +1,9 @@
+# Browser checks (Python Playwright, fake microphone)
+
+Not part of `npm test`. Run them where Python Playwright + Chromium exist (the cloud workspace has them):
+
+    node scripts/dev-mock.js 8799 &
+    python3 test/ui/flow_check.py        # text + voice + "show me" flow, screenshots to /tmp
+    python3 test/ui/recording_check.py   # crash-safe recording: reload mid-recording, failed upload + retry, segments
+
+`recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).

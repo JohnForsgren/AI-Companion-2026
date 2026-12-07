@@ -138,7 +138,10 @@ class LocalStorage {
     if (fs.existsSync(file)) {
       const prev = fs.readFileSync(file, 'utf8');
       if (prev === content && summary === undefined) return meta;
-      writeFileAtomic(path.join(this._pdir(pid), 'history', docId, `${stamp()}.md`), prev);
+      const hdir = path.join(this._pdir(pid), 'history', docId);
+      let t = new Date();
+      while (fs.existsSync(path.join(hdir, `${stamp(t)}.md`))) t = new Date(t.getTime() + 1); // never overwrite an old version
+      writeFileAtomic(path.join(hdir, `${stamp(t)}.md`), prev);
     }
     writeFileAtomic(file, content);
     meta.updatedAt = new Date().toISOString();
@@ -151,6 +154,24 @@ class LocalStorage {
     const dir = path.join(this._pdir(pid), 'history', safeId(docId));
     if (!fs.existsSync(dir)) return [];
     return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort().reverse();
+  }
+
+  _versionFile(pid, docId, version) {
+    // Versions are timestamps produced by stamp(): 2026-12-07T21-30-00-000Z.md
+    if (!/^\d{4}-\d{2}-\d{2}T[\d-]+Z\.md$/.test(String(version || ''))) throw Object.assign(new Error(`Invalid version: ${version}`), { status: 400 });
+    const file = path.join(this._pdir(pid), 'history', safeId(docId), version);
+    if (!fs.existsSync(file)) throw Object.assign(new Error(`Version not found: ${version}`), { status: 404 });
+    return file;
+  }
+
+  getVersion(pid, docId, version) {
+    return fs.readFileSync(this._versionFile(pid, docId, version), 'utf8');
+  }
+
+  /** Restore an old version. The current content is saved to history first, so a restore is itself undoable. */
+  restoreVersion(pid, docId, version) {
+    const content = this.getVersion(pid, docId, version);
+    return this.saveDoc(pid, docId, content);
   }
 
   /** Raw transcripts are append-only. pid may be null (not yet assigned to a project). */
