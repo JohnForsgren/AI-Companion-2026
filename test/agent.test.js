@@ -483,3 +483,21 @@ test('voice move with unclear instructions changes nothing and asks', async () =
   assert.match(r.reply, /couldn't tell exactly/);
   assert.equal(storage.listHistory(p.id, d.id).length, 0);
 });
+
+test('router prompt stays bounded with many projects: recent ones in full, older by name only', async () => {
+  const storage = tmpStorage();
+  for (let i = 0; i < 40; i++) {
+    const p = storage.createProject({ name: `Project ${i}`, description: 'd'.repeat(500) });
+    storage.createDoc(p.id, { title: `Doc of ${i}` });
+  }
+  const llm = mockLLM({ router: { project: { action: 'none' }, intent: 'chat', targets: [] }, answer: { reply: 'hi' } });
+  const agent = createAgent({ storage, llm, config });
+  await agent.handleMessage({ text: 'hello', sessionId: 's-many' });
+  const user = llm.calls.find((c) => c.kind === 'router').user;
+  const listing = user.split('ALL PROJECTS:\n')[1].split('\n\nCURRENT PROJECT')[0];
+  assert.match(listing, /Older projects \(not used recently\):/);
+  assert.equal((listing.match(/^- id=/gm) || []).length, 40, 'every project is still listed');
+  assert.equal((listing.match(/docs: /g) || []).length, 25, 'only the 25 most recent in full');
+  assert.ok(!/d{201}/.test(listing), 'descriptions are capped');
+  assert.ok(listing.length < 12000, `listing is ${listing.length} chars`);
+});

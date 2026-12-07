@@ -74,10 +74,18 @@ function createAgent({ storage, llm, config }) {
   const maxChars = config.maxDocCharsInContext || 40000;
   const withLock = createLocks();
 
+  // The project list goes into every router call. With many projects it must stay bounded: the most
+  // recently used ones are listed in full, older ones by id and name only (enough for "the DesignJoy app").
+  const FULL_PROJECTS = 25;
   async function projectsText() {
-    const ps = await storage.listProjects();
+    const ps = await storage.listProjects(); // most recently updated first
     if (!ps.length) return '(no projects yet)';
-    return ps.map((p) => `- id=${p.id} | name=${p.name} | ${p.description || ''} | docs: ${p.docs.map((d) => d.title).join(', ') || 'none'}`).join('\n');
+    const full = ps.slice(0, FULL_PROJECTS).map((p) => {
+      const docs = p.docs.map((d) => d.title).join(', ') || 'none';
+      return `- id=${p.id} | name=${p.name} | ${String(p.description || '').slice(0, 200)} | docs: ${docs.length > 300 ? `${docs.slice(0, 300)}…` : docs}`;
+    });
+    const rest = ps.slice(FULL_PROJECTS).map((p) => `- id=${p.id} | name=${p.name}`);
+    return rest.length ? `${full.join('\n')}\nOlder projects (not used recently):\n${rest.join('\n')}` : full.join('\n');
   }
 
   async function docsText(pid) {

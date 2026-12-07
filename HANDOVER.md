@@ -1,6 +1,6 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
+_Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 
 ## Where things stand
 - **M1 is done** (see docs/ROADMAP.md): push-to-talk PWA → OpenAI transcription → router → compile into Markdown project documents (scoped context, shrink guard) → short reply; "show me" → on-screen panel; raw transcripts kept verbatim; **version history with undoable restore**; **crash-safe recording** (chunks in IndexedDB, unsent recordings offered after a reload, retry on failure); **long recordings** in 10-min segments.
@@ -25,7 +25,11 @@ _Last updated: 2026-12-07 evening, session 1 (interactive, then building)._
 - **Tidy up** (reorganize a doc under a code-enforced "nothing lost" check; button or voice).
 - **Move sections between documents** by voice (verbatim, undoable).
 - Drive project listing cached 30 s.
-- Tests: `npm test` → 85/85. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- **Detail guard** (2026-12-08): after each compile, code checks that the message's numbers and names (`server/details.js`) are in the target docs; missing ones get ONE `REPAIR` call (may leave out corrected/abandoned details), the rest are shown under the reply with "Add the original sentences" (verbatim, under "Unsorted (verbatim)"). Browser check: `test/ui/missing_details_check.py`.
+- Eval: 8 fixtures (new: reordered list with `mustOrder`, 3-doc Swedish monologue, correction of an older message). COMPILE rule 4 now replaces old values already in the doc.
+- Router project list bounded: 25 most recent projects in full, older by id+name.
+- Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
+- Tests: `npm test` → 96/96. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

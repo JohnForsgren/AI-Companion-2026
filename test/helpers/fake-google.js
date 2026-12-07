@@ -23,6 +23,7 @@ function createFakeGoogle() {
   const calls = [];
   let n = 0;
   let failNext = 0; // make the next N Drive calls return 503
+  const failQueue = []; // next Drive calls fail with these { status, reason } (Google's error shape)
   let tokenCount = 0;
   const json = (obj, status = 200) => new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -40,6 +41,10 @@ function createFakeGoogle() {
     }
     if (!String((init.headers || {}).Authorization || '').startsWith('Bearer at-')) return json({ error: { message: 'unauthorized' } }, 401);
     if (failNext > 0) { failNext -= 1; return json({ error: { message: 'backend error' } }, 503); }
+    if (failQueue.length) {
+      const f = failQueue.shift();
+      return json({ error: { code: f.status, message: `The request failed: ${f.reason}`, errors: [{ domain: 'global', reason: f.reason, message: f.reason }] } }, f.status);
+    }
 
     const idMatch = u.pathname.match(/\/files\/([^/]+)$/);
     if (u.pathname === '/drive/v3/files' && method === 'GET') {
@@ -75,7 +80,7 @@ function createFakeGoogle() {
     return json({ error: { message: `fake: unsupported ${method} ${u.pathname}` } }, 400);
   }
 
-  return { fetchImpl, files, calls, failNextDriveCalls: (k) => { failNext = k; } };
+  return { fetchImpl, files, calls, failNextDriveCalls: (k) => { failNext = k; }, failDriveWith: (...fs) => { failQueue.push(...fs); } };
 }
 
 module.exports = { createFakeGoogle };

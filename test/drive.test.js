@@ -172,3 +172,43 @@ test('project listing is cached briefly (no Drive download storm per message), n
   assert.equal(await storage.hasProject(np.id), true);
   assert.equal((await storage.getProject(np.id)).name, 'From phone');
 });
+
+test('Drive 403 errors: rate limits are retried, quota and permission problems become plain language', async () => {
+  const { storage, g } = setup();
+  g.failDriveWith({ status: 403, reason: 'userRateLimitExceeded' }, { status: 403, reason: 'rateLimitExceeded' });
+  const p = await storage.createProject({ name: 'Busy' });
+  assert.equal(p.name, 'Busy');
+
+  const d = await storage.createDoc(p.id, { title: 'Doc', content: '# Doc\n' });
+  g.failDriveWith({ status: 403, reason: 'storageQuotaExceeded' });
+  await assert.rejects(storage.saveDoc(p.id, d.id, '# Doc\n\nmore'), (e) => {
+    assert.match(e.message, /Google Drive is full/);
+    assert.match(e.message, /safe in the transcript/);
+    assert.ok(!/403/.test(e.message));
+    return true;
+  });
+
+  g.failDriveWith({ status: 403, reason: 'appNotAuthorizedToFile' });
+  await assert.rejects(storage.saveDoc(p.id, d.id, '# Doc\n\nmore again'), /can only open files it created itself/);
+
+  // An unknown error keeps Google's own message for debugging.
+  g.failDriveWith({ status: 400, reason: 'badRequest' });
+  await assert.rejects(storage.saveDoc(p.id, d.id, '# Doc\n\nx'), /Google Drive 400: The request failed: badRequest/);
+});
+
+test('a Drive quota error during capture is reported next to the reply; the transcript is kept', async () => {
+  const { storage, g, local } = setup();
+  const prompts = require('../server/prompts');
+  const { createAgent } = require('../server/agent');
+  const p = await storage.createProject({ name: 'Full drive' });
+  const d = await storage.createDoc(p.id, { title: 'Notes', content: '# Notes\n' });
+  const llm = { configured: () => true, async chatJSON({ system }) {
+    if (system === prompts.ROUTER) return { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] };
+    if (system === prompts.COMPILE) { g.failDriveWith({ status: 403, reason: 'storageQuotaExceeded' }, { status: 403, reason: 'storageQuotaExceeded' }, { status: 403, reason: 'storageQuotaExceeded' }); return { edits: [{ op: 'append', heading: 'Ideas', content: '- a quiet idea' }], docSummary: 's' }; }
+    return { reply: 'ok' };
+  } };
+  const agent = createAgent({ storage, llm, config: { maxDocCharsInContext: 40000, openai: {} } });
+  const r = await agent.handleMessage({ text: 'a quiet idea', sessionId: 's-q', projectId: p.id });
+  assert.ok(r.errors.some((e) => /Google Drive is full/.test(e)), JSON.stringify(r.errors));
+  assert.equal(local.listTranscripts(p.id)[0].text, 'a quiet idea');
+});

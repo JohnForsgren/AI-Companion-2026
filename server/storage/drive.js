@@ -33,6 +33,35 @@ function q(str) {
   return `'${String(str).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 }
 
+// Google reports most Drive problems as 403 with a machine-readable reason. Rate limits are retried;
+// the rest become plain-language messages the user can act on (shown next to the reply in the app).
+const RATE_LIMIT_REASONS = new Set(['userRateLimitExceeded', 'rateLimitExceeded', 'sharingRateLimitExceeded']);
+
+function driveErrorReason(body) {
+  try {
+    const e = JSON.parse(body).error;
+    return (e.errors && e.errors[0] && e.errors[0].reason) || (e.details && e.details[0] && e.details[0].reason) || e.status || '';
+  } catch {
+    return '';
+  }
+}
+
+function driveErrorMessage(status, body) {
+  const reason = driveErrorReason(body);
+  if (reason === 'storageQuotaExceeded' || reason === 'quotaExceeded') {
+    return 'Your Google Drive is full, so the document could not be saved there. Your words are safe in the transcript. Free up space in Drive (or buy more storage), then use "Check completeness" to add what is missing.';
+  }
+  if (reason === 'dailyLimitExceeded') return 'Google Drive\'s daily limit for this app was reached. Your words are safe in the transcript; try again tomorrow.';
+  if (RATE_LIMIT_REASONS.has(reason) || status === 429) return 'Google Drive is busy (too many requests right now). Your words are safe in the transcript; try again in a minute.';
+  if (['insufficientPermissions', 'insufficientFilePermissions', 'appNotAuthorizedToFile', 'forbidden', 'PERMISSION_DENIED', 'ACCESS_TOKEN_SCOPE_INSUFFICIENT'].includes(reason) || status === 403) {
+    return 'Google Drive refused access to this file. The app can only open files it created itself; if you moved, shared or replaced it, reconnect Drive in Settings. Your words are safe in the transcript.';
+  }
+  if (status === 401) return 'Google Drive sign-in expired or was revoked. Reconnect Google Drive in Settings. Your words are safe in the transcript.';
+  let msg = body;
+  try { msg = JSON.parse(body).error.message; } catch { /* raw */ }
+  return `Google Drive ${status}: ${String(msg || '').slice(0, 200)}`;
+}
+
 class DriveStorage {
   constructor({ auth, local, fetchImpl = globalThis.fetch }) {
     this.auth = auth;
@@ -48,15 +77,16 @@ class DriveStorage {
     const token = await this.auth.accessToken();
     const res = await this.fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
     if (res.status === 401 && attempt === 0) return this._call(url, init, 1); // token refreshed in between
-    if ((res.status === 429 || res.status >= 500) && attempt < 3) {
+    let body = null;
+    if (res.status === 403) body = await res.text().catch(() => '');
+    const rateLimited = res.status === 429 || (res.status === 403 && RATE_LIMIT_REASONS.has(driveErrorReason(body)));
+    if ((rateLimited || res.status >= 500) && attempt < 3) {
       await new Promise((r) => setTimeout(r, 300 * 2 ** attempt));
       return this._call(url, init, attempt + 1);
     }
     if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      let msg = body;
-      try { msg = JSON.parse(body).error.message; } catch { /* raw */ }
-      throw httpError(`Google Drive ${res.status}: ${String(msg).slice(0, 200)}`, res.status === 404 ? 404 : 502);
+      if (body === null) body = await res.text().catch(() => '');
+      throw httpError(driveErrorMessage(res.status, body), res.status === 404 ? 404 : res.status === 507 ? 507 : 502);
     }
     return res;
   }
