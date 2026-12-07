@@ -42,7 +42,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Tests against a simulated Drive (test/helpers/fake-google.js), including the full agent pipeline on Drive
 - [ ] Live test with the owner's Google account (after Q3)
 - [ ] Import an existing Drive file the user picks (Google Picker → per-file access)
-- [ ] Optional: also export as a Google Doc for nicer reading/sharing
+- [x] Export as a Google Doc for nicer reading/sharing ("Google Doc" button, Drive mode only): Drive converts the Markdown; the same Doc is updated on re-export, recreated if deleted; one-way snapshot (tested against the fake Drive; the Markdown conversion itself is unverified until Q3)
 
 ## M2.5: Never lose what was said, bring existing work in (added 2026-12-08)
 - [x] Completeness check: compares a project's raw transcripts with its documents and lists missing items (verbatim quote, target doc/section, compiled text) → Add / Skip / Add all (VISION: "checked against the original transcripts so no meaningful information is lost")

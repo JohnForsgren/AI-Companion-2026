@@ -241,3 +241,13 @@ test('transcription hint: current project headings first (names), then titles, o
   for (let i = 0; i < 200; i++) storage.createProject({ name: `Project number ${i}` });
   assert.ok((await transcriptionVocabulary(storage, p.id)).length <= 700);
 });
+
+test('export as Google Doc on local storage → clear 400', async (t) => {
+  const { server, base, storage } = await startServer();
+  t.after(() => server.close());
+  const p = storage.createProject({ name: 'L' });
+  const d = storage.createDoc(p.id, { title: 'Doc' });
+  const r = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/export-gdoc`, { method: 'POST' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /needs Google Drive storage/);
+});

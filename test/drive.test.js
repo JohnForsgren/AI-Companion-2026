@@ -212,3 +212,33 @@ test('a Drive quota error during capture is reported next to the reply; the tran
   assert.ok(r.errors.some((e) => /Google Drive is full/.test(e)), JSON.stringify(r.errors));
   assert.equal(local.listTranscripts(p.id)[0].text, 'a quiet idea');
 });
+
+test('export as Google Doc: converted copy in the project folder, updated in place, recreated if deleted', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'Share me' });
+  const d = await storage.createDoc(p.id, { title: 'Pitch', content: '# Pitch\n\n## Idea\n\n- Salt as money {AI: check}\n' });
+  const r1 = await storage.exportGoogleDoc(p.id, d.id);
+  assert.equal(r1.created, true);
+  assert.equal(r1.url, `https://docs.google.com/document/d/${r1.fileId}/edit`);
+  const f = g.files.get(r1.fileId);
+  assert.equal(f.mimeType, 'application/vnd.google-apps.document');
+  assert.equal(f.name, 'Pitch (Google Doc)');
+  assert.equal(f.content, '# Pitch\n\n## Idea\n\n- Salt as money {AI: check}\n');
+  assert.equal(f.appProperties.aicExportOf, d.id);
+  const docFile = g.files.get(d.fileId);
+  assert.deepEqual(f.parents, docFile.parents, 'same project folder');
+
+  await storage.saveDoc(p.id, d.id, '# Pitch\n\n## Idea\n\n- Salt as money\n- Bridges take tolls\n');
+  const r2 = await storage.exportGoogleDoc(p.id, d.id);
+  assert.equal(r2.created, false);
+  assert.equal(r2.fileId, r1.fileId);
+  assert.match(g.files.get(r1.fileId).content, /Bridges take tolls/);
+
+  g.files.delete(r1.fileId); // user deleted it in Drive
+  const r3 = await storage.exportGoogleDoc(p.id, d.id);
+  assert.equal(r3.created, true);
+  assert.notEqual(r3.fileId, r1.fileId);
+  assert.equal((await storage.getProject(p.id)).docs.find((x) => x.id === d.id).exportFileId, r3.fileId);
+  // The export is not a project document.
+  assert.equal((await storage.listDocs(p.id)).length, 1);
+});

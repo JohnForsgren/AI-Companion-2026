@@ -269,7 +269,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   try {
     const { content, rev } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
     view.innerHTML = renderMarkdown(content);
@@ -278,6 +278,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
     $('tidyBtn').hidden = false;
+    $('gdocBtn').hidden = !state.driveConnected;
     applyCardsMode();
     if (flashHeading) {
       const h = view.querySelector(`[data-heading="${CSS.escape(String(flashHeading).toLowerCase())}"]`);
@@ -1080,6 +1081,19 @@ function wire() {
       await showDoc();
     } catch (e) { banner(`Tidy up failed: ${e.message}`, 'error'); } finally { $('tidyBtn').disabled = false; }
   };
+  $('gdocBtn').onclick = async () => {
+    // Open the tab now (inside the click), so the browser doesn't block it as a popup after the wait.
+    const tab = window.open('about:blank', '_blank');
+    $('gdocBtn').disabled = true;
+    try {
+      const r = await api(`/api/projects/${state.projectId}/docs/${state.docId}/export-gdoc`, { method: 'POST' });
+      if (tab) tab.location = r.url; else location.href = r.url;
+      banner(r.created ? 'Google Doc created in your Drive folder. It is a snapshot for reading and sharing; press the button again after changes to update it.' : 'Google Doc updated with the current text.');
+    } catch (e) {
+      tab?.close();
+      banner(`Google Doc export failed: ${e.message}`, 'error');
+    } finally { $('gdocBtn').disabled = false; }
+  };
   $('meetingToggle').checked = state.meeting;
   document.body.classList.toggle('meeting', state.meeting);
   $('meetingToggle').onchange = (e) => {
@@ -1142,6 +1156,7 @@ function wire() {
 }
 
 function renderStorage(st) {
+  state.driveConnected = Boolean(st && st.mode === 'drive' && st.driveConnected);
   const info = $('storageInfo');
   $('driveConnectBtn').hidden = $('driveImportBtn').hidden = $('driveDisconnectBtn').hidden = true;
   if (!st || st.mode !== 'drive') {

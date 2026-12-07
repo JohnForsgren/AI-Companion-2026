@@ -20,6 +20,7 @@ const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER = 'application/vnd.google-apps.folder';
 const MD = 'text/markdown';
+const GDOC = 'application/vnd.google-apps.document';
 
 function httpError(message, status) {
   return Object.assign(new Error(message), { status });
@@ -61,6 +62,8 @@ function driveErrorMessage(status, body) {
   try { msg = JSON.parse(body).error.message; } catch { /* raw */ }
   return `Google Drive ${status}: ${String(msg || '').slice(0, 200)}`;
 }
+
+const gdocUrl = (id) => `https://docs.google.com/document/d/${encodeURIComponent(id)}/edit`;
 
 class DriveStorage {
   constructor({ auth, local, fetchImpl = globalThis.fetch }) {
@@ -109,9 +112,10 @@ class DriveStorage {
     return (await this._call(`${API}/files?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json();
   }
 
-  async _createFile(name, parentId, appProperties, text, mimeType = MD) {
+  // fileMime: the type of the Drive file; a Google Doc (GDOC) is converted by Drive from the uploaded text.
+  async _createFile(name, parentId, appProperties, text, mimeType = MD, fileMime = mimeType) {
     const boundary = `aic${Date.now()}${Math.random().toString(16).slice(2)}`;
-    const meta = { name, mimeType, parents: [parentId], appProperties };
+    const meta = { name, mimeType: fileMime, parents: [parentId], appProperties };
     const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
     const f = await (await this._call(`${UPLOAD}/files?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body })).json();
     this.content.set(f.id, text);
@@ -325,6 +329,31 @@ class DriveStorage {
     const f = (await this._versions(pid, docId)).find((x) => x.appProperties.aicVersion === version);
     if (!f) throw httpError(`Version not found: ${version}`, 404);
     return this._readText(f.id);
+  }
+
+  /**
+   * Export a document as a Google Doc (for reading and sharing; a one-way snapshot, edits in the Google Doc
+   * don't come back). Drive converts the Markdown. The same Google Doc is updated on later exports; if it
+   * was deleted, a new one is made. Returns { url, fileId, created }.
+   */
+  async exportGoogleDoc(pid, docId) {
+    return this.withLock(pid, async () => {
+      const { e, meta } = await this._docMeta(pid, docId);
+      const text = await this._readDoc(e, meta);
+      if (meta.exportFileId) {
+        try {
+          await this._call(`${UPLOAD}/files/${encodeURIComponent(meta.exportFileId)}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': `${MD}; charset=UTF-8` }, body: text });
+          return { fileId: meta.exportFileId, url: gdocUrl(meta.exportFileId), created: false };
+        } catch (err) {
+          if (err.status !== 404) throw err; // deleted in Drive: make a new one below
+        }
+      }
+      const f = await this._createFile(`${meta.title} (Google Doc)`, e.folderId, { aicExportOf: docId, aicProject: pid }, text, MD, GDOC);
+      this.content.delete(f.id); // the stored file is the converted Doc, not this text
+      meta.exportFileId = f.id;
+      await this._saveMeta(e);
+      return { fileId: f.id, url: gdocUrl(f.id), created: true };
+    });
   }
 
   async restoreVersion(pid, docId, version) {

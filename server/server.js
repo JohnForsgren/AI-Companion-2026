@@ -203,6 +203,10 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
         }
         if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: await storage.listHistory(pid, docId) });
         if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
+        if (parts[5] === 'export-gdoc' && m === 'POST') {
+          if (typeof storage.exportGoogleDoc !== 'function') return send(res, 400, { error: 'Export as Google Doc needs Google Drive storage (Settings → Where documents are saved).' });
+          return send(res, 200, await storage.exportGoogleDoc(pid, docId));
+        }
         if (parts[5] === 'reorganize' && m === 'POST') return send(res, 200, await agent.reorganizeDoc(pid, docId));
         if (parts[5] === 'priority' && m === 'POST') return send(res, 200, await agent.setPriority(pid, docId, await readJsonBody(req)));
         if (parts[5] === 'restore' && m === 'POST') {
