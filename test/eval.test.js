@@ -19,3 +19,14 @@ test('score: a faithful compile passes, a summary fails, abandoned content is ca
   const leaked = score(f, faithful + '\nWe considered Dropbox.');
   assert.deepEqual(leaked.leaked, ['Dropbox']);
 });
+
+test('score: mustOrder checks the final order of a reordered list', () => {
+  const f = fixtures.find((x) => x.name === 'list-then-reorder-en');
+  const base = 'Template gallery with two hundred templates. Brand kits: upload your logo once. One-click resize for Instagram, LinkedIn and posters. Team comments, maybe not in version one.';
+  const good = `# Features\n\n## Main features (in order)\n\n1. Brand kits (upload your logo and colours once), the real selling point\n2. One-click resize for Instagram, LinkedIn and posters\n3. Template gallery with two hundred templates\n4. Team comments [prio: low], maybe not even in version one\n`;
+  assert.equal(score(f, good).orderOk, true);
+  assert.equal(score(f, good).pass, true);
+  const s = score(f, `# F\n\n${base}`);
+  assert.equal(s.orderOk, false);
+  assert.equal(s.pass, false);
+});

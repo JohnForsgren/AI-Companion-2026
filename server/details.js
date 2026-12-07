@@ -42,25 +42,29 @@ function keyDetails(text, { max = 40 } = {}) {
   const sentences = src.match(/[^.!?…\n]+[.!?…]*/g) || [src];
   const out = [];
   const seen = new Set();
+  const push = (d, key) => { if (!seen.has(key)) { seen.add(key); out.push(d); } };
   for (const raw of sentences) {
     const sentence = raw.trim();
     if (!sentence) continue;
-    for (const n of numbersIn(sentence)) {
-      const key = `n:${normNumber(n)}`;
-      if (normNumber(n).length < 2 || seen.has(key)) continue;
-      seen.add(key);
-      out.push({ kind: 'number', value: n, sentence });
-    }
-    const words = sentence.match(/[\p{L}\p{M}\p{N}'’:-]+/gu) || [];
-    words.forEach((w, i) => {
-      const clean = w.replace(/^['’:-]+|['’:-]+$/g, '');
-      if (i === 0 || clean.length < 3 || !/^\p{Lu}/u.test(clean)) return; // first word of a sentence is capitalised anyway
-      if (STOP.has(clean.toLowerCase())) return;
-      const key = `w:${nameStem(clean)}`;
-      if (seen.has(key)) return;
-      seen.add(key);
-      out.push({ kind: 'name', value: clean, sentence });
+    // Tokens in spoken order: numbers, and runs of capitalised words ("Margaret Hale" is one name).
+    const tokens = sentence.match(/\d+(?:[ \u00a0.,]\d{3})*(?:[.,]\d+)?|[\p{L}\p{M}'’:-]+/gu) || [];
+    let run = [];
+    const flush = () => {
+      if (run.length) push({ kind: 'name', value: run.join(' '), sentence }, `w:${run.map(nameStem).join(' ')}`);
+      run = [];
+    };
+    tokens.forEach((tok, i) => {
+      if (/^\d/.test(tok)) {
+        flush();
+        if (normNumber(tok).length >= 2) push({ kind: 'number', value: tok.trim(), sentence }, `n:${normNumber(tok)}`);
+        return;
+      }
+      const clean = tok.replace(/^['’:-]+|['’:-]+$/g, '');
+      // The first word of a sentence is capitalised anyway; stop words and short words are not details.
+      const isName = i > 0 && clean.length >= 3 && /^\p{Lu}/u.test(clean) && !STOP.has(clean.toLowerCase());
+      if (isName) run.push(clean); else flush();
     });
+    flush();
     if (out.length >= max) break;
   }
   return out.slice(0, max);
@@ -70,7 +74,8 @@ function keyDetails(text, { max = 40 } = {}) {
 function missingDetails(details, docText) {
   const lower = String(docText).toLowerCase();
   const nums = new Set(numbersIn(docText).map(normNumber));
-  return details.filter((d) => (d.kind === 'number' ? !nums.has(normNumber(d.value)) : !lower.includes(nameStem(d.value))));
+  // A multi-word name counts as present when each of its words is (word order and inflection may differ).
+  return details.filter((d) => (d.kind === 'number' ? !nums.has(normNumber(d.value)) : !d.value.split(' ').every((w) => lower.includes(nameStem(w)))));
 }
 
 module.exports = { keyDetails, missingDetails, stripPartMarker, nameStem };

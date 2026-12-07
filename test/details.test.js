@@ -12,14 +12,14 @@ const prompts = require('../server/prompts');
 test('keyDetails: numbers (≥2 digits) and mid-sentence capitalised words, with their sentence', () => {
   const d = keyDetails('So uh, Jessica grew up in Great Britain. Her sister Maud is 34. I think we need 3 screens. Okay and the budget is 10 000 kronor.');
   const vals = d.map((x) => x.value);
-  assert.deepEqual(vals, ['Jessica', 'Great', 'Britain', '34', 'Maud', '10 000']);
+  assert.deepEqual(vals, ['Jessica', 'Great Britain', 'Maud', '34', '10 000']);
   assert.equal(d.find((x) => x.value === '34').sentence, 'Her sister Maud is 34.');
   assert.ok(!vals.includes('So') && !vals.includes('Okay') && !vals.includes('3'), 'sentence starts, stop words and single digits are ignored');
 });
 
 test('keyDetails ignores the long-message part marker', () => {
   const d = keyDetails('[Part 2 of 3 of one long message; earlier parts are already in the document]\nThe hotel in Lisbon costs 120 euros.');
-  assert.deepEqual(d.map((x) => x.value).sort(), ['120', 'Lisbon']);
+  assert.deepEqual(d.map((x) => x.value), ['Lisbon', '120']);
 });
 
 test('missingDetails: number formats and inflected names compare equal', () => {
@@ -27,6 +27,9 @@ test('missingDetails: number formats and inflected names compare equal', () => {
   const missing = missingDetails(d, 'Budget: 10,000 SEK (2.5 %). Idea by Jessica; Tom agrees.');
   assert.deepEqual(missing, []);
   assert.deepEqual(missingDetails(d, 'Budget 10000.').map((x) => x.value), ['2,5', 'Jessicas', 'Tom']);
+  const names = keyDetails('Her mentor Margaret Hale lives in Great Britain.');
+  assert.deepEqual(names.map((x) => x.value), ['Margaret Hale', 'Great Britain']);
+  assert.deepEqual(missingDetails(names, 'Mentor: Hale, Margaret. Lives in Britain.').map((x) => x.value), ['Great Britain']);
 });
 
 // ---- pipeline ----
@@ -101,7 +104,7 @@ test('detail guard: still missing (or repair failed) → reported with the verba
   const t = setup(handlers);
   handlers.router = t.router;
   const r = await t.agent.handleMessage({ text: TEXT, sessionId: 's' });
-  assert.deepEqual(r.possiblyMissing.map((m) => m.detail), ['34', 'Maud', 'York']);
+  assert.deepEqual(r.possiblyMissing.map((m) => m.detail), ['Maud', '34', 'York']);
   assert.equal(r.possiblyMissing[0].sentence, TEXT);
   assert.equal(r.possiblyMissing[0].docId, t.doc.id);
   assert.equal(r.reply, 'ok', 'the message itself still succeeds');
