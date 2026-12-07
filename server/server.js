@@ -116,6 +116,24 @@ async function transcriptionVocabulary(storage, projectId) {
 function createApp({ config, storage, llm, agent, google, localStorage }) {
   const publicDir = path.join(config.root, 'public');
 
+  // Idempotent messages: the client sends its own id with each message. If the connection drops while a
+  // long message is processing, the phone resends it (Retry or the offline outbox); the resend then gets
+  // the original result, or waits for the one still running, instead of compiling the content twice.
+  const recent = new Map(); // clientMsgId -> { promise, at }
+  const RECENT_TTL_MS = 60 * 60 * 1000;
+  function handleOnce(body) {
+    const id = typeof body.clientMsgId === 'string' && /^[\w-]{6,80}$/.test(body.clientMsgId) ? body.clientMsgId : null;
+    if (!id) return agent.handleMessage(body);
+    const now = Date.now();
+    for (const [k, v] of recent) if (now - v.at > RECENT_TTL_MS || recent.size > 500) recent.delete(k); else break; // oldest first
+    const hit = recent.get(id);
+    if (hit) return hit.promise.then((r) => ({ ...r, deduplicated: true }));
+    const promise = agent.handleMessage(body);
+    recent.set(id, { promise, at: now });
+    promise.catch(() => recent.delete(id)); // a failed message may be retried for real
+    return promise;
+  }
+
   async function api(req, res, url) {
     const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
     const m = req.method;
@@ -160,8 +178,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
 
     if (parts[1] === 'message' && m === 'POST') {
       const body = await readJsonBody(req);
-      const result = await agent.handleMessage(body);
-      return send(res, 200, result);
+      return send(res, 200, await handleOnce(body));
     }
 
     if (parts[1] === 'projects') {

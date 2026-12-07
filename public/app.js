@@ -556,7 +556,7 @@ async function speakReply(text) {
 // Unsent messages survive reloads: kept in localStorage until the server has accepted them.
 const pendingTexts = {
   all: () => store.get('pendingTexts', []),
-  add(text, source) { const id = `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all(), { id, text, source, at: new Date().toISOString() }]); return id; },
+  add(text, source, reuseId = null) { const id = reuseId || `t-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`; store.set('pendingTexts', [...this.all().filter((x) => x.id !== id), { id, text, source, at: new Date().toISOString() }]); return id; },
   remove(id) { store.set('pendingTexts', this.all().filter((x) => x.id !== id)); },
   queue(id) { store.set('pendingTexts', this.all().map((x) => (x.id === id ? { ...x, queued: true } : x))); },
 };
@@ -570,7 +570,7 @@ function offerUnsentTexts() {
     const go = document.createElement('button');
     go.className = 'btn small primary';
     go.textContent = 'Send now';
-    go.onclick = () => { el.remove(); pendingTexts.remove(p.id); sendMessage(p.text, p.source); };
+    go.onclick = () => { el.remove(); pendingTexts.remove(p.id); sendMessage(p.text, p.source, p.id); };
     const drop = document.createElement('button');
     drop.className = 'btn small ghost';
     drop.textContent = 'Discard';
@@ -580,10 +580,12 @@ function offerUnsentTexts() {
   }
 }
 
-async function sendMessage(text, source = 'text') {
+// `msgId` keeps the same id across resends (Retry, outbox, "Send now"), so the server can recognise a
+// message it already processed when only the response was lost.
+async function sendMessage(text, source = 'text', msgId = null) {
   text = text.trim();
   if (!text || state.busy) return;
-  const pendingId = pendingTexts.add(text, source);
+  const pendingId = pendingTexts.add(text, source, msgId);
   state.busy = true;
   setBusy(true);
   addMessage('user', text);
@@ -591,7 +593,7 @@ async function sendMessage(text, source = 'text') {
   try {
     const result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined },
+      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined },
     });
     pendingTexts.remove(pendingId);
     pending.classList.remove('pending');
@@ -636,7 +638,7 @@ async function sendMessage(text, source = 'text') {
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry';
-    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source); };
+    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source, pendingId); };
     pending.appendChild(document.createElement('br'));
     pending.appendChild(retry);
   } finally {
@@ -976,7 +978,7 @@ async function flushOutbox() {
     for (const t of texts) {
       document.querySelectorAll(`[data-outbox-text="${t.id}"]`).forEach((el) => el.remove());
       pendingTexts.remove(t.id);
-      await sendMessage(t.text, t.source);
+      await sendMessage(t.text, t.source, t.id);
       if (outbox.offline) return;
       sent += 1;
     }

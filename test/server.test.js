@@ -252,3 +252,38 @@ test('export as Google Doc on local storage → clear 400', async (t) => {
   assert.equal(r.status, 400);
   assert.match((await r.json()).error, /needs Google Drive storage/);
 });
+
+test('a resent message (same clientMsgId) is not compiled twice; a failed one can be retried', async (t) => {
+  const { createApp } = require('../server/server');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-idem-'));
+  const config = loadConfig({ OPENAI_API_KEY: 'sk-test', DATA_DIR: dataDir, APP_TOKEN: '' });
+  const storage = new LocalStorage(config.dataDir);
+  let calls = 0;
+  let fail = false;
+  const agent = { handleMessage: async (body) => { calls += 1; await new Promise((r) => setTimeout(r, 50)); if (fail) throw Object.assign(new Error('boom'), { status: 502 }); return { reply: `done ${body.text}` }; } };
+  const server = http.createServer(createApp({ config, storage, llm: { configured: () => true }, agent }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const post = (body) => fetch(`${base}/api/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  // Two sends while the first is still running, then one after it finished: one real run.
+  const [a, b] = await Promise.all([post({ text: 'x', clientMsgId: 't-123-abcd', sessionId: 's' }), post({ text: 'x', clientMsgId: 't-123-abcd', sessionId: 's' })]);
+  const c = await post({ text: 'x', clientMsgId: 't-123-abcd', sessionId: 's' });
+  assert.equal(calls, 1);
+  assert.equal((await a.json()).reply, 'done x');
+  const bj = await b.json();
+  assert.equal(bj.reply, 'done x');
+  assert.equal(bj.deduplicated, true);
+  assert.equal((await c.json()).deduplicated, true);
+
+  // A failure is not remembered: the retry runs again.
+  fail = true;
+  assert.equal((await post({ text: 'y', clientMsgId: 't-456-abcd', sessionId: 's' })).status, 502);
+  fail = false;
+  assert.equal((await (await post({ text: 'y', clientMsgId: 't-456-abcd', sessionId: 's' })).json()).reply, 'done y');
+  assert.equal(calls, 3);
+  // Without an id, every send runs.
+  await post({ text: 'z', sessionId: 's' }); await post({ text: 'z', sessionId: 's' });
+  assert.equal(calls, 5);
+});
