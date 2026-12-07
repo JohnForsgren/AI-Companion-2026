@@ -47,6 +47,13 @@ function loadConfig(overrides = {}) {
       // Optional ISO-639-1 hint, e.g. "sv" or "en". Empty = auto-detect.
       transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
     },
+    // 'local' (default) or 'drive' (Google Drive, drive.file scope; needs GOOGLE_CLIENT_ID/SECRET).
+    storage: (env.STORAGE || 'local').toLowerCase() === 'drive' ? 'drive' : 'local',
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID || '',
+      clientSecret: env.GOOGLE_CLIENT_SECRET || '',
+      redirectUri: env.GOOGLE_REDIRECT_URI || `http://localhost:${Number(env.PORT || 8787)}/auth/google/callback`,
+    },
     // Documents larger than this are sent to the compile step as outline + relevant sections only.
     maxDocCharsInContext: Number(env.MAX_DOC_CHARS_IN_CONTEXT || 40000),
   };

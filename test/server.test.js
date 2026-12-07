@@ -112,3 +112,47 @@ test('history API: list, read and restore a version', async (t) => {
   const bad = await fetch(`${base}/api/projects/${p.id}/docs/${d.id}/restore`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: '../x' }) });
   assert.equal(bad.status, 400);
 });
+
+test('Drive mode: health, sign-in callback, import of local projects', async (t) => {
+  const { createFakeGoogle } = require('./helpers/fake-google');
+  const { createGoogleAuth } = require('../server/google/auth');
+  const { DriveStorage } = require('../server/storage/drive');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-srv-drive-'));
+  const config = loadConfig({ OPENAI_API_KEY: 'sk-test', DATA_DIR: dataDir, APP_TOKEN: '', STORAGE: 'drive', GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec' });
+  const g = createFakeGoogle();
+  const google = createGoogleAuth({ ...config.google, tokenFile: path.join(dataDir, 'google-tokens.json') }, g.fetchImpl);
+  const localStorage = new LocalStorage(dataDir);
+  const lp = localStorage.createProject({ name: 'Old Local Project' });
+  localStorage.createDoc(lp.id, { title: 'Notes', content: '# Notes\n\nkeep me\n' });
+  const storage = new DriveStorage({ auth: google, local: localStorage, fetchImpl: g.fetchImpl });
+  const llm = createOpenAI(config.openai, fakeFetch([]));
+  const server = http.createServer(createApp({ config, storage, llm, agent: createAgent({ storage, llm, config }), google, localStorage }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  let h = await (await fetch(`${base}/api/health`)).json();
+  assert.deepEqual(h.storage, { mode: 'drive', googleConfigured: true, driveConnected: false });
+  const notConnected = await fetch(`${base}/api/projects`);
+  assert.equal(notConnected.status, 503);
+
+  const { url } = await (await fetch(`${base}/api/google/auth-url`)).json();
+  const state = new URL(url).searchParams.get('state');
+  const cb = await fetch(`${base}/auth/google/callback?code=good-code&state=${state}`, { redirect: 'manual' });
+  assert.equal(cb.status, 302);
+  assert.equal(cb.headers.get('location'), '/?drive=connected');
+  h = await (await fetch(`${base}/api/health`)).json();
+  assert.equal(h.storage.driveConnected, true);
+
+  const imp = await (await fetch(`${base}/api/google/import-local`, { method: 'POST' })).json();
+  assert.deepEqual(imp, { projects: 1, docs: 1, skipped: [] });
+  const again = await (await fetch(`${base}/api/google/import-local`, { method: 'POST' })).json();
+  assert.deepEqual(again.skipped, ['Old Local Project']);
+  const { projects } = await (await fetch(`${base}/api/projects`)).json();
+  const doc = await (await fetch(`${base}/api/projects/${projects[0].id}/docs/${projects[0].docs[0].id}`)).json();
+  assert.match(doc.content, /keep me/);
+
+  const bad = await fetch(`${base}/auth/google/callback?code=good-code&state=forged`, { redirect: 'manual' });
+  assert.equal(bad.status, 302);
+  assert.match(bad.headers.get('location'), /^\/\?drive_error=.*expired/);
+});

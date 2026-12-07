@@ -45,22 +45,22 @@ The owner's original specs are in Google Drive, in the folder "2026 idea: AI Com
 The owner's laptop sleeps between runs. Each run has a pre-registered Claude Wake entry (Framegrid repo `scripts/claude-wake.sh`; see `ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md`). It wakes the PC 5 min before the run and keeps it awake for up to 2 h. **When you finish, run `bash scripts/claude-wake.sh done <id>`** in `$HOME/mnt/ChatJoy_Image_Generator` for today's entry (the one whose fire time matches this run; `bash scripts/claude-wake.sh list`), so the PC can sleep. Never add, cancel or change other entries.
 - Commit identity: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
 
-## Use the whole session (owner's explicit requirement)
-The owner pays for usage windows that are lost if unused. A common failure: an agent does ~10% of the possible work, writes a handover and stops. **Don't.** Keep working until the usage limit or context actually runs low:
-- After finishing a goal (tested, committed, pushed), immediately take the next one from HANDOVER.md, then from docs/ROADMAP.md, then from the "Always-available work" list below. Never end a session because "the listed goal is done".
-- Think like the product owner: what would make this app genuinely better for "talk for hours, get clean documents in my own words"? Implement it fully, with tests, rather than leaving TODOs.
-- Write the handover early in a compact form and keep it updated after each finished piece, so being cut off by the usage limit loses nothing.
+## Scope and use of the session (owner's explicit requirements)
+- **The scope is the whole product vision** (docs/VISION.md), not a task list. Each session should, by its own judgement, gradually build the app into the best possible version of "talk for hours, get clean, structured documents in my own words, with a discussion partner that keeps track of the project". HANDOVER.md goals and ROADMAP are the previous session's best guess at priorities: use them as guidance, deviate when you see something more valuable, and say why in the handover. The only limits are the hard limits below and what your permissions and API access allow.
+- **Use the whole session.** The owner's usage windows are lost if unused. A common failure: an agent does ~10% of the possible work, writes a handover and stops. Don't. Keep building, testing and improving until usage or context actually runs low.
+- **Quality, not scaffolding.** Finish what you start: tested, error cases handled, documented, committed. Think like the product owner and a strict reviewer at the same time.
+- Keep HANDOVER.md current as you go (compact), so being cut off by the usage limit loses nothing.
 
-### Always-available work (when the planned goals are done)
-1. Re-read docs/VISION.md §2 and check each established requirement against the actual app. Fix gaps.
-2. Write more realistic compile test cases (rambling, Swedish, corrections, abandoned ideas, multi-topic) and harden `server/prompts.js` and `agent.js` against them.
-3. Improve the voice UX on a phone-sized screen (headless screenshots against `scripts/dev-mock.js`).
-4. Review your own code from the last sessions as a strict reviewer: bugs, error handling, data-loss risks. Fix them.
-5. Pull the next milestone forward (ROADMAP M2–M5), keeping every step tested and documented.
+### Ideas when you're unsure what's most valuable
+1. Re-check each established requirement in VISION §2 against the actual app, and fix gaps.
+2. Harden compile quality: more realistic fixtures (rambling, Swedish, corrections, abandoned ideas, multi-topic), then prompt and pipeline improvements.
+3. Improve the voice UX, especially on a phone-sized screen (headless screenshots against `scripts/dev-mock.js`).
+4. Review earlier sessions' code as a strict reviewer: bugs, error handling, data-loss risks.
+5. Pull later milestones forward (ROADMAP M3–M5) or add features the vision implies that nobody listed yet.
 
 ## Session protocol
 1. Read as above. Run `git log --oneline -10`.
-2. Take the top item in HANDOVER.md "Next session goals", finish it, then continue with the next items as described above.
+2. Start from HANDOVER.md "Next session goals" (guidance, not limits), then keep going as described above.
 3. Hand over **well before** context or usage runs out:
    - Update `HANDOVER.md` (state, what you did, next 1–3 session goals, known problems).
    - Append a short entry to `docs/SESSION_LOG.md` (date/time, what changed, test status).

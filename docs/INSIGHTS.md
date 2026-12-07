@@ -2,6 +2,20 @@
 
 Durable learnings that are not needed every session. Add new entries at the top with a date.
 
+## 2026-12-07: Drive storage design
+- **Markdown files, not Google Docs.** Exact round-trip of our section format, readable in Drive, no conversion loss. A Google Doc export can come later.
+- Drive objects are found by `appProperties` (aicRoot / aicKind=project / aicDoc / aicHist), never by name, so renames in Drive don't break anything. drive.file only sees app-created files, which is exactly what we query.
+- `project.json` per project folder holds metadata + docId→fileId. Documents are always read fresh (the user may edit the .md in Drive).
+- Transcripts and conversations stay in LocalStorage even in Drive mode (safety copy, works when Drive is down).
+- The OAuth callback is the only non-API route; it's protected by a single-use `state` (10 min), not the app token (it's a top-level navigation from Google). Errors redirect back to `/?drive_error=…`.
+- Google "Testing" apps may force reconnection about weekly; publishing a drive.file-only app shouldn't need verification (told the owner to double-check).
+- Gotcha: closures in a `while ((m = re.exec()))` loop capture the shared `m`. Copy it per iteration (bit the fake Drive's query parser).
+
+## 2026-12-07: Recording
+- Each 1 s MediaRecorder chunk is written to IndexedDB immediately (`ai-companion-audio` DB). A recording is deleted only after its text has reached the server (which logs it before any LLM call).
+- Segments: a new MediaRecorder on the same stream every 10 min of *recorded* time (pauses don't count); start the new recorder before stopping the old one, so there's no gap. Per-segment texts are cached, so a retry only re-transcribes failed parts. `localStorage.segmentMs` overrides the length (tests only).
+
+
 ## 2026-12-07: Initial architecture decisions
 - **Zero dependencies.** Node's built-in `http`, `fetch`, `FormData` and `Blob` (Node ≥18) cover everything. No `npm install` on the owner's Windows PC, and nothing breaks in network-restricted agent sandboxes.
 - **Pipeline = router → compile (per target doc) → short ack**, or router → answer. The router only sees project/doc titles and one-line summaries, never document bodies, which keeps the context per request small. Compile sees only its target document (or an outline plus the hinted sections when the document exceeds `MAX_DOC_CHARS_IN_CONTEXT`, default 40k chars).

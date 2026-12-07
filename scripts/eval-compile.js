@@ -1,0 +1,82 @@
+'use strict';
+// Compile-quality evaluation: feeds realistic rambling speech (test/fixtures/speech.json) through the
+// real agent pipeline and checks the core product rule "compile, never summarize":
+//   - every mustContain fact survives in the project documents (case-insensitive substring),
+//   - abandoned/corrected content (mustNotContain) is gone,
+//   - document words / spoken words >= minRatio (catches summarizing).
+//
+// Live mode costs real OpenAI money: it only runs with OPENAI_API_KEY set AND ALLOW_AGENT_API_CALLS=true
+// in .env (the owner's explicit opt-in). Without them, the fixtures are validated and the script exits 0.
+// Usage: node scripts/eval-compile.js [fixtureName] [--keep]   (--keep prints the data dir for inspection)
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { loadConfig } = require('../server/config');
+const { LocalStorage } = require('../server/storage/local');
+const { createOpenAI } = require('../server/openai');
+const { createAgent } = require('../server/agent');
+
+const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'speech.json'), 'utf8'));
+const words = (s) => (String(s).match(/[\p{L}\p{N}]+/gu) || []).length;
+
+function validate() {
+  for (const f of fixtures) {
+    if (!f.name || !Array.isArray(f.messages) || !f.messages.length || !Array.isArray(f.mustContain)) throw new Error(`Bad fixture: ${f.name}`);
+    const spoken = f.messages.join(' ').toLowerCase();
+    for (const fact of f.mustContain) if (!spoken.includes(fact.toLowerCase())) throw new Error(`${f.name}: mustContain "${fact}" is not in the spoken text`);
+  }
+}
+
+/** Score the documents of one project against a fixture. Exported for tests. */
+function score(f, docsText) {
+  const lower = docsText.toLowerCase();
+  const missing = f.mustContain.filter((x) => !lower.includes(x.toLowerCase()));
+  const leaked = (f.mustNotContain || []).filter((x) => lower.includes(x.toLowerCase()));
+  // Compare against the content only (markdown headings/markers excluded).
+  const body = docsText.replace(/^#+ .*$/gm, '').replace(/\{AI:[^}]*\}/g, '');
+  const ratio = words(body) / Math.max(1, words(f.messages.join(' ')));
+  return { missing, leaked, ratio, pass: !missing.length && !leaked.length && ratio >= (f.minRatio || 0.4) };
+}
+
+async function runLive(filter, keep) {
+  const results = [];
+  for (const f of fixtures.filter((x) => !filter || x.name === filter)) {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `aic-eval-${f.name}-`));
+    const config = loadConfig({ DATA_DIR: dataDir });
+    const storage = new LocalStorage(config.dataDir);
+    const llm = createOpenAI(config.openai);
+    const agent = createAgent({ storage, llm, config });
+    const sessionId = `s-eval-${Date.now()}`;
+    let projectId;
+    for (const text of f.messages) {
+      const r = await agent.handleMessage({ text, sessionId, projectId, source: 'eval' });
+      projectId = r.projectId || projectId;
+    }
+    let docsText = '';
+    for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
+    const s = score(f, docsText);
+    results.push({ name: f.name, ...s });
+    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}`);
+    console.log(docsText.trim());
+    if (keep) console.log(`(data: ${dataDir})`);
+    else fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+  const passed = results.filter((r) => r.pass).length;
+  console.log(`\n${passed}/${results.length} fixtures passed.`);
+  return passed === results.length;
+}
+
+if (require.main === module) {
+  validate();
+  const cfg = loadConfig();
+  const allow = String(process.env.ALLOW_AGENT_API_CALLS || require('../server/config').parseDotEnv(fs.existsSync(path.join(cfg.root, '.env')) ? fs.readFileSync(path.join(cfg.root, '.env'), 'utf8') : '').ALLOW_AGENT_API_CALLS || '') === 'true';
+  if (!cfg.openai.apiKey || !allow) {
+    console.log(`Fixtures OK (${fixtures.length}). Live eval skipped: needs OPENAI_API_KEY and ALLOW_AGENT_API_CALLS=true in .env.`);
+    process.exit(0);
+  }
+  const args = process.argv.slice(2);
+  runLive(args.find((a) => !a.startsWith('--')), args.includes('--keep')).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e); process.exit(2); });
+}
+
+module.exports = { score, validate, fixtures };

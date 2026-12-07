@@ -20,41 +20,41 @@ function recentTurnsText(conv, n = 8) {
 function createAgent({ storage, llm, config }) {
   const maxChars = config.maxDocCharsInContext || 40000;
 
-  function projectsText() {
-    const ps = storage.listProjects();
+  async function projectsText() {
+    const ps = await storage.listProjects();
     if (!ps.length) return '(no projects yet)';
     return ps.map((p) => `- id=${p.id} | name=${p.name} | ${p.description || ''} | docs: ${p.docs.map((d) => d.title).join(', ') || 'none'}`).join('\n');
   }
 
-  function docsText(pid) {
-    const docs = storage.listDocs(pid);
+  async function docsText(pid) {
+    const docs = await storage.listDocs(pid);
     if (!docs.length) return '(no documents yet)';
     return docs.map((d) => `- docId=${d.id} | title=${d.title} | summary=${d.summary || ''}`).join('\n');
   }
 
   async function route({ text, conv, projectId, docId }) {
     let current = '(none)';
-    if (projectId && storage.hasProject(projectId)) {
-      const p = storage.getProject(projectId);
-      current = `id=${p.id} name=${p.name}\nIts documents:\n${docsText(projectId)}`;
+    if (projectId && await storage.hasProject(projectId)) {
+      const p = await storage.getProject(projectId);
+      current = `id=${p.id} name=${p.name}\nIts documents:\n${await docsText(projectId)}`;
       if (docId) current += `\nThe user currently has document "${docId}" open.`;
     }
-    const user = `ALL PROJECTS:\n${projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;
+    const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;
     return llm.chatJSON({ system: prompts.ROUTER, user });
   }
 
-  function resolveProject(decision, fallbackPid) {
+  async function resolveProject(decision, fallbackPid) {
     const p = decision.project || {};
-    if (p.action === 'use' && p.id && storage.hasProject(p.id)) return storage.getProject(p.id);
+    if (p.action === 'use' && p.id && await storage.hasProject(p.id)) return await storage.getProject(p.id);
     if (p.action === 'create' && p.name) {
-      const existing = storage.listProjects().find((x) => x.name.toLowerCase() === String(p.name).trim().toLowerCase());
-      return existing || storage.createProject({ name: p.name, description: p.description || '' });
+      const existing = (await storage.listProjects()).find((x) => x.name.toLowerCase() === String(p.name).trim().toLowerCase());
+      return existing || await storage.createProject({ name: p.name, description: p.description || '' });
     }
-    if (fallbackPid && storage.hasProject(fallbackPid)) return storage.getProject(fallbackPid);
+    if (fallbackPid && await storage.hasProject(fallbackPid)) return await storage.getProject(fallbackPid);
     return null;
   }
 
-  function resolveTargets(project, decision, create) {
+  async function resolveTargets(project, decision, create) {
     const out = [];
     for (const t of (decision.targets || []).slice(0, MAX_TARGETS)) {
       if (t.docId && project.docs.some((d) => d.id === t.docId)) {
@@ -62,8 +62,8 @@ function createAgent({ storage, llm, config }) {
       } else if (create && t.newDocTitle) {
         // An unknown docId is ignored (hallucinated id); only an explicit newDocTitle creates a doc.
         const title = t.newDocTitle;
-        const existing = storage.listDocs(project.id).find((d) => d.title.toLowerCase() === String(title).toLowerCase());
-        const meta = existing || storage.createDoc(project.id, { title });
+        const existing = (await storage.listDocs(project.id)).find((d) => d.title.toLowerCase() === String(title).toLowerCase());
+        const meta = existing || await storage.createDoc(project.id, { title });
         if (!out.includes(meta.id)) out.push(meta.id);
       }
     }
@@ -71,7 +71,7 @@ function createAgent({ storage, llm, config }) {
   }
 
   async function compileInto(project, docId, text, conv, sectionHints) {
-    const { meta, content } = storage.getDoc(project.id, docId);
+    const { meta, content } = await storage.getDoc(project.id, docId);
     const view = contextView(content, maxChars, sectionHints || []);
     const user = `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
@@ -84,7 +84,7 @@ function createAgent({ storage, llm, config }) {
       applied.push({ docId, docTitle: meta.title, ...r.applied });
     }
     if (applied.length || (result.docSummary && result.docSummary !== meta.summary)) {
-      storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
+      await storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
     }
     return { applied, notes: result.notes || '' };
   }
@@ -95,15 +95,15 @@ function createAgent({ storage, llm, config }) {
       let ids = (decision.targets || []).map((t) => t.docId).filter((id) => id && project.docs.some((d) => d.id === id));
       if (!ids.length) ids = project.docs.slice(0, MAX_TARGETS).map((d) => d.id);
       const perDoc = Math.floor(maxChars / Math.max(1, ids.length));
-      docsBlock = ids
-        .map((id) => {
-          const { meta, content } = storage.getDoc(project.id, id);
-          return `=== ${meta.title} ===\n${contextView(content, perDoc, decision.sectionHints || []).text}`;
-        })
-        .join('\n\n');
+      const parts = [];
+      for (const id of ids) {
+        const { meta, content } = await storage.getDoc(project.id, id);
+        parts.push(`=== ${meta.title} ===\n${contextView(content, perDoc, decision.sectionHints || []).text}`);
+      }
+      docsBlock = parts.join('\n\n');
       docsBlock += `\n\nOther documents in this project: ${project.docs.filter((d) => !ids.includes(d.id)).map((d) => d.title).join(', ') || 'none'}`;
     }
-    const user = `PROJECT: ${project ? project.name : '(none)'}\nALL PROJECTS:\n${projectsText()}\n\nDOCUMENTS:\n${docsBlock}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 8)}\n\nUSER (${intent}):\n${text}`;
+    const user = `PROJECT: ${project ? project.name : '(none)'}\nALL PROJECTS:\n${await projectsText()}\n\nDOCUMENTS:\n${docsBlock}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 8)}\n\nUSER (${intent}):\n${text}`;
     const r = await llm.chatJSON({ system: prompts.ANSWER, user, model: config.openai && config.openai.answerModel });
     const display = r.display && r.display.markdown ? { title: String(r.display.title || ''), markdown: String(r.display.markdown) } : null;
     return { reply: String(r.reply || ''), display };
@@ -115,25 +115,25 @@ function createAgent({ storage, llm, config }) {
     if (!sessionId) throw Object.assign(new Error('sessionId required'), { status: 400 });
 
     // 1. Raw text first: the master log never depends on the LLM succeeding.
-    storage.appendTranscript(null, { source, sessionId, projectId: projectId || null, text });
+    await storage.appendTranscript(null, { source, sessionId, projectId: projectId || null, text });
 
-    const conv = storage.getConversation(sessionId);
+    const conv = await storage.getConversation(sessionId);
     const decision = await route({ text, conv, projectId, docId });
     const intent = ['capture', 'question', 'show', 'chat'].includes(decision.intent) ? decision.intent : 'capture';
-    const project = resolveProject(decision, projectId);
-    if (project) storage.appendTranscript(project.id, { source, sessionId, intent, text });
+    const project = await resolveProject(decision, projectId);
+    if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
 
     if (intent === 'capture' && project) {
-      let targets = resolveTargets(project, decision, true);
+      let targets = await resolveTargets(project, decision, true);
       if (!targets.length) {
         // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
-        const fresh = storage.getProject(project.id);
-        const fallback = (docId && fresh.docs.find((d) => d.id === docId)) || fresh.docs.find((d) => d.title === 'Notes') || storage.createDoc(project.id, { title: 'Notes' });
+        const fresh = await storage.getProject(project.id);
+        const fallback = (docId && fresh.docs.find((d) => d.id === docId)) || fresh.docs.find((d) => d.title === 'Notes') || await storage.createDoc(project.id, { title: 'Notes' });
         targets = [fallback.id];
       }
-      const fresh = storage.getProject(project.id);
+      const fresh = await storage.getProject(project.id);
       const notes = [];
       for (const t of targets) {
         try {
@@ -164,8 +164,8 @@ function createAgent({ storage, llm, config }) {
       result.focusDocId = firstTarget ? firstTarget.docId : docId || null;
     }
 
-    storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
-    storage.appendConversation(sessionId, { role: 'assistant', text: result.reply, projectId: result.projectId });
+    await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
+    await storage.appendConversation(sessionId, { role: 'assistant', text: result.reply, projectId: result.projectId });
     return result;
   }
 

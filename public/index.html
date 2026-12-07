@@ -93,6 +93,15 @@
         <input id="tokenInput" type="password" autocomplete="off">
       </label>
       <label class="check"><input id="reviewInput" type="checkbox"> Let me review the transcript before it is sent</label>
+      <div class="storage-box">
+        <b>Where documents are saved</b>
+        <p id="storageInfo" class="muted small"></p>
+        <div class="row-start">
+          <button type="button" id="driveConnectBtn" class="btn small" hidden>Connect Google Drive</button>
+          <button type="button" id="driveImportBtn" class="btn small" hidden>Copy local projects to Drive</button>
+          <button type="button" id="driveDisconnectBtn" class="btn ghost small" hidden>Disconnect</button>
+        </div>
+      </div>
       <p id="serverInfo" class="muted small"></p>
       <div class="row-end"><button class="btn primary" value="ok">Close</button></div>
     </form>

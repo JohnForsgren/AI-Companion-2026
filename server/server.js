@@ -9,6 +9,8 @@ const { loadConfig } = require('./config');
 const { LocalStorage } = require('./storage/local');
 const { createOpenAI } = require('./openai');
 const { createAgent } = require('./agent');
+const { DriveStorage } = require('./storage/drive');
+const { createGoogleAuth } = require('./google/auth');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -65,7 +67,24 @@ function tokenOk(req, token) {
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
 
-function createApp({ config, storage, llm, agent }) {
+/** Copy all local projects/documents into Drive. Skips projects whose name already exists there. */
+async function importLocalIntoDrive(local, drive) {
+  const existing = new Set((await drive.listProjects()).map((p) => p.name.toLowerCase()));
+  const out = { projects: 0, docs: 0, skipped: [] };
+  for (const p of local.listProjects()) {
+    if (existing.has(p.name.toLowerCase())) { out.skipped.push(p.name); continue; }
+    const np = await drive.createProject({ name: p.name, description: p.description });
+    out.projects += 1;
+    for (const d of p.docs) {
+      const { content } = local.getDoc(p.id, d.id);
+      await drive.createDoc(np.id, { title: d.title, summary: d.summary, content });
+      out.docs += 1;
+    }
+  }
+  return out;
+}
+
+function createApp({ config, storage, llm, agent, google, localStorage }) {
   const publicDir = path.join(config.root, 'public');
 
   async function api(req, res, url) {
@@ -73,19 +92,34 @@ function createApp({ config, storage, llm, agent }) {
     const m = req.method;
 
     if (parts[1] === 'health' && m === 'GET') {
-      return send(res, 200, { ok: true, openaiConfigured: llm.configured(), authRequired: Boolean(config.appToken), models: { chat: config.openai.chatModel, transcribe: config.openai.transcribeModel } });
+      return send(res, 200, {
+        ok: true,
+        openaiConfigured: llm.configured(),
+        authRequired: Boolean(config.appToken),
+        models: { chat: config.openai.chatModel, transcribe: config.openai.transcribeModel },
+        storage: { mode: config.storage, googleConfigured: Boolean(google && google.configured()), driveConnected: Boolean(google && google.connected()) },
+      });
     }
     if (!tokenOk(req, config.appToken)) return send(res, 401, { error: 'Missing or wrong access token (set it in the app settings).' });
+
+    if (parts[1] === 'google' && google) {
+      if (parts[2] === 'auth-url' && m === 'GET') return send(res, 200, { url: google.authUrl() });
+      if (parts[2] === 'disconnect' && m === 'POST') { await google.disconnect(); return send(res, 200, { ok: true }); }
+      if (parts[2] === 'import-local' && m === 'POST') {
+        if (config.storage !== 'drive') return send(res, 400, { error: 'Set STORAGE=drive in .env first.' });
+        return send(res, 200, await importLocalIntoDrive(localStorage, storage));
+      }
+    }
 
     if (parts[1] === 'transcribe' && m === 'POST') {
       const audio = await readBody(req, MAX_AUDIO_BYTES);
       if (audio.length < 100) return send(res, 400, { error: 'No audio received' });
       const mimeType = String(req.headers['content-type'] || 'audio/webm');
       // Names of projects/docs help the transcriber spell them correctly.
-      const vocab = storage.listProjects().flatMap((p) => [p.name, ...p.docs.map((d) => d.title)]).slice(0, 60).join(', ');
+      const vocab = (await storage.listProjects()).flatMap((p) => [p.name, ...p.docs.map((d) => d.title)]).slice(0, 60).join(', ');
       const text = await llm.transcribe(audio, { mimeType, prompt: vocab ? `Names that may appear: ${vocab}.` : undefined });
       // Raw transcript is stored again (with context) when the message is sent; this keeps a copy even if it is never sent.
-      storage.appendTranscript(null, { source: 'voice-raw', sessionId: url.searchParams.get('sessionId') || null, text, bytes: audio.length });
+      await storage.appendTranscript(null, { source: 'voice-raw', sessionId: url.searchParams.get('sessionId') || null, text, bytes: audio.length });
       return send(res, 200, { text });
     }
 
@@ -96,36 +130,36 @@ function createApp({ config, storage, llm, agent }) {
     }
 
     if (parts[1] === 'projects') {
-      if (parts.length === 2 && m === 'GET') return send(res, 200, { projects: storage.listProjects() });
+      if (parts.length === 2 && m === 'GET') return send(res, 200, { projects: await storage.listProjects() });
       if (parts.length === 2 && m === 'POST') {
         const body = await readJsonBody(req);
-        return send(res, 201, storage.createProject(body));
+        return send(res, 201, await storage.createProject(body));
       }
       const pid = parts[2];
-      if (parts.length === 3 && m === 'GET') return send(res, 200, storage.getProject(pid));
-      if (parts.length === 3 && m === 'PATCH') return send(res, 200, storage.updateProject(pid, await readJsonBody(req)));
-      if (parts[3] === 'transcripts' && m === 'GET') return send(res, 200, { entries: storage.listTranscripts(pid, Number(url.searchParams.get('limit')) || 200) });
+      if (parts.length === 3 && m === 'GET') return send(res, 200, await storage.getProject(pid));
+      if (parts.length === 3 && m === 'PATCH') return send(res, 200, await storage.updateProject(pid, await readJsonBody(req)));
+      if (parts[3] === 'transcripts' && m === 'GET') return send(res, 200, { entries: await storage.listTranscripts(pid, Number(url.searchParams.get('limit')) || 200) });
       if (parts[3] === 'docs') {
         if (parts.length === 4 && m === 'POST') {
           const body = await readJsonBody(req);
-          return send(res, 201, storage.createDoc(pid, body));
+          return send(res, 201, await storage.createDoc(pid, body));
         }
         const docId = parts[4];
-        if (parts.length === 5 && m === 'GET') return send(res, 200, storage.getDoc(pid, docId));
+        if (parts.length === 5 && m === 'GET') return send(res, 200, await storage.getDoc(pid, docId));
         if (parts.length === 5 && m === 'PUT') {
           const body = await readJsonBody(req);
           if (typeof body.content !== 'string') return send(res, 400, { error: 'content (string) required' });
-          return send(res, 200, storage.saveDoc(pid, docId, body.content));
+          return send(res, 200, await storage.saveDoc(pid, docId, body.content));
         }
-        if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: storage.listHistory(pid, docId) });
-        if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
+        if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: await storage.listHistory(pid, docId) });
+        if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
         if (parts[5] === 'restore' && m === 'POST') {
           const body = await readJsonBody(req);
-          return send(res, 200, storage.restoreVersion(pid, docId, body.version));
+          return send(res, 200, await storage.restoreVersion(pid, docId, body.version));
         }
       }
     }
-    if (parts[1] === 'transcripts' && m === 'GET') return send(res, 200, { entries: storage.listTranscripts(null, Number(url.searchParams.get('limit')) || 200) });
+    if (parts[1] === 'transcripts' && m === 'GET') return send(res, 200, { entries: await storage.listTranscripts(null, Number(url.searchParams.get('limit')) || 200) });
 
     return send(res, 404, { error: 'Not found' });
   }
@@ -152,6 +186,20 @@ function createApp({ config, storage, llm, agent }) {
     const url = new URL(req.url, 'http://localhost');
     try {
       if (url.pathname.startsWith('/api/')) return await api(req, res, url);
+      if (url.pathname === '/auth/google/callback' && google) {
+        // Google redirects the browser here after consent. No app token on this request (it's a top-level
+        // navigation); it is protected by the single-use OAuth state instead.
+        let err = url.searchParams.get('error');
+        if (!err) {
+          try {
+            await google.handleCallback(url.searchParams.get('code'), url.searchParams.get('state'));
+          } catch (e) {
+            err = e.message;
+          }
+        }
+        res.writeHead(302, { Location: err ? `/?drive_error=${encodeURIComponent(err)}` : '/?drive=connected' });
+        return res.end();
+      }
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, { error: 'Method not allowed' });
       return serveStatic(req, res, url);
     } catch (e) {
@@ -164,15 +212,18 @@ function createApp({ config, storage, llm, agent }) {
 
 function start(overrides = {}) {
   const config = loadConfig(overrides);
-  const storage = new LocalStorage(config.dataDir);
+  const localStorage = new LocalStorage(config.dataDir);
+  const google = createGoogleAuth({ ...config.google, tokenFile: path.join(config.dataDir, 'google-tokens.json') });
+  const storage = config.storage === 'drive' ? new DriveStorage({ auth: google, local: localStorage }) : localStorage;
   const llm = createOpenAI(config.openai);
   const agent = createAgent({ storage, llm, config });
-  const server = http.createServer(createApp({ config, storage, llm, agent }));
+  const server = http.createServer(createApp({ config, storage, llm, agent, google, localStorage }));
   if (config.host !== '127.0.0.1' && config.host !== 'localhost' && !config.appToken) {
     console.warn('WARNING: listening on a network interface without APP_TOKEN. Anyone on your network can use your OpenAI key. Set APP_TOKEN in .env.');
   }
   server.listen(config.port, config.host, () => {
     console.log(`AI Companion running at http://${config.host === '0.0.0.0' ? 'localhost' : config.host}:${config.port}`);
+    console.log(`Storage: ${config.storage === 'drive' ? `Google Drive (${google.connected() ? 'connected' : 'NOT connected yet: open the app to connect'})` : 'local (data/ folder)'}`);
     if (!llm.configured()) console.log('Note: OPENAI_API_KEY is not set yet. Copy .env.example to .env and add your key.');
   });
   return server;
@@ -180,4 +231,4 @@ function start(overrides = {}) {
 
 if (require.main === module) start();
 
-module.exports = { createApp, start };
+module.exports = { createApp, start, importLocalIntoDrive };

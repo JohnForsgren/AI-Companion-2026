@@ -1,0 +1,55 @@
+[
+  {
+    "name": "story-character-en",
+    "lang": "en",
+    "messages": [
+      "Okay so, uh, new project. It's my fantasy story, working title The Salt Road. The main character is Jessica, she's, like, twenty-six, she grew up in Great Britain, in Leeds I think, actually no, it was York, definitely York. She works as a cartographer, which matters because the whole plot is about maps that change by themselves.",
+      "And on the character sheet, add that Jessica is afraid of deep water, ever since her brother almost drowned when they were kids. Her brother is called Tom. He's older, maybe thirty. Oh and she's left-handed, which sounds random but it comes back in chapter three when she signs the contract."
+    ],
+    "mustContain": ["Jessica", "York", "cartographer", "maps", "deep water", "Tom", "left-handed", "chapter three", "Salt Road"],
+    "mustNotContain": ["Leeds"],
+    "minRatio": 0.45
+  },
+  {
+    "name": "app-marketing-sv",
+    "lang": "sv",
+    "messages": [
+      "Jag hade en till idé för DesignJoy-appen, alltså om marknadsföringen. Vi borde rikta oss mot småföretagare, typ frisörer och caféer, som behöver snygga menyer och affischer men inte har råd med en designer. Eh, och priset, jag tänkte först 199 kronor i månaden men det känns för dyrt, vi kör 99 kronor i månaden istället.",
+      "En annan sak: vi skulle kunna samarbeta med lokala tryckerier, så att kunden kan beställa utskrift direkt i appen. Det ger oss en provision. Instagram är viktigast som kanal, TikTok kanske senare."
+    ],
+    "mustContain": ["småföretagare", "frisör", "café", "99 kronor", "tryckeri", "provision", "Instagram", "TikTok"],
+    "mustNotContain": ["199 kronor"],
+    "minRatio": 0.45
+  },
+  {
+    "name": "abandoned-direction-en",
+    "lang": "en",
+    "messages": [
+      "For the AI Companion app, storage. I was thinking we store everything in Dropbox. Hmm, no, actually forget Dropbox completely, nobody I know uses it. Google Drive with the restricted per-file permission is the way, and a local copy of the raw transcripts as a backup because they're tiny.",
+      "Also the record button: it should never auto-send when I pause. I want to pause, think for like a minute, and continue. Only when I press done should it send."
+    ],
+    "mustContain": ["Google Drive", "per-file", "raw transcripts", "backup", "pause", "done"],
+    "mustNotContain": ["Dropbox"],
+    "minRatio": 0.4
+  },
+  {
+    "name": "multi-topic-sv-en-mix",
+    "lang": "sv",
+    "messages": [
+      "Okej, för boken igen, The Salt Road. Kapitel ett ska börja i hamnen i Whitby, på morgonen, dimma. Jessica hittar en karta som inte fanns där igår. Och sen, helt annan grej, till karaktärerna: hennes mentor heter Margaret Hale, sjuttio år, före detta sjökapten, väldigt torr humor."
+    ],
+    "mustContain": ["Whitby", "dimma", "karta", "Margaret Hale", "sjökapten", "humor"],
+    "mustNotContain": [],
+    "minRatio": 0.45
+  },
+  {
+    "name": "long-ramble-meeting-en",
+    "lang": "en",
+    "messages": [
+      "So, team meeting notes, project Atlas. Anna said the backend migration is two weeks late because the database vendor changed their pricing, and she wants to evaluate Postgres on our own servers instead. Ben disagreed, he thinks the managed service is still cheaper once you count on-call time, he estimated about forty hours a month of ops work if we self-host. We agreed to do a one-week spike, Anna owns it, due Friday the 18th. Then Carla brought up the onboarding flow, users drop off at step three, the phone verification, about thirty percent drop off there. Proposal: make phone verification optional and only require it for payouts. Nobody objected. Oh and the offsite is moved from March to April, I think the 14th, not sure, Carla will confirm."
+    ],
+    "mustContain": ["Anna", "two weeks", "pricing", "Postgres", "Ben", "forty hours", "spike", "Friday", "Carla", "step three", "thirty percent", "optional", "payouts", "April", "14"],
+    "mustNotContain": [],
+    "minRatio": 0.5
+  }
+]

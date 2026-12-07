@@ -585,6 +585,20 @@ function wire() {
       await showDoc();
     } catch (e) { banner(`Save failed: ${e.message}`, 'error'); }
   };
+  $('driveConnectBtn').onclick = async () => {
+    try { location.href = (await api('/api/google/auth-url')).url; } catch (e) { banner(e.message, 'error'); }
+  };
+  $('driveDisconnectBtn').onclick = async () => {
+    if (!confirm('Disconnect Google Drive? Your files stay in Drive; the app just loses access until you connect again.')) return;
+    try { await api('/api/google/disconnect', { method: 'POST' }); await init(false); } catch (e) { banner(e.message, 'error'); }
+  };
+  $('driveImportBtn').onclick = async () => {
+    try {
+      const r = await api('/api/google/import-local', { method: 'POST' });
+      banner(`Copied ${r.projects} project(s) and ${r.docs} document(s) to Drive${r.skipped.length ? `; skipped (already in Drive): ${r.skipped.join(', ')}` : ''}.`);
+      await loadProjects();
+    } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
+  };
   $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('settings').showModal(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
@@ -594,12 +608,37 @@ function wire() {
   window.addEventListener('beforeunload', (e) => { if (rec.mr) { e.preventDefault(); e.returnValue = ''; } });
 }
 
+function renderStorage(st) {
+  const info = $('storageInfo');
+  $('driveConnectBtn').hidden = $('driveImportBtn').hidden = $('driveDisconnectBtn').hidden = true;
+  if (!st || st.mode !== 'drive') {
+    info.textContent = 'On this computer (the data folder). To use Google Drive: set STORAGE=drive and your Google client values in .env (see docs/QUESTIONS.md Q3), then restart.';
+    return;
+  }
+  if (!st.googleConfigured) { info.textContent = 'Google Drive is selected, but GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are missing in .env.'; return; }
+  if (!st.driveConnected) {
+    info.textContent = 'Google Drive is selected but not connected yet. The app only gets access to files it creates itself, never the rest of your Drive.';
+    $('driveConnectBtn').hidden = false;
+    return;
+  }
+  info.textContent = 'Google Drive, folder "AI Companion" (the app can only see files it created). Raw transcripts are also kept on this computer.';
+  $('driveImportBtn').hidden = false;
+  $('driveDisconnectBtn').hidden = false;
+}
+
 async function init(first = true) {
   try {
     const h = await api('/api/health');
     $('serverInfo').textContent = `Models: ${h.models.chat} (chat), ${h.models.transcribe} (speech).`;
+    renderStorage(h.storage);
+    const qp = new URLSearchParams(location.search);
+    if (first && (qp.has('drive') || qp.has('drive_error'))) history.replaceState(null, '', '/');
     if (!h.openaiConfigured) banner('The server has no OpenAI API key yet. Add OPENAI_API_KEY to .env and restart the server.', 'error');
-    else banner('');
+    else if (qp.get('drive_error')) banner(`Google Drive was not connected: ${qp.get('drive_error')}`, 'error');
+    else if (h.storage && h.storage.mode === 'drive' && !h.storage.driveConnected) {
+      banner('Connect Google Drive to load and save your documents (Settings ⚙ → Connect Google Drive).', 'error');
+      return;
+    } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
     if (first) checkUnsentRecordings();
   } catch (e) {

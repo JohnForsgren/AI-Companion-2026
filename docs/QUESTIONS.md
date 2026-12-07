@@ -14,8 +14,24 @@ Phones only allow the microphone on HTTPS. Options, all free:
 - **(c) Host it in the cloud** (e.g. Render/Fly free tier): always on, but the documents then live on that server (or in Drive after M2).
 Answer:
 
-## Q3: Google Drive (Milestone 2)
-For Drive, you need to create a free "OAuth client" in Google Cloud Console (about 5 minutes; an agent will write exact click-by-click steps in INSIGHTS.md when M2 starts). Which Google account should own the documents: your personal one or the mordaut account?
+## Q3: Google Drive for the app (only when you want it; about 10 minutes)
+The app's Drive storage is **built and tested** (against a simulated Drive). It only needs a Google "OAuth client" that belongs to you. The app gets the `drive.file` permission only, so it can see **only files it created itself**, never the rest of your Drive.
+
+1. Open https://console.cloud.google.com, signed in with the Google account that should own the documents. Top bar → project picker → **New project**, name it "AI Companion" → Create, then select it.
+2. Menu → **APIs & Services → Library** → search "Google Drive API" → **Enable**.
+3. Menu → **Google Auth Platform** (older UI: "OAuth consent screen") → **Get started**: app name "AI Companion", your email as support and contact email, Audience **External** → Create.
+4. **Audience → Test users → Add users**: add your own Gmail address.
+5. **Data access → Add or remove scopes**: tick `.../auth/drive.file` ("See, edit, create and delete only the specific Google Drive files you use with this app") → Update → Save.
+6. **Clients → Create client** → type **Web application** → under "Authorized redirect URIs" add exactly `http://localhost:8787/auth/google/callback` → Create. Copy the **Client ID** and **Client secret**.
+7. In the project's `.env`, add:
+   ```
+   STORAGE=drive
+   GOOGLE_CLIENT_ID=<client id>
+   GOOGLE_CLIENT_SECRET=<client secret>
+   ```
+   Restart the app (`npm start`), open it → ⚙ Settings → **Connect Google Drive** → sign in → allow. Optional: **Copy local projects to Drive**.
+
+Note: while the Google app is in "Testing" status, Google may ask you to reconnect about once a week. Pressing **Publish app** on the Audience page avoids that; `drive.file` doesn't need Google's verification review, but double-check what the page says before publishing.
 Answer:
 
 ## Q4: Models

@@ -1,0 +1,121 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createFakeGoogle } = require('./helpers/fake-google');
+const { createGoogleAuth } = require('../server/google/auth');
+const { DriveStorage } = require('../server/storage/drive');
+const { LocalStorage } = require('../server/storage/local');
+
+function setup({ connected = true } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-drive-'));
+  const g = createFakeGoogle();
+  const tokenFile = path.join(dir, 'google-tokens.json');
+  if (connected) fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: 'rt-1' }));
+  const auth = createGoogleAuth({ clientId: 'cid', clientSecret: 'secret', redirectUri: 'http://localhost:8787/auth/google/callback', tokenFile }, g.fetchImpl);
+  const local = new LocalStorage(dir);
+  const storage = new DriveStorage({ auth, local, fetchImpl: g.fetchImpl });
+  return { g, auth, storage, local, dir, tokenFile };
+}
+
+test('OAuth: auth URL asks only for drive.file; callback checks state and stores tokens', async () => {
+  const { auth, tokenFile } = setup({ connected: false });
+  assert.equal(auth.connected(), false);
+  const url = new URL(auth.authUrl());
+  assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.file');
+  assert.equal(url.searchParams.get('access_type'), 'offline');
+  await assert.rejects(auth.handleCallback('good-code', 'forged-state'), /expired or invalid/);
+  await auth.handleCallback('good-code', url.searchParams.get('state'));
+  assert.equal(auth.connected(), true);
+  assert.equal(JSON.parse(fs.readFileSync(tokenFile, 'utf8')).refresh_token, 'rt-1');
+  // state is single-use
+  await assert.rejects(auth.handleCallback('good-code', url.searchParams.get('state')), /expired or invalid/);
+});
+
+test('OAuth: revoked refresh token disconnects cleanly with a clear error', async () => {
+  const { auth, tokenFile } = setup({ connected: false });
+  fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: 'revoked' }));
+  await assert.rejects(auth.accessToken(), /revoked/);
+  assert.equal(auth.connected(), false);
+});
+
+test('not connected: storage calls fail with a 503 that tells the user what to do', async () => {
+  const { storage } = setup({ connected: false });
+  await assert.rejects(storage.listProjects(), (e) => e.status === 503 && /Connect Google Drive/.test(e.message));
+});
+
+test('projects and documents round-trip through Drive, inside one "AI Companion" root folder', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'Fantasy Story' });
+  const d = await storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- brave\n' });
+  assert.equal((await storage.getDoc(p.id, d.id)).content, '# Characters\n\n## Jessica\n\n- brave\n');
+  const roots = [...g.files.values()].filter((f) => f.appProperties && f.appProperties.aicRoot === '1');
+  assert.equal(roots.length, 1);
+  assert.equal(roots[0].name, 'AI Companion');
+  const docFile = [...g.files.values()].find((f) => f.name === 'Characters.md');
+  assert.equal(docFile.mimeType, 'text/markdown');
+
+  // A second instance (e.g. another device/server restart) sees the same data.
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const again = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
+  const list = await again.listProjects();
+  assert.deepEqual(list.map((x) => x.name), ['Fantasy Story']);
+  assert.equal(list[0].docs[0].title, 'Characters');
+  assert.equal(await again.hasProject(p.id), true);
+  // and does not create a second root folder
+  assert.equal([...g.files.values()].filter((f) => f.appProperties && f.appProperties.aicRoot === '1').length, 1);
+});
+
+test('saving keeps history in Drive; restore works and is undoable', async () => {
+  const { storage } = setup();
+  const p = await storage.createProject({ name: 'P' });
+  const d = await storage.createDoc(p.id, { title: 'Doc', content: 'v1' });
+  await storage.saveDoc(p.id, d.id, 'v2', { summary: 'second' });
+  assert.equal((await storage.getProject(p.id)).docs[0].summary, 'second');
+  const versions = await storage.listHistory(p.id, d.id);
+  assert.equal(versions.length, 1);
+  assert.equal(await storage.getVersion(p.id, d.id, versions[0]), 'v1');
+  await storage.restoreVersion(p.id, d.id, versions[0]);
+  assert.equal((await storage.getDoc(p.id, d.id)).content, 'v1');
+  const all = await Promise.all((await storage.listHistory(p.id, d.id)).map((v) => storage.getVersion(p.id, d.id, v)));
+  assert.ok(all.includes('v2'));
+  await assert.rejects(storage.getVersion(p.id, d.id, '../x'), /Invalid version/);
+});
+
+test('edits made directly in Drive are picked up (documents are read fresh)', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'P' });
+  const d = await storage.createDoc(p.id, { title: 'Doc', content: 'mine' });
+  g.files.get(d.fileId).content = 'edited in Drive';
+  assert.equal((await storage.getDoc(p.id, d.id)).content, 'edited in Drive');
+});
+
+test('transient Drive errors are retried; transcripts stay local', async () => {
+  const { storage, g, local } = setup();
+  g.failNextDriveCalls(2);
+  const p = await storage.createProject({ name: 'Resilient' });
+  assert.equal(p.name, 'Resilient');
+  await storage.appendTranscript(p.id, { text: 'spoken words' });
+  assert.equal(local.listTranscripts(p.id)[0].text, 'spoken words');
+  assert.ok(![...g.files.values()].some((f) => /spoken words/.test(f.content || '')));
+});
+
+test('the agent pipeline works unchanged on Drive storage', async () => {
+  const { storage } = setup();
+  const prompts = require('../server/prompts');
+  const { createAgent } = require('../server/agent');
+  const llm = {
+    configured: () => true,
+    async chatJSON({ system }) {
+      if (system === prompts.ROUTER) return { project: { action: 'create', name: 'Drive Story' }, intent: 'capture', targets: [{ newDocTitle: 'Characters' }] };
+      if (system === prompts.COMPILE) return { edits: [{ op: 'append', heading: 'Jessica', content: '- From York' }], docSummary: 'People', notes: '' };
+      return { reply: 'Saved.' };
+    },
+  };
+  const agent = createAgent({ storage, llm, config: { maxDocCharsInContext: 40000, openai: {} } });
+  const r = await agent.handleMessage({ text: 'Jessica is from York', sessionId: 's-drive' });
+  assert.equal(r.reply, 'Saved.');
+  assert.match((await storage.getDoc(r.projectId, r.focusDocId)).content, /## Jessica\n\n- From York/);
+});

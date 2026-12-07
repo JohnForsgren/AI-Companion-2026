@@ -20,15 +20,20 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 ## M1.5: Reliability (nothing is ever lost)
 - [x] Every audio chunk is saved to IndexedDB while recording; unsent recordings are offered after a reload/crash; failed transcriptions are kept with Retry
 - [x] Long recordings: a new segment every 10 min of recorded time, transcribed in order (texts cached per segment), joined
-- [ ] Prompt eval script (`scripts/eval-compile.js`): sample rambling transcripts → compile → check that key facts survive (run with the real key only when allowed, see AGENTS.md)
+- [x] Prompt eval script (`scripts/eval-compile.js` + `test/fixtures/speech.json`, 5 Swedish/English cases): checks facts survive, abandoned ideas are gone, no summarizing (word ratio). Live mode needs the key + `ALLOW_AGENT_API_CALLS=true`
 - [ ] Clearer errors when the OpenAI quota or key fails
 
-## M2: Google Drive storage (`drive.file` scope only)
-- [ ] Storage adapter with the same interface as `storage/local.js`
-- [ ] OAuth web flow (the owner creates the OAuth client: see QUESTIONS Q3)
-- [ ] One Drive folder per project; documents as Google Docs or `.md` (decide: see INSIGHTS)
-- [ ] Import an existing Drive file the user picks (Google Picker → `drive.file` access to that file only)
-- [ ] Raw transcripts stay local too (cheap safety copy)
+## M2: Google Drive storage (`drive.file` scope only): built 2026-12-07, waiting for the owner's OAuth client (QUESTIONS Q3)
+- [x] Async storage interface; `DriveStorage` with the same methods as `LocalStorage` (server/storage/drive.js)
+- [x] OAuth web flow, drive.file only, single-use state, token refresh, revoked-access handling (server/google/auth.js)
+- [x] One "AI Companion" folder → one folder per project; documents are `.md` files (readable in Drive, exact round-trip); history in a `history/` subfolder
+- [x] Edits made directly in Drive are picked up (documents read fresh)
+- [x] Raw transcripts and chat turns stay local (safety copy)
+- [x] Settings: connect / disconnect / copy local projects to Drive
+- [x] Tests against a simulated Drive (test/helpers/fake-google.js), including the full agent pipeline on Drive
+- [ ] Live test with the owner's Google account (after Q3)
+- [ ] Import an existing Drive file the user picks (Google Picker → per-file access)
+- [ ] Optional: also export as a Google Doc for nicer reading/sharing
 
 ## M3: Big projects and smoother voice navigation
 - [ ] Section index across all docs in a project, so the router can find "Jessica" without loading the manuscript
