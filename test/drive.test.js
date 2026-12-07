@@ -156,3 +156,19 @@ test('a deleted document with no copy anywhere gives a clear 410', async () => {
   const fresh = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
   await assert.rejects(fresh.getDoc(p.id, d.id), (e) => e.status === 410 && /deleted in Google Drive/.test(e.message));
 });
+
+test('project listing is cached briefly (no Drive download storm per message), new projects still appear', async () => {
+  const { storage, g } = setup();
+  for (const n of ['A', 'B', 'C']) await storage.createProject({ name: n });
+  const reads = () => g.calls.filter((c) => /GET \/drive\/v3\/files\/f\d+$/.test(c)).length;
+  await storage.listProjects();
+  const before = reads();
+  for (let i = 0; i < 5; i++) await storage.listProjects();
+  assert.equal(reads(), before, 'no metadata downloads within the TTL');
+  // a project created by "another device" (another instance) is found via hasProject's real check
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const other = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
+  const np = await other.createProject({ name: 'From phone' });
+  assert.equal(await storage.hasProject(np.id), true);
+  assert.equal((await storage.getProject(np.id)).name, 'From phone');
+});

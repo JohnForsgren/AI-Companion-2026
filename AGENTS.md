@@ -42,7 +42,7 @@ The owner's original specs are in Google Drive, in the folder "2026 idea: AI Com
 - **Folders not mounted?** A fresh scheduled session may start with "No folders are connected". Call `device_request_folder_access` once for exactly the folders the run needs (it was granted immediately on 2026-12-07).
 
 ## Wake/sleep (Claude Wake)
-The owner's laptop sleeps between runs. Each run has a pre-registered Claude Wake entry (Framegrid repo `scripts/claude-wake.sh`; see `ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md`). It wakes the PC 5 min before the run and keeps it awake for up to 2 h. **When you finish, run `bash scripts/claude-wake.sh done <id>`** in `$HOME/mnt/ChatJoy_Image_Generator` for today's entry (the one whose fire time matches this run; `bash scripts/claude-wake.sh list`), so the PC can sleep. Never add, cancel or change other entries.
+The owner's laptop sleeps between runs. Each run has a pre-registered Claude Wake entry (Framegrid repo `scripts/claude-wake.sh`; see `ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md`). It wakes the PC 5 min before the run. **The PC is force-slept 90 min after the run's start time** (scripts/windows/sleep-schedule.ps1), so commit and push after every finished piece and keep HANDOVER.md current; the session can be cut off then. **When you finish, run `bash scripts/claude-wake.sh done <id>`** in `$HOME/mnt/ChatJoy_Image_Generator` for today's entry (the one whose fire time matches this run; `bash scripts/claude-wake.sh list`), so the PC can sleep. Never add, cancel or change other entries.
 - Commit identity: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
 
 ## Scope and use of the session (owner's explicit requirements)

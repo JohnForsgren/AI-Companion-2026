@@ -109,7 +109,10 @@ class DriveStorage {
 
   /** Load all projects (one list call + one read per project). Cached; call with fresh=true to reload. */
   async _load(fresh = false) {
-    if (this.projects && !fresh) return this.projects;
+    // A fresh listing at most every LIST_TTL_MS: the router lists projects on every message, and each
+    // project costs a Drive download. Our own writes update the cache directly; other devices' changes
+    // show up within the TTL.
+    if (this.projects && (!fresh || Date.now() - this.loadedAt < DriveStorage.LIST_TTL_MS)) return this.projects;
     await this._root();
     const metas = await this._list(`appProperties has { key='aicKind' and value='project' }`);
     const map = new Map();
@@ -122,12 +125,13 @@ class DriveStorage {
       }
     }
     this.projects = map;
+    this.loadedAt = Date.now();
     return map;
   }
 
   async _entry(pid) {
     let e = (await this._load()).get(pid);
-    if (!e) e = (await this._load(true)).get(pid); // maybe created from another device
+    if (!e) { this.loadedAt = 0; e = (await this._load(true)).get(pid); } // maybe created on another device
     if (!e) throw httpError(`Project not found: ${pid}`, 404);
     return e;
   }
@@ -143,7 +147,9 @@ class DriveStorage {
   }
 
   async hasProject(pid) {
-    return (await this._load()).has(pid) || (await this._load(true)).has(pid);
+    if ((await this._load()).has(pid)) return true;
+    this.loadedAt = 0; // not known locally: check Drive for real (may be new from another device)
+    return (await this._load(true)).has(pid);
   }
 
   async getProject(pid) {
@@ -156,6 +162,7 @@ class DriveStorage {
 
   async _createProject({ name, description = '' }) {
     if (!String(name || '').trim()) throw httpError('Project name required', 400);
+    this.loadedAt = 0;
     const map = await this._load(true);
     const base = slugify(name);
     let id = base;
@@ -300,5 +307,7 @@ class DriveStorage {
   getConversation(sessionId) { return this.local.getConversation(sessionId); }
   appendConversation(sessionId, turn, keep) { return this.local.appendConversation(sessionId, turn, keep); }
 }
+
+DriveStorage.LIST_TTL_MS = 30 * 1000;
 
 module.exports = { DriveStorage };

@@ -18,7 +18,7 @@ Durable learnings that are not needed every session. Add new entries at the top 
 ## 2026-12-07: Drive storage design
 - **Markdown files, not Google Docs.** Exact round-trip of our section format, readable in Drive, no conversion loss. A Google Doc export can come later.
 - Drive objects are found by `appProperties` (aicRoot / aicKind=project / aicDoc / aicHist), never by name, so renames in Drive don't break anything. drive.file only sees app-created files, which is exactly what we query.
-- `project.json` per project folder holds metadata + docId→fileId. Documents are always read fresh (the user may edit the .md in Drive).
+- `project.json` per project folder holds metadata + docId→fileId. The project listing is cached for 30 s (`DriveStorage.LIST_TTL_MS`); unknown project ids force a real reload (another device may have created it). Documents are always read fresh (the user may edit the .md in Drive).
 - Transcripts and conversations stay in LocalStorage even in Drive mode (safety copy, works when Drive is down).
 - The OAuth callback is the only non-API route; it's protected by a single-use `state` (10 min), not the app token (it's a top-level navigation from Google). Errors redirect back to `/?drive_error=…`.
 - Google "Testing" apps may force reconnection about weekly; publishing a drive.file-only app shouldn't need verification (told the owner to double-check).

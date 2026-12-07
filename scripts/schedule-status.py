@@ -56,6 +56,9 @@ def main():
         fire = parse(e.get('fireAt'))
         lead = int(e.get('wakeLeadMinutes') or 5)
         until = parse(e.get('keepAwakeUntil'))
+        # Forced sleep (scripts/windows/sleep-schedule.ps1) runs 90 min after each run starts.
+        if fire and until:
+            until = min(until, fire + timedelta(minutes=90))
         w = status.get(e.get('id'), {})
         st = e.get('status', 'pending')
         if st == 'done':
@@ -93,7 +96,7 @@ tr.done td{{color:#2a7a2a}}tr.cancelled td{{color:#999;text-decoration:line-thro
 <div class="box"><b>How to control it</b><ul>
 <li><b>Pause or stop all runs:</b> Claude app, under Scheduled tasks → "AI Companion: build session every 5h" → pause or delete. (The laptop would still wake at the times above; ask Claude to cancel the wake entries too.)</li>
 <li><b>Skip one run or change times:</b> tell Claude, e.g. "cancel the AI Companion run on Tue 12:31". It cancels the wake entry with <code>scripts/claude-wake.sh cancel &lt;id&gt;</code> in the Framegrid repo.</li>
-<li><b>Laptop sleeps early:</b> each session marks its entry done when finished; Windows then sleeps within a few minutes if nobody uses the PC. At the latest it sleeps at the time in column 3.</li>
+<li><b>Laptop sleep:</b> a forced sleep runs 90 min after each run starts (scripts/windows/sleep-schedule.ps1; skipped if someone used the PC in the last 5 min). It may sleep earlier if the run finishes and Windows idles.</li>
 <li><b>Live Windows view:</b> in PowerShell, from the Framegrid repo: <code>.\\tools\\Claude-Wake\\ClaudeWake.ps1 -Mode Status</code></li>
 <li>Keep the laptop <b>plugged in</b> (wake timers are off on battery) and the Claude app open.</li></ul></div>
 <p style="color:#888;font-size:12px">Source: Claude Wake ({html.escape(CLAUDE_DIR)}). Background: tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md.</p>
