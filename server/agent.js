@@ -144,10 +144,11 @@ function createAgent({ storage, llm, config }) {
     return out;
   }
 
-  async function compileInto(project, docId, text, conv, sectionHints) {
+  async function compileInto(project, docId, text, conv, sectionHints, otherTargets = []) {
     const { meta, content } = await storage.getDoc(project.id, docId);
     const view = contextView(content, maxChars, sectionHints || []);
-    const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
+    const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts (if a point belongs in both, keep it in both).\n` : '';
+    const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
     // The model call takes seconds. If the document changed meanwhile from outside this process (the MCP
     // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
@@ -288,7 +289,8 @@ function createAgent({ storage, llm, config }) {
       for (const t of targets) {
         try {
           // Read → compile → write must not interleave with another message editing the same doc.
-          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints));
+          const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean);
+          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles));
           result.edits.push(...r.applied);
           // Undo = restore the version saved before this message's FIRST change to the doc.
           result.undo = result.undo || {};

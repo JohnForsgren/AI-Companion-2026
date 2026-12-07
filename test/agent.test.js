@@ -660,3 +660,19 @@ test('answers get a second look: related sections from documents the router did 
   const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'What did I say about the tolls?', sessionId: 's-rel', projectId: p.id });
   assert.equal(r.reply, 'Tolls are paid in salt.');
 });
+
+test('a message routed to several documents: each compile call knows the others', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Saga' });
+  const a = storage.createDoc(p.id, { title: 'Characters' });
+  const b = storage.createDoc(p.id, { title: 'World' });
+  const users = [];
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: a.id }, { docId: b.id }] },
+    compile: (user) => { users.push(user); return { edits: [], docSummary: '' }; },
+    ack: { reply: 'ok' },
+  });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'jessica is brave and salt is money', sessionId: 's-multi', projectId: p.id });
+  assert.match(users[0], /also being compiled into: World\. Write here only what belongs in "Characters"/);
+  assert.match(users[1], /also being compiled into: Characters\. Write here only what belongs in "World"/);
+});
