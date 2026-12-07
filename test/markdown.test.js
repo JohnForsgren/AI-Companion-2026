@@ -90,3 +90,13 @@ test('setItemPriority sets, changes and clears markers on the right item only', 
   assert.throws(() => setItemPriority(IDEAS, 'Places', 'Not there', 'high'), /not found/);
   assert.throws(() => setItemPriority(IDEAS, 'Places', 'Oktoberfest', 'urgent'), /prio must be/);
 });
+
+const { moveSections } = require('../server/markdown');
+test('moveSections moves sections verbatim and merges into an existing heading', () => {
+  const from = '# Overview\n\n## Vision\n\nTalk anywhere.\n\n## Marketing\n\n- Instagram\n- Boomers\n';
+  const to = '# Marketing\n\n## Marketing\n\n- TikTok later\n';
+  const r = moveSections(from, to, ['marketing', 'Not there']);
+  assert.deepEqual(r.moved, ['Marketing']);
+  assert.equal(r.from, '# Overview\n\n## Vision\n\nTalk anywhere.\n');
+  assert.equal(r.to, '# Marketing\n\n## Marketing\n\n- TikTok later\n\n- Instagram\n- Boomers\n');
+});

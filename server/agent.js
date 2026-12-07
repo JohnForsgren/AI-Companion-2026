@@ -7,7 +7,7 @@
 //   4. Save the conversation turn.
 
 const prompts = require('./prompts');
-const { applyEdit, contextView, setItemPriority } = require('./markdown');
+const { applyEdit, contextView, setItemPriority, moveSections } = require('./markdown');
 const { createLocks } = require('./lock');
 
 const MAX_TARGETS = 3;
@@ -212,6 +212,42 @@ function createAgent({ storage, llm, config }) {
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];
   }
 
+  /** Move whole sections between documents, verbatim (router names source, sections and destination). */
+  async function moveContent(project, decision, result) {
+    const src = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+    const headings = (decision.sectionHints || []).filter(Boolean);
+    const dest = decision.moveTo || {};
+    if (!src || !headings.length || !(dest.docId || dest.newDocTitle)) {
+      result.reply = 'I couldn\'t tell exactly what to move where. Say which section, from which document, to which document.';
+      return;
+    }
+    const destId = await withLock('__structure__', async () => {
+      if (dest.docId && project.docs.some((d) => d.id === dest.docId)) return dest.docId;
+      const title = dest.newDocTitle || dest.docId;
+      const existing = (await storage.listDocs(project.id)).find((d) => d.title.toLowerCase() === String(title).toLowerCase());
+      return (existing || (await storage.createDoc(project.id, { title }))).id;
+    });
+    if (destId === src.docId) { result.reply = 'That content is already in that document.'; return; }
+    // Lock both docs in a fixed order to avoid deadlocks with concurrent moves.
+    const [a, b] = [src.docId, destId].sort();
+    await withLock(`${project.id}/${a}`, () => withLock(`${project.id}/${b}`, async () => {
+      const from = await storage.getDoc(project.id, src.docId);
+      const to = await storage.getDoc(project.id, destId);
+      const r = moveSections(from.content, to.content, headings);
+      if (!r.moved.length) {
+        result.reply = `I didn't find ${headings.map((h) => `"${h}"`).join(', ')} in ${from.meta.title}.`;
+        return;
+      }
+      // Write the destination first: if anything fails in between, content is duplicated, never lost.
+      const savedTo = await storage.saveDoc(project.id, destId, r.to);
+      const savedFrom = await storage.saveDoc(project.id, src.docId, r.from);
+      result.undo = { [destId]: savedTo.savedVersion, [src.docId]: savedFrom.savedVersion };
+      for (const h of r.moved) result.edits.push({ docId: destId, docTitle: to.meta.title, op: 'move', heading: h });
+      result.focusDocId = destId;
+      result.reply = `Moved ${r.moved.map((h) => `"${h}"`).join(', ')} from ${from.meta.title} to ${to.meta.title}.`;
+    }));
+  }
+
   /** Build the Markdown body of one meeting section from the MEETING prompt's JSON (deterministic). */
   function meetingMarkdown(m) {
     const list = (xs) => (xs || []).map((x) => String(x).trim()).filter(Boolean);
@@ -264,7 +300,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
@@ -273,6 +309,8 @@ function createAgent({ storage, llm, config }) {
     if (mode === 'meeting' && project) {
       result.intent = 'meeting';
       await handleMeeting({ text, project, conv, result });
+    } else if (intent === 'move' && project) {
+      await moveContent(project, decision, result);
     } else if (intent === 'reorganize' && project) {
       const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
       const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : null;

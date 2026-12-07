@@ -25,3 +25,4 @@
 - (cont.) Hold-to-talk (pointer + Space bar, tap flow unchanged); answer context includes recent verbatim project transcripts. 77/77 tests; all 3 browser checks pass.
 - (cont.) Inbox project for content with no project; unsent typed/transcribed messages persisted in localStorage and re-offered after reload. 78/78 tests; browser check OK.
 - (cont.) Tidy up / reorganize: REORGANIZE prompt, coverage check (old body words vs whole new doc), API + voice intent + button, undoable. 81/81 tests; browser check OK.
+- (cont.) Voice "move" intent: verbatim section move between docs (moveSections), destination written first, both undoable; README usage list updated. 84/84 tests.

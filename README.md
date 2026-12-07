@@ -21,7 +21,9 @@ No `npm install` is needed: there are no dependencies.
 - Each document keeps its previous versions in `data/projects/<project>/history/`.
 - Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled; "read replies aloud" makes it hands-free.
 - ✎ next to the project name: standing instructions for that project (e.g. "act as a strict story editor").
-- Say "open the character sheet" or "switch to DesignJoy" to navigate by voice.
+- By voice: "open the character sheet", "switch to DesignJoy", "tidy up the character sheet", "move the marketing part to its own document", "where were we?".
+- **Meeting mode** (switch next to the mic): a recorded discussion becomes dated meeting notes with decisions and action items.
+- **Check completeness** compares everything you said with the documents and offers to add what's missing. **Cards** shows list items as cards you can prioritise. **Search** finds anything in documents and in your own words.
 
 ## Plugin mode: use your documents from Claude Desktop (MCP)
 `server/mcp.js` is an MCP server. With it, Claude Desktop (or another MCP app) can list, read, search and write your AI Companion projects, using the same documents as the app (local or Google Drive, per `.env`). Claude does the thinking; no OpenAI key is needed, except for the optional `compile_speech` tool.

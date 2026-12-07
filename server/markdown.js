@@ -169,4 +169,22 @@ function setItemPriority(markdown, section, itemText, prio) {
   return serializeDoc(doc);
 }
 
-module.exports = { parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading, listItems, setItemPriority };
+/**
+ * Move whole sections (by heading) from one document to another, verbatim. If the destination already has
+ * a section with that heading, the moved body is appended to it. Returns { from, to, moved: [headings] }.
+ */
+function moveSections(fromMd, toMd, headings) {
+  const src = parseDoc(fromMd);
+  let to = toMd;
+  const moved = [];
+  for (const h of headings) {
+    const i = findSection(src, h);
+    if (i === -1) continue;
+    const [sec] = src.sections.splice(i, 1);
+    to = applyEdit(to, { op: 'append', heading: sec.heading, content: sec.body || '(empty section)' }).markdown;
+    moved.push(sec.heading);
+  }
+  return { from: serializeDoc(src), to, moved };
+}
+
+module.exports = { parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading, listItems, setItemPriority, moveSections };

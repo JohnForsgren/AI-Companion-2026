@@ -7,9 +7,10 @@ const ROUTER = `You are the routing step of a voice-first project companion. The
 Return ONLY a JSON object:
 {
   "project": { "action": "use" | "create" | "none", "id": "<existing project id when action=use>", "name": "<name when action=create>", "description": "<one line when action=create>" },
-  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize",
+  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move",
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
+  "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | null,
   "reason": "<one short sentence>"
 }
 
@@ -19,6 +20,7 @@ Rules:
 - intent "show": the user asks to see something on screen ("show me the main features as a list").
 - intent "navigate": the user only wants to open or switch to a project/document/section ("open the character sheet", "switch to DesignJoy", "go to the marketing doc"), with no new content. Put the document in targets and the section in sectionHints.
 - intent "reorganize": the user asks to tidy up, clean up, restructure or reorganize a document ("clean up the character sheet"). Put that document in targets.
+- intent "move": the user wants existing content moved to another document ("move the marketing part from the overview to a new marketing doc"). targets = the SOURCE document, sectionHints = the exact existing section headings to move (from the listed sections), moveTo = destination.
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
 - Targets (capture only; may be empty for other intents): pick the 1-3 most relevant existing documents by title and summary. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview" or the topic). Prefer adding to existing documents over creating many small ones.

@@ -49,6 +49,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Import from Google Drive via the Picker (per-file access) once Drive is connected
 
 ## M3: Big projects and smoother voice navigation
+- [x] Move sections between documents by voice ("move the marketing part to its own doc"): verbatim cut/paste, destination written first (worst case duplicated, never lost), both docs undoable
 - [x] Tidy up / reorganize a document (button or voice: "clean up the character sheet"): saved only if ≥97% of the old body's distinct content words survive (old headings may be renamed; content may move into headings); undoable
 - [x] Answers see the user's recent verbatim words in the project ("where were we?", "what did I say last time about…")
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript

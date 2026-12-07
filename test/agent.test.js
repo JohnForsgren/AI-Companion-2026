@@ -458,3 +458,28 @@ test('voice: "tidy up the character sheet" runs reorganize via the router', asyn
   assert.ok(r.undo[d.id]);
   assert.match(storage.getDoc(p.id, d.id).content, /## Background/);
 });
+
+test('voice move: sections go verbatim to a (new) document; both docs undoable', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const ov = storage.createDoc(p.id, { title: 'Overview', content: '# Overview\n\n## Vision\n\nTalk anywhere.\n\n## Marketing\n\n- Instagram first\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'move', targets: [{ docId: ov.id }], sectionHints: ['Marketing'], moveTo: { newDocTitle: 'Marketing' } } });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'move the marketing part to its own doc', sessionId: 's-move', projectId: p.id });
+  assert.match(r.reply, /Moved "Marketing" from Overview to Marketing/);
+  assert.equal(llm.calls.length, 1, 'no LLM rewriting, only routing');
+  const mk = storage.listDocs(p.id).find((d) => d.title === 'Marketing');
+  assert.match(storage.getDoc(p.id, mk.id).content, /## Marketing\n\n- Instagram first/);
+  assert.doesNotMatch(storage.getDoc(p.id, ov.id).content, /Instagram/);
+  storage.restoreVersion(p.id, ov.id, r.undo[ov.id]);
+  assert.match(storage.getDoc(p.id, ov.id).content, /Instagram first/);
+});
+
+test('voice move with unclear instructions changes nothing and asks', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'X' });
+  const d = storage.createDoc(p.id, { title: 'A', content: '# A\n\n## S\n\nx\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'move', targets: [{ docId: d.id }], sectionHints: [], moveTo: null } });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'move it', sessionId: 's-move2', projectId: p.id });
+  assert.match(r.reply, /couldn't tell exactly/);
+  assert.equal(storage.listHistory(p.id, d.id).length, 0);
+});
