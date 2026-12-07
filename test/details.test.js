@@ -109,3 +109,9 @@ test('detail guard: still missing (or repair failed) → reported with the verba
   assert.equal(r.possiblyMissing[0].docId, t.doc.id);
   assert.equal(r.reply, 'ok', 'the message itself still succeeds');
 });
+
+test('missingDetails: times and dates written in another format still count', () => {
+  const d = keyDetails('We meet at 10:30 on the 14th, budget 2.5 million.');
+  assert.deepEqual(missingDetails(d, 'Meeting 10.30 on the 14th; budget 2,5 million.'), []);
+  assert.deepEqual(missingDetails(keyDetails('The room fits 120 people.'), 'Room for 1200 people.').map((x) => x.value), ['120']);
+});

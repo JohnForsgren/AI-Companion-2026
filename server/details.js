@@ -75,7 +75,9 @@ function missingDetails(details, docText) {
   const lower = String(docText).toLowerCase();
   const nums = new Set(numbersIn(docText).map(normNumber));
   // A multi-word name counts as present when each of its words is (word order and inflection may differ).
-  return details.filter((d) => (d.kind === 'number' ? !nums.has(normNumber(d.value)) : !d.value.split(' ').every((w) => lower.includes(nameStem(w)))));
+  // A number also counts when its digits stand alone anywhere ("10:30" said, "10.30" written).
+  const digitsAlone = (n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(docText);
+  return details.filter((d) => (d.kind === 'number' ? !(nums.has(normNumber(d.value)) || digitsAlone(normNumber(d.value))) : !d.value.split(' ').every((w) => lower.includes(nameStem(w)))));
 }
 
 module.exports = { keyDetails, missingDetails, stripPartMarker, nameStem };
