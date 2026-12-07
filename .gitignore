@@ -3,3 +3,4 @@ data/
 node_modules/
 *.tmp
 .DS_Store
+SCHEDULE.html
