@@ -1,0 +1,12 @@
+{
+  "name": "ai-companion",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Voice-first project companion: talk, and the agent compiles what you say into structured documents.",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=18" }
+}

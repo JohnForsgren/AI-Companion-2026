@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1b1d23">
+  <title>AI Companion</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong class="brand">AI Companion</strong>
+    <label class="project-pick">
+      <span class="sr">Project</span>
+      <select id="projectSelect" title="Project. 'Auto' lets the agent decide from what you say."></select>
+    </label>
+    <button id="toggleScreen" class="icon-btn" title="Show/hide the screen panel" aria-label="Toggle screen panel">▤</button>
+    <button id="openSettings" class="icon-btn" title="Settings" aria-label="Settings">⚙</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <main class="layout">
+    <section class="conversation" aria-label="Conversation">
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="empty-hint" id="emptyHint">
+          <p><b>Talk about any project.</b> Tap the mic, speak as long as you want (pause any time), then tap <b>Done</b>.</p>
+          <p>Try: <i>"New project: my fantasy story. Jessica is the main character, she grew up in Great Britain…"</i></p>
+          <p>Later: <i>"Show me Jessica's main traits"</i> or <i>"On the character sheet, add that…"</i></p>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div id="recBar" class="rec-bar" hidden>
+          <span class="rec-dot" id="recDot"></span>
+          <span id="recStatus">Recording</span>
+          <span id="recTime" class="rec-time">0:00</span>
+          <span class="spacer"></span>
+          <button id="pauseBtn" class="btn">Pause</button>
+          <button id="cancelRecBtn" class="btn ghost">Discard</button>
+          <button id="doneBtn" class="btn primary">Done</button>
+        </div>
+        <div class="input-row">
+          <textarea id="textInput" rows="1" placeholder="Type, or tap the mic and talk…"></textarea>
+          <button id="sendBtn" class="btn primary" title="Send (Ctrl+Enter)">Send</button>
+          <button id="micBtn" class="mic-btn" title="Start talking" aria-label="Start recording">
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <aside id="screen" class="screen" aria-label="Screen">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="doc" role="tab">Document</button>
+        <button class="tab" data-tab="shown" role="tab">Shown</button>
+        <button class="tab" data-tab="transcripts" role="tab">Transcripts</button>
+      </nav>
+      <div class="tab-body" data-body="doc">
+        <div class="doc-bar">
+          <select id="docSelect" title="Document"></select>
+          <button id="editDocBtn" class="btn ghost small" hidden>Edit</button>
+        </div>
+        <div id="docView" class="md"></div>
+        <div id="docEditor" hidden>
+          <textarea id="docEditText" class="doc-edit"></textarea>
+          <div class="row-end"><button id="cancelEditBtn" class="btn ghost small">Cancel</button><button id="saveEditBtn" class="btn primary small">Save</button></div>
+        </div>
+      </div>
+      <div class="tab-body" data-body="shown" hidden>
+        <div id="shownView" class="md"><p class="muted">Ask "show me …" and the answer appears here.</p></div>
+      </div>
+      <div class="tab-body" data-body="transcripts" hidden>
+        <p class="muted small">Everything you said, word for word. Never edited.</p>
+        <div id="transcriptView" class="transcripts"></div>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="settings">
+    <form method="dialog" class="settings-form">
+      <h2>Settings</h2>
+      <label>Access token <small>(only needed if the server has APP_TOKEN set)</small>
+        <input id="tokenInput" type="password" autocomplete="off">
+      </label>
+      <label class="check"><input id="reviewInput" type="checkbox"> Let me review the transcript before it is sent</label>
+      <p id="serverInfo" class="muted small"></p>
+      <div class="row-end"><button class="btn primary" value="ok">Close</button></div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "AI Companion",
+  "short_name": "Companion",
+  "description": "Talk about your projects; the agent compiles what you say into structured documents.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#15171c",
+  "theme_color": "#1b1d23",
+  "icons": [
+    { "src": "/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

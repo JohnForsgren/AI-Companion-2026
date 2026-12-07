@@ -1,0 +1,57 @@
+# AI Companion — agent entry point
+
+Read this file first in every session. It says what to read, how to work and how to hand over.
+
+## Read order (every session)
+1. `HANDOVER.md`: current state, what the last session did, and **the goals for the next 1–3 sessions**. This is the most important file.
+2. `docs/VISION.md`: long-term product vision and requirements. Re-read "Established requirements" before changing product behaviour.
+3. `docs/ROADMAP.md`: milestones and acceptance criteria.
+4. `docs/QUESTIONS.md`: open questions for the owner. He answers inline, so check for new answers.
+
+Read only when relevant:
+- `docs/INSIGHTS.md`: technical learnings, gotchas, API details, decisions and their reasons.
+- `docs/SESSION_LOG.md`: append-only history of sessions.
+
+## Source of truth for the product
+The owner's original specs are in Google Drive, in the folder "2026 idea: AI Companion [Build up a project by just talking to an Agent]":
+- "AI Companion [Build up a project by just talking to an Agent]" (Google Doc, id `10-VBPBjhqe_rMeTtidKR7sb8eyVQdfSjcmjrB1JmzbY`)
+- "Product Requirements & Vision Specification.md" (id `1RbHy-GIbrbqTyCYp8gLfwUALGLBIZuMr`)
+- "Comprehensive Application Requirements & Concept Compilation.md" (id `1X9wKLD5pYc6ON6JtI5wugurpicW4TVI_`)
+
+`docs/VISION.md` condenses these faithfully. If they disagree, the Drive docs win. Never edit the Drive docs.
+
+## Owner's working style (important)
+- The owner (John) has very little time. He wants the agent to **drive the project itself** and ask only a few high-value questions. Put questions in `docs/QUESTIONS.md` and keep working on something else; never block a whole session on a question.
+- **Do not rush.** He explicitly dislikes agents that "finish" big projects with half-done features. Finish one feature properly (tested, handles errors, documented) rather than scaffolding five.
+- Focus: **voice-to-text + agentic discussion + compiling speech into structured documents**. Not in focus now: web-search agent swarms, fancy UI, non-tech-savvy consumers.
+- "Compile" (Swedish *sammanställa*) is not "summarize". The compile step must never cut content, invent ideas or reword away the user's voice. See VISION.md §3.
+
+## Tech
+- Zero-dependency Node.js (>=18) server in `server/`, vanilla-JS PWA in `public/`. Add npm dependencies only when they clearly pay off: the code runs on Windows and in sandboxes with restricted networks.
+- Tests: `npm test` (`node --test`). OpenAI is always mocked in tests. Run tests before every handover.
+- Secrets live in `.env` (gitignored; never print or commit it). `.env.example` documents the keys.
+- Data lives in `data/` (gitignored). Raw transcripts are always kept (append-only JSONL), separate from the compiled documents.
+
+## Git (deploy key, same pattern as the owner's Framegrid repo)
+- Remote: `git@github.com:JohnForsgren/AI-Companion-2026.git`, branch `main`. This is a solo project, so committing to `main` is fine. Never force-push.
+- The deploy key (write access) is in the owner's folder at `.git/claude/deploy_key`, with `.git/claude/known_hosts`. Never print it or copy it into the repo.
+- Device shell setup:
+  `mkdir -p ~/.ssh && cp "$HOME/mnt/AI Companion Plugin [2026 App]/.git/claude/deploy_key" ~/.ssh/claude_deploy && chmod 600 ~/.ssh/claude_deploy && cp "$HOME/mnt/AI Companion Plugin [2026 App]/.git/claude/known_hosts" ~/.ssh/known_hosts && git config --global --add safe.directory '*'`
+  Then: `export GIT_SSH_COMMAND="ssh -i ~/.ssh/claude_deploy -o IdentitiesOnly=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts"`
+- **Unattended sessions:** deleting files in the owner's folder requires a per-session approval that nobody is there to give, and git needs deletes for its lock files. So clone into the device shell's own home (`git clone git@github.com:JohnForsgren/AI-Companion-2026.git ~/work/ai-companion`), work and commit there, push, and then copy changed files into the owner's folder with `rsync -a --exclude .git --exclude node_modules --exclude data --exclude .env ~/work/ai-companion/ "$HOME/mnt/AI Companion Plugin [2026 App]/"`. Do not run git commands inside the owner's folder unless deletion was approved in that session.
+- Commit identity: `git -c user.name=Claude -c user.email=noreply@anthropic.com commit ...`
+
+## Session protocol
+1. Read as above. Run `git log --oneline -10`.
+2. Take the top item in HANDOVER.md "Next session goals" and work on it until it is done or the session runs low.
+3. Hand over **well before** context or usage runs out:
+   - Update `HANDOVER.md` (state, what you did, next 1–3 session goals, known problems).
+   - Append a short entry to `docs/SESSION_LOG.md` (date/time, what changed, test status).
+   - Add durable learnings to `docs/INSIGHTS.md`.
+   - Commit, push, then sync to the owner's folder.
+
+## Hard limits for unattended sessions
+- Don't spend money, buy credits, create paid cloud resources or change billing.
+- Don't send messages or emails on the owner's behalf, and don't publish anything publicly.
+- Don't enter or ask for passwords. The owner puts the OpenAI key in `.env` himself.
+- Don't change the owner's other projects (e.g. ChatJoy/Framegrid, the RPA tool).

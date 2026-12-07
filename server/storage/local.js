@@ -1,0 +1,197 @@
+'use strict';
+// Local filesystem storage. Layout (under dataDir):
+//   projects/<projectId>/project.json            { id, name, description, createdAt, updatedAt, docs: [{id,title,summary,updatedAt}] }
+//   projects/<projectId>/docs/<docId>.md         compiled document (Markdown)
+//   projects/<projectId>/history/<docId>/<ts>.md previous version, saved before every change
+//   projects/<projectId>/transcripts/<date>.jsonl raw transcripts, append-only (never edited)
+//   transcripts/<date>.jsonl                      raw transcripts not yet tied to a project
+//   conversations/<sessionId>.json                recent chat turns per client session
+// Same interface will be implemented by a Google Drive adapter (Milestone 2).
+
+const fs = require('fs');
+const path = require('path');
+
+function slugify(s) {
+  const slug = String(s || '')
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 48);
+  return slug || 'item';
+}
+
+function writeFileAtomic(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmp, data);
+  fs.renameSync(tmp, file);
+}
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch (e) {
+    if (e.code === 'ENOENT') return fallback;
+    throw e;
+  }
+}
+
+function safeId(id) {
+  if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(String(id || ''))) throw Object.assign(new Error(`Invalid id: ${id}`), { status: 400 });
+  return id;
+}
+
+function stamp(date = new Date()) {
+  return date.toISOString().replace(/[:.]/g, '-');
+}
+
+class LocalStorage {
+  constructor(dataDir) {
+    this.dir = dataDir;
+    fs.mkdirSync(path.join(dataDir, 'projects'), { recursive: true });
+  }
+
+  _pdir(pid) {
+    return path.join(this.dir, 'projects', safeId(pid));
+  }
+
+  listProjects() {
+    const root = path.join(this.dir, 'projects');
+    return fs
+      .readdirSync(root, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => readJson(path.join(root, d.name, 'project.json'), null))
+      .filter(Boolean)
+      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  }
+
+  getProject(pid) {
+    const p = readJson(path.join(this._pdir(pid), 'project.json'), null);
+    if (!p) throw Object.assign(new Error(`Project not found: ${pid}`), { status: 404 });
+    return p;
+  }
+
+  hasProject(pid) {
+    try {
+      return fs.existsSync(path.join(this._pdir(pid), 'project.json'));
+    } catch {
+      return false;
+    }
+  }
+
+  _saveProject(p) {
+    p.updatedAt = new Date().toISOString();
+    writeFileAtomic(path.join(this._pdir(p.id), 'project.json'), JSON.stringify(p, null, 2));
+    return p;
+  }
+
+  createProject({ name, description = '' }) {
+    if (!String(name || '').trim()) throw Object.assign(new Error('Project name required'), { status: 400 });
+    const base = slugify(name);
+    let id = base;
+    for (let i = 2; this.hasProject(id); i++) id = `${base}-${i}`;
+    const now = new Date().toISOString();
+    return this._saveProject({ id, name: name.trim(), description, createdAt: now, updatedAt: now, docs: [] });
+  }
+
+  updateProject(pid, patch) {
+    const p = this.getProject(pid);
+    if (patch.name) p.name = String(patch.name).trim();
+    if (patch.description !== undefined) p.description = String(patch.description);
+    return this._saveProject(p);
+  }
+
+  listDocs(pid) {
+    return this.getProject(pid).docs;
+  }
+
+  createDoc(pid, { title, summary = '', content }) {
+    if (!String(title || '').trim()) throw Object.assign(new Error('Document title required'), { status: 400 });
+    const p = this.getProject(pid);
+    const base = slugify(title);
+    let id = base;
+    for (let i = 2; p.docs.some((d) => d.id === id); i++) id = `${base}-${i}`;
+    const now = new Date().toISOString();
+    const meta = { id, title: title.trim(), summary, createdAt: now, updatedAt: now };
+    p.docs.push(meta);
+    writeFileAtomic(path.join(this._pdir(pid), 'docs', `${id}.md`), content || `# ${meta.title}\n`);
+    this._saveProject(p);
+    return meta;
+  }
+
+  getDoc(pid, docId) {
+    const p = this.getProject(pid);
+    const meta = p.docs.find((d) => d.id === docId);
+    if (!meta) throw Object.assign(new Error(`Document not found: ${docId}`), { status: 404 });
+    const content = fs.readFileSync(path.join(this._pdir(pid), 'docs', `${safeId(docId)}.md`), 'utf8');
+    return { meta, content };
+  }
+
+  /** Save a new version; the previous version is kept in history/ first. */
+  saveDoc(pid, docId, content, { summary } = {}) {
+    const p = this.getProject(pid);
+    const meta = p.docs.find((d) => d.id === docId);
+    if (!meta) throw Object.assign(new Error(`Document not found: ${docId}`), { status: 404 });
+    const file = path.join(this._pdir(pid), 'docs', `${safeId(docId)}.md`);
+    if (fs.existsSync(file)) {
+      const prev = fs.readFileSync(file, 'utf8');
+      if (prev === content && summary === undefined) return meta;
+      writeFileAtomic(path.join(this._pdir(pid), 'history', docId, `${stamp()}.md`), prev);
+    }
+    writeFileAtomic(file, content);
+    meta.updatedAt = new Date().toISOString();
+    if (summary !== undefined && summary !== null) meta.summary = String(summary);
+    this._saveProject(p);
+    return meta;
+  }
+
+  listHistory(pid, docId) {
+    const dir = path.join(this._pdir(pid), 'history', safeId(docId));
+    if (!fs.existsSync(dir)) return [];
+    return fs.readdirSync(dir).filter((f) => f.endsWith('.md')).sort().reverse();
+  }
+
+  /** Raw transcripts are append-only. pid may be null (not yet assigned to a project). */
+  appendTranscript(pid, entry) {
+    const now = new Date();
+    const record = { ts: now.toISOString(), ...entry };
+    const dir = pid ? path.join(this._pdir(pid), 'transcripts') : path.join(this.dir, 'transcripts');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, `${now.toISOString().slice(0, 10)}.jsonl`), JSON.stringify(record) + '\n');
+    return record;
+  }
+
+  listTranscripts(pid, limit = 200) {
+    const dir = pid ? path.join(this._pdir(pid), 'transcripts') : path.join(this.dir, 'transcripts');
+    if (!fs.existsSync(dir)) return [];
+    const out = [];
+    for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.jsonl')).sort().reverse()) {
+      const lines = fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).reverse();
+      for (const l of lines) {
+        try {
+          out.push(JSON.parse(l));
+        } catch {
+          /* skip corrupt line */
+        }
+        if (out.length >= limit) return out;
+      }
+    }
+    return out;
+  }
+
+  getConversation(sessionId) {
+    return readJson(path.join(this.dir, 'conversations', `${safeId(sessionId)}.json`), { sessionId, turns: [] });
+  }
+
+  appendConversation(sessionId, turn, keep = 40) {
+    const c = this.getConversation(sessionId);
+    c.turns.push({ ts: new Date().toISOString(), ...turn });
+    c.turns = c.turns.slice(-keep);
+    writeFileAtomic(path.join(this.dir, 'conversations', `${safeId(sessionId)}.json`), JSON.stringify(c, null, 2));
+    return c;
+  }
+}
+
+module.exports = { LocalStorage, slugify };

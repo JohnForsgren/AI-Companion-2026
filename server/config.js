@@ -1,0 +1,55 @@
+'use strict';
+// Loads configuration from environment variables and an optional .env file.
+// Zero dependencies: a tiny .env parser (KEY=VALUE, # comments, optional quotes).
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function parseDotEnv(text) {
+  const out = {};
+  for (const rawLine of text.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq === -1) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+function loadConfig(overrides = {}) {
+  let fileEnv = {};
+  const envPath = path.join(ROOT, '.env');
+  if (fs.existsSync(envPath)) fileEnv = parseDotEnv(fs.readFileSync(envPath, 'utf8'));
+  // Real environment variables win over .env.
+  const env = { ...fileEnv, ...process.env, ...overrides };
+  return {
+    root: ROOT,
+    port: Number(env.PORT || 8787),
+    host: env.HOST || '127.0.0.1',
+    dataDir: path.resolve(ROOT, env.DATA_DIR || 'data'),
+    appToken: env.APP_TOKEN || '',
+    openai: {
+      apiKey: env.OPENAI_API_KEY || '',
+      baseUrl: (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
+      // Router/compile/answer model. Cheap + good at following JSON instructions.
+      chatModel: env.OPENAI_CHAT_MODEL || 'gpt-5-mini',
+      // Optional heavier model for answering questions / discussion. Defaults to chatModel.
+      answerModel: env.OPENAI_ANSWER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-5-mini',
+      transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-4o-transcribe',
+      // Optional ISO-639-1 hint, e.g. "sv" or "en". Empty = auto-detect.
+      transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
+    },
+    // Documents larger than this are sent to the compile step as outline + relevant sections only.
+    maxDocCharsInContext: Number(env.MAX_DOC_CHARS_IN_CONTEXT || 40000),
+  };
+}
+
+module.exports = { loadConfig, parseDotEnv, ROOT };

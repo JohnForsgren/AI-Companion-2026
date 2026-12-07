@@ -1,0 +1,135 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { LocalStorage } = require('../server/storage/local');
+const { createAgent } = require('../server/agent');
+const prompts = require('../server/prompts');
+
+function tmpStorage() {
+  return new LocalStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'aic-')));
+}
+
+/** Mock LLM: responds per system prompt with queued answers; records calls. */
+function mockLLM(handlers) {
+  const calls = [];
+  return {
+    calls,
+    configured: () => true,
+    async chatJSON({ system, user }) {
+      const kind = system === prompts.ROUTER ? 'router' : system === prompts.COMPILE ? 'compile' : system === prompts.ACK ? 'ack' : 'answer';
+      calls.push({ kind, user });
+      const h = handlers[kind];
+      if (typeof h === 'function') return h(user, calls);
+      if (h instanceof Error) throw h;
+      return h;
+    },
+  };
+}
+
+const config = { maxDocCharsInContext: 40000, openai: {} };
+
+test('capture creates project + doc, compiles content, keeps raw transcript', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({
+    router: { project: { action: 'create', name: 'Fantasy Story', description: 'A story' }, intent: 'capture', targets: [{ newDocTitle: 'Characters' }], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'Jessica', content: '- Grew up in Great Britain' }], docSummary: 'Characters of the story', notes: '' },
+    ack: { reply: 'Added to Characters › Jessica.' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'uh so Jessica, she grew up in Great Britain', sessionId: 's-1', source: 'voice' });
+
+  assert.equal(r.intent, 'capture');
+  assert.equal(r.projectName, 'Fantasy Story');
+  assert.equal(r.reply, 'Added to Characters › Jessica.');
+  assert.equal(r.edits.length, 1);
+  const { meta, content } = storage.getDoc(r.projectId, r.focusDocId);
+  assert.equal(meta.title, 'Characters');
+  assert.equal(meta.summary, 'Characters of the story');
+  assert.match(content, /## Jessica\n\n- Grew up in Great Britain/);
+  // raw transcript kept both globally and in the project, verbatim
+  assert.equal(storage.listTranscripts(null)[0].text, 'uh so Jessica, she grew up in Great Britain');
+  assert.equal(storage.listTranscripts(r.projectId)[0].text, 'uh so Jessica, she grew up in Great Britain');
+});
+
+test('routing to an existing project uses scoped context (only target doc sent to compile)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const mkt = storage.createDoc(p.id, { title: 'Marketing', content: '# Marketing\n\n## Channels\n\n- Instagram\n' });
+  storage.createDoc(p.id, { title: 'Tech', content: '# Tech\n\nSECRET-TECH-CONTENT\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: mkt.id }], sectionHints: ['Channels'] },
+    compile: { edits: [{ op: 'append', heading: 'Channels', content: '- TikTok' }], docSummary: 'Marketing channels', notes: '' },
+    ack: { reply: 'ok' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'For DesignJoy marketing, also TikTok', sessionId: 's-2' });
+  const compileCall = llm.calls.find((c) => c.kind === 'compile');
+  assert.match(compileCall.user, /Instagram/);
+  assert.doesNotMatch(compileCall.user, /SECRET-TECH-CONTENT/);
+  assert.match(storage.getDoc(p.id, mkt.id).content, /- Instagram\n\n- TikTok/);
+  assert.equal(r.projectId, p.id);
+  // previous version is kept in history
+  assert.equal(storage.listHistory(p.id, mkt.id).length, 1);
+});
+
+test('question intent answers from docs and returns a display, without editing', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- brave\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'show', targets: [{ docId: d.id }] },
+    answer: (user) => {
+      assert.match(user, /brave/);
+      return { reply: 'Jessica is brave.', display: { title: 'Jessica', markdown: '- brave' } };
+    },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'show me Jessica traits', sessionId: 's-3', projectId: p.id });
+  assert.equal(r.reply, 'Jessica is brave.');
+  assert.deepEqual(r.display, { title: 'Jessica', markdown: '- brave' });
+  assert.equal(r.edits.length, 0);
+  assert.equal(storage.listHistory(p.id, d.id).length, 0);
+});
+
+test('router failure still keeps the raw transcript', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({ router: new Error('OpenAI 500') });
+  const agent = createAgent({ storage, llm, config });
+  await assert.rejects(agent.handleMessage({ text: 'important idea', sessionId: 's-4' }), /OpenAI 500/);
+  assert.equal(storage.listTranscripts(null)[0].text, 'important idea');
+});
+
+test('capture with no usable targets falls back to a Notes doc (never drops content)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Work' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: 'does-not-exist' }] },
+    compile: { edits: [{ op: 'append', heading: 'Ideas', content: 'Weekly sync on Mondays' }], docSummary: 'Notes', notes: '' },
+    ack: new Error('ack failed'),
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'weekly sync on mondays', sessionId: 's-5', projectId: p.id });
+  const docs = storage.listDocs(p.id);
+  assert.equal(docs.length, 1);
+  assert.equal(docs[0].title, 'Notes');
+  assert.match(storage.getDoc(p.id, docs[0].id).content, /Weekly sync on Mondays/);
+  assert.match(r.reply, /Saved to Notes/); // deterministic fallback when the ack call fails
+});
+
+test('conversation turns are recorded and fed back as context', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] },
+    answer: { reply: 'Hi!', display: null },
+  });
+  const agent = createAgent({ storage, llm, config });
+  await agent.handleMessage({ text: 'hello there', sessionId: 's-6', projectId: p.id });
+  await agent.handleMessage({ text: 'second', sessionId: 's-6', projectId: p.id });
+  const routerCalls = llm.calls.filter((c) => c.kind === 'router');
+  assert.match(routerCalls[1].user, /USER: hello there\nASSISTANT: Hi!/);
+  assert.equal(storage.getConversation('s-6').turns.length, 4);
+});
