@@ -46,7 +46,7 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 
 ## Known issues / caveats
 - On a phone, the mic needs HTTPS (QUESTIONS Q2). PC/localhost works.
-- Default models changed on 2026-12-07 (gpt-5-mini shuts down 2026-12-11): chat **gpt-6.1-terra**, speech **gpt-transcribe**. Unverified against the owner's key; on the first real-key run, verify transcription fields (`languages[]`) and JSON mode (see INSIGHTS). TTS (gpt-4o-mini-tts) must be migrated before 2027-01-06.
+- Default models changed on 2026-12-07 (gpt-5-mini shuts down 2026-12-11): chat **gpt-6.1-terra**, speech **gpt-transcribe**. Unverified against the owner's key; on the first real-key run, verify transcription fields (`languages[]`) and JSON mode (see INSIGHTS). TTS (gpt-4o-mini-tts) shuts down 2027-01-06; the replacement is the Realtime API (different interface, not built). Since 2026-12-08 the app falls back to the device voice automatically, so spoken replies keep working either way.
 - The mock dev server (`scripts/dev-mock.js`) is for UI checks only; it doesn't exercise prompt quality.
 - `docs/preflight-check.md` in the owner's folder is an untracked report from the 2026-12-07 preflight; leave it.
 

@@ -9,5 +9,6 @@ Not part of `npm test`. Run them where Python Playwright + Chromium exist (the c
     python3 test/ui/unsent_text_check.py   # typed message: server error → offered after reload; unreachable → sent automatically
     python3 test/ui/missing_details_check.py  # detail guard notice + "add the original sentences"
     python3 test/ui/offline_outbox_check.py   # offline: text + recording queued, sent automatically when back online
+    python3 test/ui/voice_fallback_check.py    # spoken replies fall back to the device voice; device-voice setting
 
 `recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).

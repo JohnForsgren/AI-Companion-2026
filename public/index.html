@@ -112,7 +112,13 @@
         <input id="tokenInput" type="password" autocomplete="off">
       </label>
       <label class="check"><input id="reviewInput" type="checkbox"> Let me review the transcript before it is sent</label>
-      <label class="check"><input id="speakInput" type="checkbox"> Read replies aloud (hands-free; uses OpenAI text-to-speech)</label>
+      <label class="check"><input id="speakInput" type="checkbox"> Read replies aloud (hands-free)</label>
+      <label class="indent">Voice
+        <select id="voiceSourceInput">
+          <option value="openai">OpenAI voice (natural; small cost; falls back to the device voice if it fails)</option>
+          <option value="device">This device's voice (free, works offline)</option>
+        </select>
+      </label>
       <div class="storage-box">
         <b>Where documents are saved</b>
         <p id="storageInfo" class="muted small"></p>

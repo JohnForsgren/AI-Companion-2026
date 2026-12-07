@@ -14,6 +14,7 @@ const state = {
   token: store.get('token', ''),
   review: store.get('review', false),
   speak: store.get('speak', false),
+  voiceSource: store.get('voiceSource', 'openai'), // 'openai' | 'device'
   meeting: store.get('meeting', false),
   projects: [],
   busy: false,
@@ -492,10 +493,37 @@ async function runAudit() {
 let currentAudio = null;
 function stopSpeaking() {
   if (currentAudio) { currentAudio.pause(); URL.revokeObjectURL(currentAudio.src); currentAudio = null; }
+  try { window.speechSynthesis?.cancel(); } catch { /* not supported */ }
 }
+
+/** Best-effort language of a reply, for the device voice (the app is used in Swedish and English). */
+function guessLang(text) {
+  const t = ` ${String(text).toLowerCase()} `;
+  if (/[åäö]/.test(t) || / (och|jag|det|att|inte|är|som|för) /.test(t)) return 'sv-SE';
+  if (/[äöüß]/.test(t) || / (und|ich|nicht|ist) /.test(t)) return 'de-DE';
+  return 'en-US';
+}
+
+/** The browser's built-in speech: free, offline, no API. Returns false if the device has none. */
+function speakWithDevice(text) {
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = guessLang(text);
+  const voice = synth.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
+  if (voice) u.voice = voice;
+  synth.cancel();
+  synth.speak(u);
+  return true;
+}
+
 async function speakReply(text) {
   if (!state.speak || !text) return;
   stopSpeaking();
+  if (state.voiceSource === 'device') {
+    if (!speakWithDevice(text)) banner('This device has no built-in voice. Choose the OpenAI voice in Settings.', 'warn');
+    return;
+  }
   try {
     const h = { 'Content-Type': 'application/json' };
     if (state.token) h['x-app-token'] = state.token;
@@ -504,7 +532,13 @@ async function speakReply(text) {
     currentAudio = new Audio(URL.createObjectURL(await res.blob()));
     await currentAudio.play();
   } catch (e) {
-    banner(`Could not read the reply aloud: ${e.message}`, 'warn');
+    // OpenAI TTS can fail (no credit, model retired, offline): read it with the device voice instead.
+    if (speakWithDevice(text)) {
+      if (!state.voiceFallbackNoted) banner(`The OpenAI voice failed (${e.message}), so replies are read with this device's voice.`, 'warn');
+      state.voiceFallbackNoted = true;
+    } else {
+      banner(`Could not read the reply aloud: ${e.message}`, 'warn');
+    }
   }
 }
 
@@ -1067,11 +1101,12 @@ function wire() {
       banner('Project settings saved.');
     } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
   });
-  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('speakInput').checked = state.speak; $('settings').showModal(); };
+  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
     state.review = $('reviewInput').checked; store.set('review', state.review);
     state.speak = $('speakInput').checked; store.set('speak', state.speak);
+    state.voiceSource = $('voiceSourceInput').value === 'device' ? 'device' : 'openai'; store.set('voiceSource', state.voiceSource);
     if (!state.speak) stopSpeaking();
     await init(false);
   });

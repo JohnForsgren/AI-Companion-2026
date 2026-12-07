@@ -58,6 +58,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
 - [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
+- [x] Device voice (browser speechSynthesis, free/offline) as a setting and as automatic fallback when OpenAI TTS fails (covers the gpt-4o-mini-tts shutdown on 2027-01-06)
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 
 ## Card view (an established requirement in the owner's Compilation doc §3), added 2026-12-07
