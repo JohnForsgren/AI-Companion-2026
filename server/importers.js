@@ -65,7 +65,31 @@ function decodeXml(s) {
 }
 
 /** WordprocessingML (word/document.xml) → Markdown: headings, list items, paragraphs, bold runs. */
-function docxXmlToMarkdown(xml) {
+/**
+ * numbering.xml → (numId, ilvl) → true when that list level is numbered (decimal, letters, roman…),
+ * false for bullets. Lets imported numbered lists keep their numbers.
+ */
+function numberedLevels(numberingXml) {
+  const abstract = new Map();
+  for (const a of String(numberingXml || '').matchAll(/<w:abstractNum\b[^>]*w:abstractNumId="(\d+)"[^>]*>([\s\S]*?)<\/w:abstractNum>/g)) {
+    const lvls = new Map();
+    for (const l of a[2].matchAll(/<w:lvl\b[^>]*w:ilvl="(\d+)"[^>]*>([\s\S]*?)<\/w:lvl>/g)) {
+      const fmt = (/<w:numFmt w:val="([^"]+)"/.exec(l[2]) || [])[1] || 'bullet';
+      lvls.set(l[1], !/^(bullet|none)$/.test(fmt));
+    }
+    abstract.set(a[1], lvls);
+  }
+  const map = new Map();
+  for (const n of String(numberingXml || '').matchAll(/<w:num\b[^>]*w:numId="(\d+)"[^>]*>([\s\S]*?)<\/w:num>/g)) {
+    const aid = (/<w:abstractNumId w:val="(\d+)"/.exec(n[2]) || [])[1];
+    for (const [lvl, numbered] of abstract.get(aid) || []) map.set(`${n[1]}:${lvl}`, numbered);
+  }
+  return map;
+}
+
+function docxXmlToMarkdown(xml, numberingXml = '') {
+  const numbered = numberedLevels(numberingXml);
+  const counters = new Map(); // numId:ilvl -> running number
   const body = (/<w:body[^>]*>([\s\S]*)<\/w:body>/.exec(xml) || [, xml])[1];
   const out = [];
   for (const pm of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g)) {
@@ -90,7 +114,16 @@ function docxXmlToMarkdown(xml) {
     const h = /^Heading(\d)$/i.exec(style) || /^Rubrik(\d)$/i.exec(style); // Swedish Word uses "Rubrik1"
     if (/^Title$/i.test(style) || /^Rubrik$/i.test(style)) out.push(`# ${text.trim()}`);
     else if (h) out.push(`${'#'.repeat(Math.min(6, Number(h[1]) + 1))} ${text.trim()}`);
-    else if (/<w:numPr>/.test(p) || /^List/i.test(style)) out.push(`- ${text.trim()}`);
+    else if (/<w:numPr>/.test(p) || /^List/i.test(style)) {
+      const numId = (/<w:numId w:val="(\d+)"/.exec(p) || [])[1];
+      const ilvl = (/<w:ilvl w:val="(\d+)"/.exec(p) || [])[1] || '0';
+      const key = `${numId}:${ilvl}`;
+      if (numId && numbered.get(key)) {
+        const n = (counters.get(key) || 0) + 1;
+        counters.set(key, n);
+        out.push(`${n}. ${text.trim()}`);
+      } else out.push(`- ${text.trim()}`);
+    }
     else out.push(text);
   }
   // Blank line between blocks (Markdown paragraphs), but keep consecutive list items together.
@@ -98,7 +131,8 @@ function docxXmlToMarkdown(xml) {
   let prev = '';
   for (const line of out.filter((l, i) => l || (out[i - 1] && out[i - 1] !== ''))) {
     if (!line) continue;
-    md += md ? (line.startsWith('- ') && prev.startsWith('- ') ? '\n' : '\n\n') : '';
+    const item = (l) => /^(- |\d+\. )/.test(l);
+    md += md ? (item(line) && item(prev) ? '\n' : '\n\n') : '';
     md += line;
     prev = line;
   }
@@ -119,7 +153,8 @@ function importFile(filename, buf) {
   } else if (ext === 'docx') {
     const xml = unzipEntry(buf, 'word/document.xml');
     if (!xml) throw Object.assign(new Error('This .docx has no document content'), { status: 400 });
-    md = docxXmlToMarkdown(xml.toString('utf8'));
+    const numbering = unzipEntry(buf, 'word/numbering.xml');
+    md = docxXmlToMarkdown(xml.toString('utf8'), numbering ? numbering.toString('utf8') : '');
   } else {
     throw Object.assign(new Error(`Can't import .${ext || '?'} files yet. Supported: .md, .txt, .docx`), { status: 415 });
   }

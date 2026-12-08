@@ -53,3 +53,12 @@ test('.docx: page/line breaks, carriage returns and non-breaking hyphens keep wo
   assert.match(md, /e-post a\nb\nc/);
   assert.match(md, /x � y/);
 });
+
+test('.docx: numbered lists keep their numbers (numbering.xml), bullets stay bullets', () => {
+  const { docxXmlToMarkdown } = require('../server/importers');
+  const numbering = '<w:numbering><w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl></w:abstractNum><w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="6"><w:abstractNumId w:val="2"/></w:num></w:numbering>';
+  const item = (numId, t) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${numId}"/></w:numPr></w:pPr><w:r><w:t>${t}</w:t></w:r></w:p>`;
+  const md = docxXmlToMarkdown(`<w:body>${item(5, 'Brand kits')}${item(5, 'Templates')}${item(6, 'Dark mode')}</w:body>`, numbering);
+  assert.equal(md, '1. Brand kits\n2. Templates\n- Dark mode\n');
+  assert.equal(docxXmlToMarkdown(`<w:body>${item(5, 'No numbering file')}</w:body>`), '- No numbering file\n');
+});
