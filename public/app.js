@@ -345,8 +345,12 @@ async function showDoc(flashHeading, { force = false } = {}) {
   view.hidden = false;
   loadHistory();
   if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  // Responses can arrive out of order (slow network, quick switching): only the latest request may render.
+  const ticket = (showDoc.ticket = (showDoc.ticket || 0) + 1);
+  const want = `${state.projectId}/${state.docId}`;
   try {
     const { content, rev } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
+    if (ticket !== showDoc.ticket || want !== `${state.projectId}/${state.docId}`) return;
     view.innerHTML = renderMarkdown(content);
     view.dataset.raw = content;
     view.dataset.rev = rev || '';
@@ -361,6 +365,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
       if (h) { h.classList.add('flash'); h.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     }
   } catch (e) {
+    if (ticket !== showDoc.ticket) return;
     view.innerHTML = `<p class="muted">Could not load document: ${esc(e.message)}</p>`;
   }
 }
@@ -618,14 +623,20 @@ async function runAudit() {
       const skip = document.createElement('button');
       skip.className = 'btn ghost small';
       skip.textContent = 'Skip';
+      let adding = null; // the in-flight add, so "Add all" + a single "Add" never post the same item twice
       const doAdd = async () => {
         if (el.classList.contains('done')) return;
+        if (adding) return adding;
         add.disabled = skip.disabled = true;
-        try {
-          await api(`/api/projects/${pid}/edit`, { method: 'POST', body: m });
-          el.classList.add('done');
-          add.textContent = 'Added ✓';
-        } catch (e) { add.disabled = skip.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
+        adding = (async () => {
+          try {
+            await api(`/api/projects/${pid}/edit`, { method: 'POST', body: m });
+            el.classList.add('done');
+            add.textContent = 'Added ✓';
+          } catch (e) { add.disabled = skip.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
+          finally { adding = null; }
+        })();
+        return adding;
       };
       add.onclick = async () => { await doAdd(); await loadProjects(); };
       skip.onclick = () => { el.classList.add('done'); add.disabled = skip.disabled = true; skip.textContent = 'Skipped'; };
@@ -747,23 +758,45 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   sendChain = run.catch(() => {});
   return run.finally(() => {
     sendsWaiting -= 1;
-    if (!sendsWaiting) { state.busy = false; setBusy(false); }
+    if (!sendsWaiting) {
+      state.busy = false;
+      setBusy(false);
+      // Messages that queued up behind the outbox (see deliverMessage) go out as soon as we're idle.
+      if (!outbox.flushing && pendingTexts.all().some((x) => x.queued)) setTimeout(() => flushOutbox(), 50);
+    }
   });
 }
 
 /** Returns true when the server accepted the message. */
 async function deliverMessage(text, source, pendingId, c, pending) {
+  // Order matters ("no wait, scrap that" must come after what it corrects): while older messages wait in
+  // the offline outbox, a new one joins the queue behind them instead of overtaking them.
+  if (!outbox.flushing && pendingId && (await outboxHasItems(pendingId))) {
+    pendingTexts.queue(pendingId);
+    pending.classList.remove('pending');
+    pending.dataset.outboxText = pendingId;
+    pending.textContent = 'Waiting: earlier unsent messages go first. This one is kept on this device and sent right after them.';
+    setTimeout(() => flushOutbox(), 100);
+    return false;
+  }
   pending.textContent = 'Thinking…';
+  let result;
   try {
-    const result = await api('/api/message', {
+    result = await api('/api/message', {
       method: 'POST',
       body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: c.web !== false },
     });
-    pendingTexts.remove(pendingId);
-    pending.classList.remove('pending');
-    pending.textContent = result.reply || '(no reply)';
-    addMeta(pending, result);
-    speakReply(result.reply);
+  } catch (e) {
+    return deliveryFailed(e, text, source, pendingId, c, pending);
+  }
+  pendingTexts.remove(pendingId);
+  pending.classList.remove('pending');
+  pending.textContent = result.reply || '(no reply)';
+  addMeta(pending, result);
+  speakReply(result.reply);
+  // The message is processed from here on. A failing screen refresh must not turn the reply into an
+  // error with Retry (that would invite sending it twice); it only gets a note.
+  try {
     if (result.projectId && result.projectId !== state.projectId) {
       state.projectId = result.projectId;
       store.set('projectId', result.projectId);
@@ -785,31 +818,42 @@ async function deliverMessage(text, source, pendingId, c, pending) {
       await showDoc(result.focusHeading);
     }
   } catch (e) {
-    pending.classList.remove('pending');
-    pending.classList.add('error');
-    if (e.offline) {
-      // Never reached the server: keep it on this device and send it automatically later (outbox).
-      pendingTexts.queue(pendingId);
-      pending.dataset.outboxText = pendingId;
-      pending.textContent = 'No connection right now. Your message is kept on this device and will be sent automatically when the server is reachable.';
-      pending.appendChild(document.createElement('br'));
-      const retryNow = document.createElement('button');
-      retryNow.className = 'btn small retry';
-      retryNow.textContent = 'Try now';
-      retryNow.onclick = () => flushOutbox();
-      pending.appendChild(retryNow);
-      return false;
-    }
-    pending.textContent = `Could not process that: ${e.message}\nYour words are saved in Transcripts.`;
-    const retry = document.createElement('button');
-    retry.className = 'btn small retry';
-    retry.textContent = 'Retry';
-    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); sendMessage(text, source, pendingId, c); };
-    pending.appendChild(document.createElement('br'));
-    pending.appendChild(retry);
-    return false;
+    banner(`Saved. The screen could not refresh (${e.message}); reload to see the latest documents.`, 'warn');
   }
   return true;
+}
+
+/** Are there older messages/recordings waiting in the outbox (other than `exceptId`)? */
+async function outboxHasItems(exceptId) {
+  if (pendingTexts.all().some((x) => x.queued && x.id !== exceptId)) return true;
+  const recs = await audioDb.listRecs().catch(() => []);
+  return recs.some((r) => r.state === 'queued');
+}
+
+function deliveryFailed(e, text, source, pendingId, c, pending) {
+  pending.classList.remove('pending');
+  pending.classList.add('error');
+  if (e.offline) {
+    // Never reached the server: keep it on this device and send it automatically later (outbox).
+    pendingTexts.queue(pendingId);
+    pending.dataset.outboxText = pendingId;
+    pending.textContent = 'No connection right now. Your message is kept on this device and will be sent automatically when the server is reachable.';
+    pending.appendChild(document.createElement('br'));
+    const retryNow = document.createElement('button');
+    retryNow.className = 'btn small retry';
+    retryNow.textContent = 'Try now';
+    retryNow.onclick = () => flushOutbox();
+    pending.appendChild(retryNow);
+    return false;
+  }
+  pending.textContent = `Could not process that: ${e.message}\nYour words are saved in Transcripts.`;
+  const retry = document.createElement('button');
+  retry.className = 'btn small retry';
+  retry.textContent = 'Retry';
+  retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); sendMessage(text, source, pendingId, c); };
+  pending.appendChild(document.createElement('br'));
+  pending.appendChild(retry);
+  return false;
 }
 
 function setBusy(b) {
@@ -995,9 +1039,16 @@ function cleanupRecording() {
 }
 
 async function finishRecording() {
-  if (!rec.mr) return;
+  // rec.mr is cleared only after stopRecorder() resolves, so a double tap on Done would pass this check
+  // twice and send the same recording twice: the `finishing` flag closes that gap.
+  if (!rec.mr || rec.finishing) return;
+  rec.finishing = true;
   const recId = rec.recId;
-  await stopRecorder();
+  try {
+    await stopRecorder();
+  } finally {
+    rec.finishing = false;
+  }
   cleanupRecording();
   const r = await audioDb.getRec(recId).catch(() => null);
   if (r) await audioDb.putRec({ ...r, state: 'stopped' }).catch(() => {});
