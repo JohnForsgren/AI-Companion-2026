@@ -287,3 +287,28 @@ test('a resent message (same clientMsgId) is not compiled twice; a failed one ca
   await post({ text: 'z', sessionId: 's' }); await post({ text: 'z', sessionId: 's' });
   assert.equal(calls, 5);
 });
+
+test('PWA: every manifest icon, the apple-touch-icon and every service-worker shell file is served', async (t) => {
+  const { server, base } = await startServer();
+  t.after(() => server.close());
+  const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
+  const pngs = manifest.icons.filter((i) => i.type === 'image/png');
+  assert.ok(pngs.some((i) => i.sizes === '192x192') && pngs.some((i) => i.sizes === '512x512'), 'Android needs 192 and 512 PNGs');
+  assert.ok(manifest.icons.some((i) => /maskable/.test(i.purpose || '')), 'a maskable icon');
+  const html = await (await fetch(`${base}/`)).text();
+  const touch = /<link rel="apple-touch-icon" href="([^"]+)"/.exec(html);
+  assert.ok(touch, 'apple-touch-icon link for iOS');
+  const sw = await (await fetch(`${base}/sw.js`)).text();
+  const shell = JSON.parse(/const SHELL = (\[[^\]]*\])/.exec(sw)[1].replace(/'/g, '"'));
+  for (const src of new Set([...manifest.icons.map((i) => i.src), touch[1], ...shell])) {
+    const res = await fetch(`${base}${src}`);
+    assert.equal(res.status, 200, src);
+    if (src.endsWith('.png')) {
+      assert.equal(res.headers.get('content-type'), 'image/png', src);
+      const buf = Buffer.from(await res.arrayBuffer());
+      assert.equal(buf.subarray(1, 4).toString(), 'PNG', src);
+      const icon = manifest.icons.find((i) => i.src === src);
+      if (icon) assert.equal(`${buf.readUInt32BE(16)}x${buf.readUInt32BE(20)}`, icon.sizes, `${src} real size matches the manifest`);
+    }
+  }
+});
