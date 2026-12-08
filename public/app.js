@@ -832,6 +832,8 @@ async function deliverMessage(text, source, pendingId, c, pending) {
       $('screen').classList.remove('hidden');
     } else if (result.edits && result.edits.length) {
       showTab('doc');
+      // Phone: the panel started closed only because there was nothing to show; now there is.
+      if (isPhone() && store.get('phoneScreenHidden', null) === null) $('screen').classList.remove('hidden');
       await showDoc(result.edits[0].heading);
     } else if (result.intent === 'navigate') {
       showTab('doc');
@@ -1300,7 +1302,10 @@ function wire() {
     state.docId = e.target.value; store.set('docId', state.docId); await showDoc(undefined, { force: true });
   };
   document.querySelectorAll('.tab').forEach((t) => { t.onclick = () => showTab(t.dataset.tab); });
-  $('toggleScreen').onclick = () => $('screen').classList.toggle('hidden');
+  $('toggleScreen').onclick = () => {
+    const hidden = $('screen').classList.toggle('hidden');
+    if (isPhone()) store.set('phoneScreenHidden', hidden); // remembered on the phone only
+  };
   $('editDocBtn').onclick = () => {
     cardsMode = false; applyCardsMode();
     $('docEditText').value = $('docView').dataset.raw || '';
@@ -1459,6 +1464,20 @@ function renderStorage(st) {
   $('driveDisconnectBtn').hidden = false;
 }
 
+const isPhone = () => window.matchMedia('(max-width: 820px)').matches;
+
+/**
+ * On a phone the document panel takes ~half the screen. With nothing to show yet (no project) it starts
+ * closed, so the conversation and the mic get the room; later the user's own ▤ choice is remembered.
+ * It still opens by itself when there is something to see ("show me…", "open the character sheet").
+ */
+function applyPhoneScreenDefault() {
+  if (!isPhone()) return;
+  const pref = store.get('phoneScreenHidden', null);
+  const hide = pref === null ? !state.projectId : pref;
+  $('screen').classList.toggle('hidden', Boolean(hide));
+}
+
 async function init(first = true) {
   try {
     const h = await api('/api/health');
@@ -1473,7 +1492,7 @@ async function init(first = true) {
       return;
     } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
-    if (first) { checkUnsentRecordings(); offerUnsentTexts(); updateQueueStatus(); }
+    if (first) { checkUnsentRecordings(); offerUnsentTexts(); updateQueueStatus(); applyPhoneScreenDefault(); }
     state.initDone = true;
     // Items queued in an earlier offline session (the app was closed meanwhile) go out now.
     if (first) setTimeout(flushOutbox, 0);
