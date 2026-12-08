@@ -322,3 +322,23 @@ test('an oversized request gets a real 413 answer (not a dropped connection the 
   assert.equal(res.status, 413);
   assert.match((await res.json()).error, /too large/i);
 });
+
+test('GET /api/progress/:clientMsgId shows what the agent is doing while a message runs, then nothing', async (t) => {
+  const { createApp } = require('../server/server');
+  const config = loadConfig({ OPENAI_API_KEY: 'sk-test', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'aic-prog-')), APP_TOKEN: '' });
+  const storage = new LocalStorage(config.dataDir);
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const agent = { handleMessage: async (body, { onProgress } = {}) => { onProgress('Writing part 2 of 3 into Bakery Plan…'); await gate; return { reply: 'ok' }; } };
+  const server = http.createServer(createApp({ config, storage, llm: { configured: () => true }, agent }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const sent = fetch(`${base}/api/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'x', clientMsgId: 'p-123-abcd', sessionId: 's' }) });
+  await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual(await (await fetch(`${base}/api/progress/p-123-abcd`)).json(), { text: 'Writing part 2 of 3 into Bakery Plan…' });
+  assert.deepEqual(await (await fetch(`${base}/api/progress/unknown-id`)).json(), { text: null });
+  release();
+  assert.equal((await (await sent).json()).reply, 'ok');
+  assert.deepEqual(await (await fetch(`${base}/api/progress/p-123-abcd`)).json(), { text: null });
+});

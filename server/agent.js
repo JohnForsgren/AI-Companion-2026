@@ -407,7 +407,7 @@ function createAgent({ storage, llm, config }) {
   }
 
   /** Compile `text` into the decision's target docs (or a fallback doc). Fills result.edits/notes/errors. */
-  async function captureInto(project, decision, text, conv, docId, result) {
+  async function captureInto(project, decision, text, conv, docId, result, step = () => {}) {
     let targets = await withLock('__structure__', () => resolveTargets(project, decision, true));
     if (!targets.length) {
       // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
@@ -423,6 +423,8 @@ function createAgent({ storage, llm, config }) {
     result.parts = parts.length;
     for (let i = 0; i < parts.length; i++) {
       const partText = parts.length > 1 ? `[Part ${i + 1} of ${parts.length} of one long message; earlier parts are already in the document]\n${parts[i]}` : parts[i];
+      const titles = targets.map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean).join(', ') || 'the document';
+      step(parts.length > 1 ? `Writing part ${i + 1} of ${parts.length} into ${titles}…` : `Writing into ${titles}…`);
       const touched = [];
       // Different documents compile in parallel (each under its own lock), so a message for three documents
       // takes about as long as one; results are applied in target order so replies and undo stay stable.
@@ -447,7 +449,10 @@ function createAgent({ storage, llm, config }) {
         if (r.notes) notes.push(r.notes);
         touched.push({ docId: t, edited: r.applied.length > 0 });
       }
-      if (touched.length) await guardDetails(fresh, touched, parts[i], result);
+      if (touched.length) {
+        step(parts.length > 1 ? `Checking names and numbers (part ${i + 1} of ${parts.length})…` : 'Checking names and numbers…');
+        await guardDetails(fresh, touched, parts[i], result);
+      }
     }
     result.notes = notes.join(' ');
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];
@@ -574,7 +579,10 @@ function createAgent({ storage, llm, config }) {
     result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
   }
 
-  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true }) {
+  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true }, { onProgress } = {}) {
+    // What the server is doing right now, for the "Thinking…" line (the phone polls it): a long
+    // monologue can take a minute, and silence for that long feels like a hang.
+    const step = (t) => { try { if (typeof onProgress === 'function') onProgress(t); } catch { /* display only */ } };
     text = String(text || '').trim();
     if (!text) throw Object.assign(new Error('Empty message'), { status: 400 });
     if (!sessionId) throw Object.assign(new Error('sessionId required'), { status: 400 });
@@ -586,7 +594,7 @@ function createAgent({ storage, llm, config }) {
     // Meeting mode with a chosen project needs no routing call; otherwise the router picks the project.
     const decision = mode === 'meeting' && projectId && (await storage.hasProject(projectId))
       ? { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] }
-      : await route({ text, conv, projectId, docId });
+      : (step('Finding where this belongs…'), await route({ text, conv, projectId, docId }));
     if (mode === 'meeting' && (!decision.project || decision.project.action === 'none')) decision.project = { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
     // Content that belongs to no project goes to an Inbox project, never only into the transcript.
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
@@ -609,8 +617,10 @@ function createAgent({ storage, llm, config }) {
 
     if (mode === 'meeting' && project) {
       result.intent = 'meeting';
+      step('Writing the meeting notes…');
       await handleMeeting({ text, project, conv, result });
     } else if (intent === 'move' && project) {
+      step('Moving it…');
       await moveContent(project, decision, result);
     } else if (intent === 'reorganize' && project) {
       const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
@@ -618,6 +628,7 @@ function createAgent({ storage, llm, config }) {
       if (!tid) {
         result.reply = 'Which document should I tidy up?';
       } else {
+        step(`Tidying up ${(project.docs.find((d) => d.id === tid) || {}).title || 'the document'}…`);
         const r = await reorganizeDoc(project.id, tid);
         result.focusDocId = tid;
         result.reply = r.ok ? `Tidied up ${r.title}: ${r.message}` : r.message;
@@ -665,6 +676,7 @@ function createAgent({ storage, llm, config }) {
         result.reply = 'Which document should I check?';
       } else {
         try {
+          step('Checking the unsure facts online…');
           const r = await checkUnsure(project.id, tid);
           const found = r.items.filter((x) => x.suggestion).length;
           result.focusDocId = tid;
@@ -676,6 +688,7 @@ function createAgent({ storage, llm, config }) {
         }
       }
     } else if (intent === 'lookup') {
+      step('Searching the web…');
       await lookup(project, decision, text, conv, result);
     } else if (intent === 'capture' && project) {
       // The reply is written while the documents are compiled (one model round trip less to wait for).
@@ -690,7 +703,7 @@ ${recentTurnsText(conv, 4)}
 USER MESSAGE:
 ${text}`,
       }).catch(() => null);
-      await captureInto(project, decision, text, conv, docId, result);
+      await captureInto(project, decision, text, conv, docId, result, step);
       const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
       if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
         const where = [...new Set(result.edits.map((e) => (e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle)))].slice(0, 4).join(', ');
@@ -698,6 +711,7 @@ ${text}`,
         result.reply = `${quick.addedTo.trim().replace(/[:.]$/, '')} ${where}.${remark ? ` ${remark}` : ''}`;
       } else {
         try {
+        step('Writing the reply…');
         const editsText = result.edits.map((e) => `${e.docTitle} > ${e.heading} (${e.op})`).join('; ') || 'nothing was changed';
         const ack = await llm.chatJSON({
           system: prompts.ACK,
@@ -709,6 +723,8 @@ ${text}`,
         }
       }
     } else {
+      const lookIn = (decision.targets || []).map((t) => t.docId && project && (project.docs.find((d) => d.id === t.docId) || {}).title).filter(Boolean);
+      step(lookIn.length ? `Looking in ${lookIn.join(', ')}…` : 'Thinking…');
       const r = await answer(project, decision, text, conv, intent === 'capture' ? 'chat' : intent);
       result.reply = r.reply;
       result.display = r.display;
@@ -718,7 +734,7 @@ ${text}`,
       // flags new project content in the message, compile it too, so nothing the user said is lost.
       if (r.captureSuggested && project) {
         const focus = result.focusDocId;
-        await captureInto(project, { ...decision, targets: (decision.targets || []).filter((t) => t.docId) }, text, conv, docId, result);
+        await captureInto(project, { ...decision, targets: (decision.targets || []).filter((t) => t.docId) }, text, conv, docId, result, step);
         result.capturedAlso = true;
         if (focus && !result.display) result.focusDocId = result.edits[0] ? result.edits[0].docId : focus;
       }

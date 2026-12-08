@@ -135,6 +135,8 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
   // the original result, or waits for the one still running, instead of compiling the content twice.
   const recent = new Map(); // clientMsgId -> { promise, at }
   const RECENT_TTL_MS = 60 * 60 * 1000;
+  // clientMsgId -> what the agent is doing right now (GET /api/progress/:id, polled by the client).
+  const progress = new Map();
   function handleOnce(body) {
     const id = typeof body.clientMsgId === 'string' && /^[\w-]{6,80}$/.test(body.clientMsgId) ? body.clientMsgId : null;
     if (!id) return agent.handleMessage(body);
@@ -142,7 +144,9 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
     for (const [k, v] of recent) if (now - v.at > RECENT_TTL_MS || recent.size > 500) recent.delete(k); else break; // oldest first
     const hit = recent.get(id);
     if (hit) return hit.promise.then((r) => ({ ...r, deduplicated: true }));
-    const promise = agent.handleMessage(body);
+    for (const [k, v] of progress) if (now - v.at > RECENT_TTL_MS) progress.delete(k);
+    const promise = agent.handleMessage(body, { onProgress: (text) => progress.set(id, { text: String(text).slice(0, 200), at: Date.now() }) });
+    promise.then(() => progress.delete(id), () => progress.delete(id));
     recent.set(id, { promise, at: now });
     promise.catch(() => recent.delete(id)); // a failed message may be retried for real
     return promise;
@@ -189,6 +193,11 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       const type = audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg';
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
       return res.end(audio);
+    }
+
+    if (parts[1] === 'progress' && parts.length === 3 && m === 'GET') {
+      const p = progress.get(parts[2]);
+      return send(res, 200, { text: p ? p.text : null });
     }
 
     if (parts[1] === 'message' && m === 'POST') {

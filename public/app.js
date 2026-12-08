@@ -860,6 +860,29 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null, { fromOutb
   });
 }
 
+/**
+ * While a message is processed, show what the server is doing ("Writing part 2 of 3 into Bakery Plan…")
+ * instead of a bare "Thinking…" for up to a minute. Polls quietly: a failed poll changes nothing (the
+ * message request itself reports real connection problems). Returns a stop function.
+ */
+function watchProgress(id, el) {
+  let stopped = false;
+  let timer = null;
+  const tick = async () => {
+    if (stopped) return;
+    try {
+      const h = {};
+      if (state.token) h['x-app-token'] = state.token;
+      const res = await fetch(`/api/progress/${encodeURIComponent(id)}`, { headers: h });
+      const data = res.ok ? await res.json() : {};
+      if (!stopped && data && typeof data.text === 'string' && data.text && el.classList.contains('pending')) el.textContent = data.text;
+    } catch { /* quiet */ }
+    if (!stopped) timer = setTimeout(tick, 1200);
+  };
+  timer = setTimeout(tick, 900);
+  return () => { stopped = true; clearTimeout(timer); };
+}
+
 /** Returns true when the server accepted the message. */
 async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = false) {
   // Order matters ("no wait, scrap that" must come after what it corrects): while older messages wait in
@@ -874,6 +897,7 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
     return false;
   }
   pending.textContent = 'Thinking…';
+  const stopProgress = pendingId ? watchProgress(pendingId, pending) : () => {};
   let result;
   try {
     result = await api('/api/message', {
@@ -881,8 +905,10 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
       body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: c.web !== false },
     });
   } catch (e) {
+    stopProgress();
     return deliveryFailed(e, text, source, pendingId, c, pending);
   }
+  stopProgress();
   pendingTexts.remove(pendingId);
   pending.classList.remove('pending');
   pending.textContent = result.reply || '(no reply)';

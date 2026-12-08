@@ -938,3 +938,18 @@ test('capture reply: written in parallel with the compile when it went cleanly; 
   const r3 = await createAgent({ storage: tmpStorage(), llm: llm3, config }).handleMessage({ text: 'a b', sessionId: 's-early3' });
   assert.equal(r3.reply, 'FULL ACK');
 });
+
+test('handleMessage reports progress steps (routing, writing, checking details)', async () => {
+  const storage = tmpStorage();
+  const llm = mockLLM({
+    router: { project: { action: 'create', name: 'DesignJoy' }, intent: 'capture', targets: [{ newDocTitle: 'Marketing' }], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'Ads', content: '- TikTok ads, 500 euros a month' }], docSummary: 'm', notes: '' },
+    ack: { reply: 'ok' },
+  });
+  const steps = [];
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'TikTok ads, 500 euros a month', sessionId: 's-prog' }, { onProgress: (t) => steps.push(t) });
+  assert.deepEqual(steps.slice(0, 3), ['Finding where this belongs…', 'Writing into Marketing…', 'Checking names and numbers…']);
+  // A throwing progress callback never breaks the message.
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'more', sessionId: 's-prog2' }, { onProgress: () => { throw new Error('x'); } });
+  assert.equal(r.intent, 'capture');
+});
