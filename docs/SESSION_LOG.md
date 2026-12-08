@@ -72,4 +72,4 @@
 - New real-key tools: `scripts/e2e-voice.js` (TTS → transcribe → message → speak through the HTTP server), `scripts/eval-router.js` (22 routing cases, 22/22 after the findRef fix), `scripts/eval-answers.js` (8 answer cases, 8/8). Token usage tracking (`llm.usage()`).
 - Faster replies: parallel compile across docs + reply written during the compile (10.4 s → ~7 s). Live progress line in the pending bubble (`/api/progress/:id`).
 - Spoken replies: "›" no longer read as "greater than".
-- Tests: npm test 252/252; browser checks progress_check, flow, queue_status, lost_response, concurrent_send pass.
+- Later: answers read small projects whole; spend estimate in Settings (server/usage.js). Tests: npm test 259/259; browser checks progress, usage, flow, queue_status, lost_response, concurrent_send, phone_layout pass. OpenAI spend ≈ $0.6.
