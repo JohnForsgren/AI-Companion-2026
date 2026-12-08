@@ -1,6 +1,6 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
+_Last updated: 2026-12-08 ~07:55, 07:31 scheduled run (in progress)._
 
 ## Where things stand
 - **M1 is done** (see docs/ROADMAP.md): push-to-talk PWA → OpenAI transcription → router → compile into Markdown project documents (scoped context, shrink guard) → short reply; "show me" → on-screen panel; raw transcripts kept verbatim; **version history with undoable restore**; **crash-safe recording** (chunks in IndexedDB, unsent recordings offered after a reload, retry on failure); **long recordings** in 10-min segments.
@@ -36,7 +36,8 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 - Windows: atomic writes retry EPERM/EBUSY (antivirus/OneDrive locks).
 - Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
 - Also (2026-12-08 night, late): cross-project voice move (Inbox → project, undo covers both), keyword "second look" for answers (`relatedSections`), each compile call knows the other target docs, idempotent `/api/message` (clientMsgId; resends after a lost response aren't compiled twice), queued messages keep their context (meeting mode/project), purpose templates for project instructions (router sees instructions), `OPENAI_ROUTER_MODEL`, Google Doc export (Drive mode), compile/tidy keep changes made elsewhere, detail guard ignores project/doc names. Open small item: PWA PNG icons (192/512 + apple-touch-icon) for reliable phone install.
-- Tests: `npm test` → 123/123. Browser checks (test/ui, 12 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Tests: `npm test` → 132/132. Browser checks (test/ui, 13 scripts incl. new `phone_layout_check.py`) all pass as of 2026-12-08 ~07:45 (run them in the cloud workspace, which has Playwright; see test/ui/README.md).
+- **2026-12-08 07:31 run:** phone layout fixed (the page grew with the conversation so the mic scrolled away; now mic at the bottom, panels scroll inside, doc toolbar one swipeable row); strict review fixes: code fences can't hide headings any more (a replace could wipe sections), stale `replace` after an outside change becomes an append, a failed detail check no longer aborts a long message, Drive listing/write race that dropped docs from project.json, Drive orphan-doc healing.
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable: start with `node scripts/check-openai.js` (models, JSON mode, transcription fields), then the eval.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
