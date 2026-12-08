@@ -13,6 +13,7 @@ const { DriveStorage } = require('./storage/drive');
 const { createGoogleAuth } = require('./google/auth');
 const { importFile } = require('./importers');
 const { searchAll, exportProject } = require('./search');
+const { markdownToDocx } = require('./docx-export');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -206,6 +207,12 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       if (parts.length === 3 && m === 'PATCH') return send(res, 200, await storage.updateProject(pid, await readJsonBody(req)));
       if (parts[3] === 'export' && m === 'GET') {
         const { filename, markdown } = await exportProject(storage, pid, { includeTranscripts: url.searchParams.get('transcripts') === '1' });
+        if (url.searchParams.get('format') === 'docx') {
+          const docx = markdownToDocx(markdown, { title: filename.replace(/\.md$/, '') });
+          const name = filename.replace(/\.md$/, '.docx');
+          res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': docx.length, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store' });
+          return res.end(docx);
+        }
         res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`, 'Cache-Control': 'no-store' });
         return res.end(markdown);
       }

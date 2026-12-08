@@ -579,12 +579,15 @@ async function runSearch(e) {
   } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
 }
 
-async function downloadExport(withTranscripts) {
+async function downloadExport(withTranscripts, format = 'md') {
   if (!state.projectId) return;
   try {
     const h = {};
     if (state.token) h['x-app-token'] = state.token;
-    const res = await fetch(`/api/projects/${state.projectId}/export${withTranscripts ? '?transcripts=1' : ''}`, { headers: h });
+    const q = new URLSearchParams();
+    if (withTranscripts) q.set('transcripts', '1');
+    if (format === 'docx') q.set('format', 'docx');
+    const res = await fetch(`/api/projects/${state.projectId}/export${q.toString() ? `?${q}` : ''}`, { headers: h });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     const name = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '') || [, 'project.md'])[1]);
     const a = document.createElement('a');
@@ -1426,6 +1429,7 @@ function wire() {
   $('searchAllProjects').onchange = () => runSearch();
   $('exportBtn').onclick = () => downloadExport(false);
   $('exportTxBtn').onclick = () => downloadExport(true);
+  $('exportDocxBtn').onclick = () => downloadExport(false, 'docx');
   $('importBtn').onclick = () => $('importInput').click();
   $('importInput').onchange = async (e) => {
     const files = [...e.target.files];
