@@ -52,4 +52,5 @@
 - Worked in a cloud copy (staged as a tarball), sent each commit to the laptop as `git format-patch` → `agent-transfer.tmp` → `git am` in ~/work/ai-companion → `npm test` → push → rsync. 11 pushed commits.
 - Six strict reviews by fresh subagents (server.js + eval scoring; agent.js newer functions; openai/search/config; client app.js; drive/mcp/markdown; this run's own diff). ~35 findings, each proven by a failing test or Playwright check first, all fixed (see HANDOVER "2026-12-08 12:31 run").
 - Features: completeness check in batches (long recordings checked, not skipped); queue chip; phone doc panel default; per-request OpenAI timeouts; schedule page works without Claude Wake data and shows Worked/No work per run.
-- Tests: npm test 188/188; 24 browser checks pass. No OpenAI key yet (QUESTIONS Q1 unanswered).
+- Late: slow-mic hold-to-talk, detail guard (times, quotes, apostrophes), .docx (bold spacing, nested lists, footnotes), card duplicates, dev mock TTS.
+- Tests: npm test 195/195; 26 browser checks pass. No OpenAI key yet (QUESTIONS Q1 unanswered).
