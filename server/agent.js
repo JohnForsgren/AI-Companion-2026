@@ -463,7 +463,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
@@ -495,6 +495,8 @@ function createAgent({ storage, llm, config }) {
       const docTitle = firstTarget ? project.docs.find((d) => d.id === firstTarget.docId).title : null;
       result.focusHeading = (decision.sectionHints || [])[0] || null;
       result.reply = project ? `Opened ${docTitle ? `${docTitle} in ` : ''}${project.name}.` : "I couldn't find that project.";
+    } else if (intent === 'lookup') {
+      await lookup(project, decision, text, conv, result);
     } else if (intent === 'capture' && project) {
       await captureInto(project, decision, text, conv, docId, result);
       try {
@@ -524,8 +526,44 @@ function createAgent({ storage, llm, config }) {
     }
 
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
-    await storage.appendConversation(sessionId, { role: 'assistant', text: result.reply, projectId: result.projectId });
+    const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
+    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId });
     return result;
+  }
+
+  /**
+   * "Look up …": OpenAI's built-in web search answers with citations. Nothing is written into the
+   * documents (web content is not the user's own words); the UI offers to add it as a marked AI note.
+   */
+  async function lookup(project, decision, text, conv, result) {
+    const oa = config.openai || {};
+    if (oa.webSearch === false || typeof llm.webSearch !== 'function') {
+      result.reply = 'Web lookups are turned off (WEB_SEARCH=off in .env), so I can only answer from your documents.';
+      return;
+    }
+    let context = '';
+    if (project) {
+      const outline = project.docs.slice(0, 12).map((d) => `- ${d.title}${d.summary ? `: ${d.summary}` : ''}${(d.sections || []).length ? ` (sections: ${d.sections.slice(0, 12).join(', ')})` : ''}`).join('\n');
+      context = `PROJECT: ${project.name}${project.description ? ` (${project.description})` : ''}\n${instructionsBlock(project)}DOCUMENTS:\n${outline || '(none yet)'}\n\n`;
+    }
+    const input = `${context}RECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nLOOK THIS UP:\n${text}`;
+    try {
+      const r = await llm.webSearch({ instructions: prompts.LOOKUP, input, model: oa.searchModel, country: oa.searchCountry });
+      const raw = String(r.text || '').trim();
+      const cut = raw.search(/^\s*---\s*$/m);
+      const spoken = (cut > 0 ? raw.slice(0, cut) : raw.split(/\n\s*\n/)[0]).trim();
+      const details = cut > 0 ? raw.slice(cut).replace(/^\s*---\s*$/m, '').trim() : raw.slice(spoken.length).trim();
+      result.reply = spoken || 'I searched but found nothing I can rely on.';
+      result.sources = r.citations || [];
+      result.lookup = { queries: r.queries || [], text: [spoken, details].filter(Boolean).join('\n\n') };
+      if (details || result.sources.length) {
+        const src = result.sources.map((x, i) => `${i + 1}. [${x.title.replace(/[[\]]/g, '')}](${x.url})`).join('\n');
+        result.display = { title: `Looked up: ${text.slice(0, 80)}`, markdown: `${spoken}\n\n${details}${src ? `\n\n**Sources**\n\n${src}` : ''}`.trim() };
+      }
+    } catch (e) {
+      result.errors.push(`Web lookup failed: ${e.message}`);
+      result.reply = `I couldn't search the web just now: ${e.message}`;
+    }
   }
 
   /**

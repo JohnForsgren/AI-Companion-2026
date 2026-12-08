@@ -46,6 +46,10 @@ function loadConfig(overrides = {}) {
       answerModel: env.OPENAI_ANSWER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
       // Optional cheaper model for the routing step only (which project/doc). Defaults to chatModel.
       routerModel: env.OPENAI_ROUTER_MODEL || env.OPENAI_CHAT_MODEL || 'gpt-6.1-terra',
+      // Web lookups (OpenAI's built-in web_search tool, ~$0.01 per lookup). WEB_SEARCH=off disables them.
+      searchModel: env.OPENAI_SEARCH_MODEL || 'gpt-6.2-astra',
+      webSearch: !/^(off|false|0|no)$/i.test(String(env.WEB_SEARCH || 'on').trim()),
+      searchCountry: env.WEB_SEARCH_COUNTRY || '',
       // gpt-4o-transcribe shuts down 2027-02-26; gpt-transcribe is the recommended replacement.
       transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-transcribe',
       // Optional ISO-639-1 hint(s), comma-separated, e.g. "sv,en". Empty = auto-detect.

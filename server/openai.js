@@ -155,7 +155,65 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     }, 0, true);
   }
 
-  return { transcribe, chatJSON, speak, configured: () => Boolean(cfg.apiKey) };
+  /**
+   * Look something up on the web with OpenAI's built-in web_search tool (Responses API): OpenAI runs the
+   * searches and returns a cited answer, so this app needs no search engine, scraper or agent of its own.
+   * Returns { text, citations: [{url, title}], queries: [..] }. Cost: one search call (~$0.01) plus tokens.
+   * Docs: https://developers.openai.com/api/docs/guides/tools-web-search
+   */
+  async function webSearch({ instructions, input, model, contextSize = 'medium', country } = {}) {
+    const tool = { type: 'web_search', search_context_size: contextSize };
+    if (country) tool.user_location = { type: 'approximate', country: String(country).slice(0, 2).toUpperCase() };
+    const body = { model: model || cfg.searchModel || cfg.chatModel, tools: [tool], tool_choice: 'required', instructions, input, include: ['web_search_call.action.sources'] };
+    const send = (b) => call('/responses', { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    let raw;
+    try {
+      raw = await send(body);
+    } catch (e) {
+      if (e.upstreamStatus === 400 && /web_search|tool/i.test(String(e.body || '')) && /not supported|unsupported|does not support/i.test(String(e.body || ''))) {
+        e.message = `The model "${body.model}" can't search the web. Set OPENAI_SEARCH_MODEL in .env to a model that supports OpenAI's web search tool (see README).`;
+        throw e;
+      }
+      // Optional extras rejected (e.g. include/user_location): retry once with the minimum.
+      if (!isParamError(e)) throw e;
+      console.warn(`[openai] web search rejected an optional field (${String(e.body || '').slice(0, 200)}); retrying with the minimum.`);
+      raw = await send({ model: body.model, tools: [{ type: 'web_search' }], instructions, input });
+    }
+    return parseResponsesOutput(JSON.parse(raw));
+  }
+
+  return { transcribe, chatJSON, speak, webSearch, configured: () => Boolean(cfg.apiKey) };
 }
 
-module.exports = { createOpenAI, OpenAIError };
+/** Responses API output → plain text, de-duplicated URL citations, and the search queries that ran. */
+function parseResponsesOutput(r) {
+  const texts = [];
+  const citations = [];
+  const queries = [];
+  const seen = new Set();
+  const cite = (url, title) => {
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    citations.push({ url: String(url), title: String(title || url).slice(0, 200) });
+  };
+  for (const item of Array.isArray(r.output) ? r.output : []) {
+    if (item.type === 'web_search_call' && item.action) {
+      if (item.action.query) queries.push(item.action.query);
+      for (const q of item.action.queries || []) queries.push(q);
+    }
+    if (item.type !== 'message') continue;
+    for (const c of item.content || []) {
+      if (c.type !== 'output_text') continue;
+      texts.push(c.text || '');
+      for (const a of c.annotations || []) if (a.type === 'url_citation') cite(a.url, a.title);
+    }
+  }
+  const text = texts.join('\n').trim() || String(r.output_text || '').trim();
+  // Sources the model consulted but didn't cite inline (include: web_search_call.action.sources) come last.
+  for (const item of Array.isArray(r.output) ? r.output : []) {
+    if (item.type === 'web_search_call') for (const src of (item.action && item.action.sources) || []) cite(src.url, src.title);
+  }
+  return { text, citations: citations.slice(0, 12), queries: [...new Set(queries)].slice(0, 6) };
+}
+
+module.exports = { createOpenAI, OpenAIError, parseResponsesOutput };

@@ -721,3 +721,35 @@ test('if the detail check cannot re-read the documents, the rest of a long messa
   assert.match(realGet(p.id, d.id).content, new RegExp(`compiled part ${r.parts}`));
   assert.ok(r.errors.some((e) => /double-check/.test(e)), JSON.stringify(r.errors));
 });
+
+test('lookup: web search answer with sources, nothing written to the documents; off switch; failure is reported', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Trip' });
+  const d = storage.createDoc(p.id, { title: 'Plan', content: '# Plan\n\n## Munich\n\n- Visit in autumn\n' });
+  const before = storage.getDoc(p.id, d.id).content;
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'lookup', targets: [] } });
+  const searches = [];
+  llm.webSearch = async (args) => { searches.push(args); return { text: 'Oktoberfest 2026 runs 19 Sep to 4 Oct.\n---\n- 16 days\n- Fits the autumn visit', citations: [{ url: 'https://example.org/a', title: 'Official [site]' }], queries: ['oktoberfest 2026'] }; };
+  const agent = createAgent({ storage, llm, config: { ...config, openai: { searchModel: 'gpt-6.2-astra', searchCountry: 'DE' } } });
+  const r = await agent.handleMessage({ text: 'look up when oktoberfest is this year', sessionId: 's-look', projectId: p.id });
+  assert.equal(r.intent, 'lookup');
+  assert.equal(r.reply, 'Oktoberfest 2026 runs 19 Sep to 4 Oct.');
+  assert.deepEqual(r.sources, [{ url: 'https://example.org/a', title: 'Official [site]' }]);
+  assert.match(r.display.markdown, /16 days[\s\S]*\*\*Sources\*\*[\s\S]*\[Official site\]\(https:\/\/example\.org\/a\)/);
+  assert.equal(storage.getDoc(p.id, d.id).content, before, 'web content is never compiled into the documents');
+  assert.match(searches[0].input, /PROJECT: Trip[\s\S]*Munich[\s\S]*LOOK THIS UP:\nlook up when oktoberfest/);
+  assert.equal(searches[0].model, 'gpt-6.2-astra');
+  assert.equal(searches[0].country, 'DE');
+  const conv = storage.getConversation('s-look').turns;
+  assert.match(conv[conv.length - 1].text, /Sources: https:\/\/example\.org\/a/);
+
+  const off = createAgent({ storage, llm, config: { ...config, openai: { webSearch: false } } });
+  const r2 = await off.handleMessage({ text: 'look it up', sessionId: 's-look2', projectId: p.id });
+  assert.match(r2.reply, /turned off/);
+  assert.equal(searches.length, 1);
+
+  llm.webSearch = async () => { throw new Error('OpenAI is having problems right now.'); };
+  const r3 = await agent.handleMessage({ text: 'look up x', sessionId: 's-look3', projectId: p.id });
+  assert.match(r3.reply, /couldn't search the web/);
+  assert.ok(r3.errors.some((e) => /Web lookup failed/.test(e)));
+});

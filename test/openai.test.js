@@ -115,3 +115,47 @@ test('check-openai: the test WAV is a valid 16-bit mono RIFF file', () => {
   assert.equal(w.readUInt32LE(40), 32000);
   assert.equal(w.length, 44 + 32000);
 });
+
+// Shape from https://developers.openai.com/api/docs/guides/tools-web-search (Responses API, web_search tool).
+const SEARCH_RESPONSE = {
+  output: [
+    { type: 'web_search_call', id: 'ws_1', status: 'completed', action: { type: 'search', query: 'Oktoberfest 2026 dates', sources: [{ type: 'url', url: 'https://example.org/b' }, { type: 'url', url: 'https://example.org/a' }] } },
+    { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'It runs 19 Sep to 4 Oct 2026.\n---\n- 16 days', annotations: [
+      { type: 'url_citation', start_index: 0, end_index: 10, url: 'https://example.org/a', title: 'Official site' },
+      { type: 'url_citation', start_index: 11, end_index: 20, url: 'https://example.org/a', title: 'Official site' },
+    ] }] },
+  ],
+};
+
+test('webSearch: Responses API request with the web_search tool; text, de-duplicated citations, queries', async () => {
+  const sent = [];
+  const f = async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return new Response(JSON.stringify(SEARCH_RESPONSE), { status: 200 }); };
+  const r = await createOpenAI({ ...cfg, searchModel: 'gpt-6.2-astra' }, f).webSearch({ instructions: 'I', input: 'when is oktoberfest', country: 'se' });
+  assert.equal(sent[0].url, 'https://api.openai.com/v1/responses');
+  assert.equal(sent[0].body.model, 'gpt-6.2-astra');
+  assert.deepEqual(sent[0].body.tools, [{ type: 'web_search', search_context_size: 'medium', user_location: { type: 'approximate', country: 'SE' } }]);
+  assert.deepEqual(sent[0].body.include, ['web_search_call.action.sources']);
+  assert.equal(sent[0].body.instructions, 'I');
+  assert.match(r.text, /19 Sep to 4 Oct 2026/);
+  assert.deepEqual(r.citations, [{ url: 'https://example.org/a', title: 'Official site' }, { url: 'https://example.org/b', title: 'https://example.org/b' }]);
+  assert.deepEqual(r.queries, ['Oktoberfest 2026 dates']);
+});
+
+test('webSearch: a rejected optional field → one retry with the minimum; an unsupported model → says which setting', async () => {
+  const bodies = [];
+  const f = async (url, init) => {
+    bodies.push(JSON.parse(init.body));
+    if (bodies.length === 1) return new Response(JSON.stringify({ error: { message: "Unknown parameter: 'include'.", param: 'include', code: 'unknown_parameter' } }), { status: 400 });
+    return new Response(JSON.stringify(SEARCH_RESPONSE), { status: 200 });
+  };
+  const warn = console.warn; console.warn = () => {};
+  try {
+    const r = await createOpenAI(cfg, f).webSearch({ instructions: 'I', input: 'x' });
+    assert.match(r.text, /Oktoberfest|19 Sep/);
+  } finally { console.warn = warn; }
+  assert.deepEqual(bodies[1].tools, [{ type: 'web_search' }]);
+  assert.equal(bodies[1].include, undefined);
+
+  const unsupported = async () => new Response(JSON.stringify({ error: { message: "Tool 'web_search' is not supported with this model.", param: 'tools', code: 'unsupported_value' } }), { status: 400 });
+  await assert.rejects(createOpenAI(cfg, unsupported).webSearch({ instructions: 'I', input: 'x' }), /OPENAI_SEARCH_MODEL/);
+});

@@ -7,7 +7,7 @@ const ROUTER = `You are the routing step of a voice-first project companion. The
 Return ONLY a JSON object:
 {
   "project": { "action": "use" | "create" | "none", "id": "<existing project id when action=use>", "name": "<name when action=create>", "description": "<one line when action=create>" },
-  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move",
+  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move" | "lookup",
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
@@ -21,6 +21,7 @@ Rules:
 - intent "navigate": the user only wants to open or switch to a project/document/section ("open the character sheet", "switch to DesignJoy", "go to the marketing doc"), with no new content. Put the document in targets and the section in sectionHints.
 - intent "reorganize": the user asks to tidy up, clean up, restructure or reorganize a document ("clean up the character sheet"). Put that document in targets.
 - intent "move": the user wants existing content moved to another document ("move the marketing part from the overview to a new marketing doc"). targets = the SOURCE document, sectionHints = the exact existing section headings to move (from the listed sections), moveTo = destination. To move content into ANOTHER project (e.g. "move the tea idea from the inbox to DesignJoy"): project = the SOURCE project (use), targets = its document, and moveTo = { "projectId": "<destination project id>", "docTitle": "<an existing document title there, or a sensible new one>" }.
+- intent "lookup": the user asks you to find out something that is NOT in their documents and needs outside or current information: "look up…", "search online…", "kolla upp…", "what do competing apps charge?", "when exactly was that festival in Paris?", "is there already an app that does X?". Put the project the question is about in project (use), even though nothing is written. If the message ALSO contains new project content, use "capture" instead (the user can ask for the lookup separately).
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
 - Targets (capture only; may be empty for other intents): pick the 1-3 most relevant existing documents by title and summary. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview" or the topic). Prefer adding to existing documents over creating many small ones.
@@ -123,4 +124,14 @@ Rules:
 Return ONLY a JSON object:
 { "edits": [ { "op": "append" | "insert_section", "heading": "<section heading without ##>", "content": "<markdown>" } ], "leftOut": [ { "detail": "<the detail>", "reason": "<short reason>" } ] }`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR };
+const LOOKUP = `You are the discussion partner in a voice-first project companion. The user asked you to look something up. Use the web search tool, then answer.
+
+Rules:
+- Answer in the user's language (Swedish or English, as they spoke).
+- Start with a short spoken answer of 1-3 sentences (it may be read aloud). Then a line with only "---", then the details as compact Markdown (bullets, short sections), only if they add something.
+- Only state what the sources support. Say plainly when sources disagree or when you could not find something; never fill gaps with guesses.
+- Give concrete numbers, names, dates and prices with their date or "as of" when relevant.
+- If the project context below makes the result relevant to the user's project, add one or two sentences on what it means for it, clearly as your suggestion. Do not rewrite or summarize the user's documents.
+- No sales language, no filler.`;
+
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP };
