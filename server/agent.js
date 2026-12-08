@@ -559,21 +559,29 @@ function createAgent({ storage, llm, config }) {
           if (r.undoVersion) result.undo = { [tid]: r.undoVersion };
         }
       }
-    } else if (intent === 'todos' && project) {
+    } else if (intent === 'todos') {
       // "What's still open?": every unticked checkbox, read straight from the documents (no answer call,
       // so nothing can be left out or invented). Shown on screen; tap through in Search → Open to-dos.
-      const items = await openTodos(storage, { projectId: project.id });
+      // No project open and none named: the open to-dos of all projects (never an answer from no documents).
+      const MAX_TODOS = 200;
+      const found = await openTodos(storage, { projectId: project ? project.id : undefined, limit: MAX_TODOS + 1 });
+      const more = found.length > MAX_TODOS;
+      const items = found.slice(0, MAX_TODOS);
       // Consecutive items of the same document + section form one group, so the shown list keeps the
-      // documents' order (the UI maps the n-th shown item to todos[n] to open it).
+      // documents' order (the UI maps the n-th shown item to todos[n] to open it). Every to-do is exactly
+      // one "- [ ]" line and a heading is one line, so names/titles are flattened to one line.
+      const oneLine = (s) => String(s).replace(/\s+/g, ' ').trim();
       const groups = [];
       for (const t of items) {
-        const key = `${t.document}${t.section ? ` › ${t.section}` : ''}`;
+        const key = oneLine(`${project ? '' : `${t.project} › `}${t.document}${t.section ? ` › ${t.section}` : ''}`);
         if (!groups.length || groups[groups.length - 1].key !== key) groups.push({ key, lines: [] });
-        groups[groups.length - 1].lines.push(`- [ ] ${t.text.replace(/\n/g, ' ')}`);
+        groups[groups.length - 1].lines.push(`- [ ] ${oneLine(t.text)}`);
       }
-      result.display = items.length ? { title: `Open to-dos · ${project.name}`, markdown: groups.map((g) => `### ${g.key}\n${g.lines.join('\n')}`).join('\n\n') } : null;
+      const where = project ? project.name : 'all projects';
+      result.display = items.length ? { title: `Open to-dos · ${where}`, markdown: groups.map((g) => `### ${g.key}\n${g.lines.join('\n')}`).join('\n\n') } : null;
       result.todos = items.map(({ projectId, docId, section }) => ({ projectId, docId, section }));
-      result.reply = items.length ? `${items.length} open to-do${items.length === 1 ? '' : 's'} in ${project.name}; they are on screen.` : `No open to-dos in ${project.name}.`;
+      result.reply = more ? `More than ${MAX_TODOS} open to-dos in ${where}; the first ${MAX_TODOS} are on screen.`
+        : items.length ? `${items.length} open to-do${items.length === 1 ? '' : 's'} in ${where}; they are on screen.` : `No open to-dos in ${where}.`;
     } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
       const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
