@@ -41,6 +41,22 @@ function unsureMarkerEnd(line) {
   return line.length;
 }
 
+/** Split text into pieces of at most `max` chars, at sentence ends where possible (else at spaces). */
+function splitByChars(text, max) {
+  const out = [];
+  let rest = String(text).trim();
+  while (rest.length > max) {
+    const win = rest.slice(0, max);
+    let cut = Math.max(win.lastIndexOf('. '), win.lastIndexOf('? '), win.lastIndexOf('! '), win.lastIndexOf('\n'));
+    if (cut < max * 0.5) cut = win.lastIndexOf(' ');
+    if (cut < max * 0.5) cut = max - 1;
+    out.push(rest.slice(0, cut + 1).trim());
+    rest = rest.slice(cut + 1).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
 /** Short content hash of a document, for "did it change since the editor was opened?" checks. */
 function docRev(content) {
   return require('crypto').createHash('sha1').update(String(content)).digest('hex').slice(0, 16);
@@ -641,48 +657,74 @@ function createAgent({ storage, llm, config }) {
    * Completeness check: compare the project's raw transcripts with its documents and list what was said
    * but never made it into a document. Read-only; the user decides what to add (applyEdit endpoint).
    */
-  async function auditProject(projectId, { maxTranscriptChars = 60000 } = {}) {
+  /**
+   * Completeness check: compare the project's raw transcripts with its documents and list what's missing.
+   * Newest transcripts first, in batches of ~maxTranscriptChars (one model call each, at most maxCalls).
+   * An entry longer than a batch (an hour-long monologue or meeting) is split into parts at sentence
+   * boundaries, so long recordings are checked too instead of being skipped.
+   */
+  async function auditProject(projectId, { maxTranscriptChars = 60000, maxCalls = 3 } = {}) {
     const project = await storage.getProject(projectId);
     const entries = (await storage.listTranscripts(projectId, 2000)).filter((e) => e.source !== 'voice-raw').reverse(); // oldest first
-    if (!entries.length) return { missing: [], checkedTranscripts: 0 };
-    let tx = '';
-    let used = 0;
-    let skippedLong = 0;
-    // Prefer the most recent transcripts if they don't all fit. One entry that doesn't fit (an hour-long
-    // monologue) is skipped and reported, instead of ending the walk and checking nothing older.
+    if (!entries.length) return { missing: [], checkedTranscripts: 0, totalTranscripts: 0, notChecked: 0 };
+    // Pieces, newest entry first; each piece knows its entry (to count fully checked entries).
+    const pieces = [];
     for (let i = entries.length - 1; i >= 0; i--) {
-      const line = `[${entries[i].ts}] ${entries[i].text}\n`;
-      if (tx.length + line.length > maxTranscriptChars) {
-        skippedLong += 1;
-        if (maxTranscriptChars - tx.length < 200) break; // budget used up
-        continue;
-      }
-      tx = line + tx;
-      used += 1;
+      const e = entries[i];
+      const line = `[${e.ts}] ${e.text}\n`;
+      if (line.length <= maxTranscriptChars) { pieces.push({ entry: i, text: line, last: true }); continue; }
+      const parts = splitByChars(String(e.text), maxTranscriptChars - 200);
+      // Newest first overall, but the parts of one entry stay in reading order inside a batch.
+      parts.forEach((t, k) => pieces.push({ entry: i, text: `[${e.ts}, part ${k + 1} of ${parts.length}] ${t}\n`, last: k === parts.length - 1 }));
     }
+    const batches = [];
+    let cur = [];
+    let size = 0;
+    for (const pc of pieces) {
+      if (size + pc.text.length > maxTranscriptChars && cur.length) { batches.push(cur); cur = []; size = 0; }
+      cur.push(pc);
+      size += pc.text.length;
+    }
+    if (cur.length) batches.push(cur);
+    const run = batches.slice(0, Math.max(1, maxCalls));
+
     const perDoc = Math.max(4000, Math.floor(maxChars / Math.max(1, project.docs.length)));
-    const parts = [];
+    const docParts = [];
     for (const d of project.docs) {
       const { content } = await storage.getDoc(projectId, d.id);
-      parts.push(`=== docId=${d.id} | ${d.title} ===\n${contextView(content, perDoc).text}`);
+      docParts.push(`=== docId=${d.id} | ${d.title} ===\n${contextView(content, perDoc).text}`);
     }
-    const r = await llm.chatJSON({
-      system: prompts.AUDIT,
-      user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nDOCUMENTS:\n${parts.join('\n\n') || '(no documents yet)'}\n\nRAW TRANSCRIPTS (${used} of ${entries.length}, oldest first):\n${tx}`,
-      model: config.openai && config.openai.answerModel,
-    });
-    const missing = (Array.isArray(r.missing) ? r.missing : [])
-      .filter((m) => m && String(m.content || '').trim() && String(m.heading || '').trim())
-      .slice(0, 25)
-      .map((m) => ({
-        fact: String(m.fact || '').slice(0, 300),
-        quote: String(m.quote || '').slice(0, 500),
-        docId: m.docId && project.docs.some((d) => d.id === m.docId) ? m.docId : null,
-        newDocTitle: m.docId && project.docs.some((d) => d.id === m.docId) ? null : String(m.newDocTitle || 'Notes'),
-        heading: String(m.heading),
-        content: String(m.content),
-      }));
-    return { missing, checkedTranscripts: used, totalTranscripts: entries.length, skippedLong };
+    const known = (docId) => docId && project.docs.some((d) => d.id === docId);
+    const missing = [];
+    const seen = new Set();
+    for (const batch of run) {
+      // Oldest first inside the batch (entries descending → reverse; parts of one entry keep their order).
+      const ordered = [...batch].sort((x, y) => x.entry - y.entry);
+      const r = await llm.chatJSON({
+        system: prompts.AUDIT,
+        user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nDOCUMENTS:\n${docParts.join('\n\n') || '(no documents yet)'}\n\nRAW TRANSCRIPTS (part of the project's ${entries.length} entries, oldest first):\n${ordered.map((x) => x.text).join('')}`,
+        model: config.openai && config.openai.answerModel,
+      });
+      for (const m of Array.isArray(r.missing) ? r.missing : []) {
+        if (!m || !String(m.content || '').trim() || !String(m.heading || '').trim()) continue;
+        const key = String(m.content).toLowerCase().replace(/\s+/g, ' ').trim();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        missing.push({
+          fact: String(m.fact || '').slice(0, 300),
+          quote: String(m.quote || '').slice(0, 500),
+          docId: known(m.docId) ? m.docId : null,
+          newDocTitle: known(m.docId) ? null : String(m.newDocTitle || 'Notes'),
+          heading: String(m.heading),
+          content: String(m.content),
+        });
+      }
+    }
+    // An entry counts as checked when all of its parts were in a batch that ran.
+    const ranPieces = run.flat();
+    const checked = new Set(ranPieces.filter((x) => x.last).map((x) => x.entry));
+    for (const x of ranPieces) if (!x.last && !ranPieces.some((y) => y.entry === x.entry && y.last)) checked.delete(x.entry);
+    return { missing: missing.slice(0, 40), checkedTranscripts: checked.size, totalTranscripts: entries.length, notChecked: entries.length - checked.size, calls: run.length };
   }
 
   /** Apply one edit chosen by the user (from the completeness check or elsewhere), with the same guards. */
