@@ -27,7 +27,7 @@ test('initialize + tools/list', async () => {
   assert.ok(init.result.capabilities.tools);
   assert.equal(await handle({ jsonrpc: '2.0', method: 'notifications/initialized' }), null);
   const list = await handle({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-  assert.deepEqual(list.result.tools.map((t) => t.name), ['list_projects', 'read_document', 'search_documents', 'search_transcripts', 'write_to_document', 'create_project', 'compile_speech']);
+  assert.deepEqual(list.result.tools.map((t) => t.name), ['list_projects', 'read_document', 'search_documents', 'search_transcripts', 'list_open_todos', 'write_to_document', 'create_project', 'compile_speech']);
 });
 
 test('list, read (whole and one section), search docs and transcripts', async () => {
@@ -85,7 +85,7 @@ test('stdio transport: real process answers initialize and tools/list', async ()
   while (lines.length < 3 && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
   proc.kill();
   assert.equal(lines[0].result.serverInfo.name, 'ai-companion');
-  assert.equal(lines[1].result.tools.length, 7);
+  assert.equal(lines[1].result.tools.length, 8);
   assert.equal(lines[2].error.code, -32700);
 });
 
@@ -100,4 +100,11 @@ test('JSON-RPC notifications never get a response (a tools/call notification sti
   assert.ok(!/^# New title$/m.test(md), md);
   assert.ok(!/^## B$/m.test(md), md);
   assert.equal((md.match(/^# /gm) || []).length, 1);
+});
+
+test('list_open_todos returns unticked checkboxes with document and section', async () => {
+  const { handle, storage, p } = setup();
+  storage.createDoc(p.id, { title: 'Meeting notes', content: '# Meeting notes\n\n## Action items\n- [ ] Anna: send the offer\n- [x] Ben: done\n' });
+  const items = JSON.parse(body(await call(handle, 'list_open_todos', { projectId: p.id })));
+  assert.deepEqual(items.map((x) => [x.todo, x.document, x.section]), [['Anna: send the offer', 'Meeting notes', 'Action items']]);
 });

@@ -8,7 +8,7 @@
 const readline = require('readline');
 const { loadConfig } = require('./config');
 const { applyEdit, parseDoc, normalizeHeading } = require('./markdown');
-const { searchAll } = require('./search');
+const { searchAll, openTodos } = require('./search');
 
 const PROTOCOL_VERSION = '2025-06-18';
 
@@ -32,6 +32,11 @@ const TOOLS = [
     name: 'search_transcripts',
     description: 'Search the user\'s raw, verbatim spoken transcripts (never edited). Use to recover exactly what the user said.',
     inputSchema: { type: 'object', properties: { query: { type: 'string' }, projectId: { type: 'string' }, limit: { type: 'number' } }, required: ['query'] },
+  },
+  {
+    name: 'list_open_todos',
+    description: 'List every unticked checkbox ("- [ ] …": to-dos and meeting action items) in one project or all projects, with document and section.',
+    inputSchema: { type: 'object', properties: { projectId: { type: 'string' } } },
   },
   {
     name: 'write_to_document',
@@ -82,6 +87,10 @@ function createMcpHandler({ storage, agent }) {
       case 'search_documents': {
         const hits = (await searchAll(storage, args.query, { projectId: args.projectId, includeTranscripts: false, limit: 50 })).map(({ kind, project, ...h }) => h);
         return text(hits.length ? hits : `No matches for "${args.query}".`);
+      }
+      case 'list_open_todos': {
+        const items = (await openTodos(storage, { projectId: args.projectId })).map(({ projectId, docId, project, document, section, text: t }) => ({ project, projectId, document, docId, section, todo: t }));
+        return text(items.length ? items : 'No open to-dos (unticked checkboxes).');
       }
       case 'search_transcripts': {
         const q = String(args.query || '').toLowerCase();

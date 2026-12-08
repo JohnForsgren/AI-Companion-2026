@@ -42,7 +42,7 @@ To connect it, add this to Claude Desktop's config (Settings → Developer → E
   }
 }
 ```
-Tools: `list_projects`, `read_document` (whole or one section), `search_documents`, `search_transcripts` (your exact words), `write_to_document` (keeps your words, marks AI additions `{AI: …}`, refuses destructive rewrites, keeps history), `create_project`, `compile_speech`.
+Tools: `list_projects`, `read_document` (whole or one section), `search_documents`, `search_transcripts` (your exact words), `list_open_todos` (unticked checkboxes, e.g. meeting action items), `write_to_document` (keeps your words, marks AI additions `{AI: …}`, refuses destructive rewrites, keeps history), `create_project`, `compile_speech`.
 
 ## Using it from your phone
 See **docs/PHONE.md** (Tailscale Serve: a private https address for your own devices; about 10 minutes, once). Windows: `scripts\windows\Start AI Companion.cmd` starts the server and opens the app.
