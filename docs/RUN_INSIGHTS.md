@@ -35,3 +35,8 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 |---|---|---|
 | 2026-12-08 07:52 | Task switch | Old task (2 folders) turned off by the owner; new task "AI Companion: build session every 5h (AI Companion folder only)" takes over from 12:31. The 07:31 run (old task) finishes normally. |
 | 2026-12-08 07:31 | Regular run (old 2-folder task) | **Worked 07:32–~08:45.** The agent first stopped at ~08:15 (~38% context) believing it was done; the owner restarted it ("use the whole window"), it then continued to the forced sleep. ~30 commits (phone layout, server + client review fixes, PWA icons), 135/135 tests, 14/14 browser checks. Folders not mounted at start again; one device_request_folder_access granted immediately. |
+| 2026-12-08 12:31 | First run of the new 1-folder task | **Worked 12:31–~13:30+.** Folder not mounted at start again; one device_request_folder_access granted immediately. Cloned fresh into ~/work/ai-companion. 11+ pushed commits (6 subagent reviews, ~35 fixes, batch completeness check, queue chip, phone panel, schedule page without Claude Wake data). The ChatJoy folder was never requested. Kept working until close to the forced sleep (14:01). |
+
+### Insights (2026-12-08 12:31 run)
+- The 1-folder task works: the deploy key in the AI Companion folder is enough for git; nothing from the ChatJoy folder is needed. `schedule-status.py` now builds the page from the scheduled task's grid (31 2,7,12,17,22 Berlin) and checks commits in each run's window, so worked/empty runs show up on SCHEDULE.html without the Claude Wake data.
+- Heavy subagent use (6 parallel-ish reviews) fits comfortably in one run window; the forced sleep at +90 min, not usage, ended this run.
