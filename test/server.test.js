@@ -312,3 +312,12 @@ test('PWA: every manifest icon, the apple-touch-icon and every service-worker sh
     }
   }
 });
+
+test('an oversized request gets a real 413 answer (not a dropped connection the app would retry forever)', async (t) => {
+  const { server, base } = await startServer();
+  t.after(() => server.close());
+  const big = JSON.stringify({ text: 'x'.repeat(3 * 1024 * 1024), sessionId: 's-big' });
+  const res = await fetch(`${base}/api/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: big });
+  assert.equal(res.status, 413);
+  assert.match((await res.json()).error, /too large/i);
+});

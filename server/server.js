@@ -28,19 +28,19 @@ const MAX_AUDIO_BYTES = 25 * 1024 * 1024; // OpenAI transcription limit
 const MAX_JSON_BYTES = 2 * 1024 * 1024;
 
 function readBody(req, limit) {
+  // Over the limit: keep reading (and discarding) so the client gets a real 413 answer. Destroying the
+  // socket instead looks like "server unreachable" to the app, whose offline outbox would then retry the
+  // same oversized request forever. Only a wildly oversized upload is cut off.
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
+    const tooLarge = () => Object.assign(new Error(`Request too large (max ${Math.round(limit / 1048576)} MB)`), { status: 413 });
     req.on('data', (c) => {
       size += c.length;
-      if (size > limit) {
-        reject(Object.assign(new Error(`Request too large (max ${Math.round(limit / 1048576)} MB)`), { status: 413 }));
-        req.destroy();
-        return;
-      }
-      chunks.push(c);
+      if (size > limit * 4) { reject(tooLarge()); req.destroy(); return; }
+      if (size <= limit) chunks.push(c);
     });
-    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('end', () => (size > limit ? reject(tooLarge()) : resolve(Buffer.concat(chunks))));
     req.on('error', reject);
   });
 }
