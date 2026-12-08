@@ -108,6 +108,12 @@ dialog::backdrop { background: rgba(0,0,0,0.5); }
   .messages { order: 1; flex: 1 1 0; min-height: 72px; }
   .screen { order: 2; border-left: none; border-top: 1px solid var(--line); flex: 0 1 45%; }
   .composer { order: 3; flex: none; }
+  /* Document toolbar: one swipeable row instead of three wrapped rows (the panel is small). */
+  .doc-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+  .doc-bar::-webkit-scrollbar { display: none; }
+  .doc-bar > * { flex: none; white-space: nowrap; }
+  .doc-bar #docSelect { width: 46vw; }
+  .doc-bar #historySelect { width: 34vw; }
   .screen.hidden { display: none; }
   .msg { max-width: 92%; }
   .brand { display: none; }
