@@ -154,10 +154,16 @@ function createAgent({ storage, llm, config }) {
     // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
     // instead of overwriting that change.
     const fresh = (await storage.getDoc(project.id, docId)).content;
+    // A "replace" was written from the OLD section text. If that section changed meanwhile, replacing it
+    // would erase the outside change, so it becomes an append (worst case: some text twice, never lost).
+    const before = fresh === content ? null : parseDoc(content);
+    const after = fresh === content ? null : parseDoc(fresh);
+    const sectionBody = (doc, h) => { const x = doc.sections.find((y) => normalizeHeading(y.heading) === normalizeHeading(h)); return x ? x.body : null; };
     let md = fresh;
     const applied = [];
-    for (const e of Array.isArray(result.edits) ? result.edits : []) {
+    for (let e of Array.isArray(result.edits) ? result.edits : []) {
       if (!e || !String(e.content || '').trim()) continue;
+      if (before && e.op === 'replace' && sectionBody(before, e.heading) !== sectionBody(after, e.heading)) e = { ...e, op: 'append' };
       const r = applyEdit(md, e);
       md = r.markdown;
       applied.push({ docId, docTitle: meta.title, ...r.applied });
@@ -211,7 +217,20 @@ function createAgent({ storage, llm, config }) {
    * the target documents. Missing ones get ONE targeted repair call; whatever is still missing (and not
    * deliberately left out as corrected/abandoned) is reported to the user with its verbatim sentence.
    */
-  async function guardDetails(project, touched, partText, result, { section = null, max = 40 } = {}) {
+  /**
+   * The detail guard is a check on top of a compile that already happened. If it fails (e.g. Drive is
+   * unreachable for the re-read), that must not abort the rest of a long message: the remaining parts
+   * still get compiled, and a user's Retry would otherwise compile the first parts twice.
+   */
+  async function guardDetails(project, touched, partText, result, opts) {
+    try {
+      await guardDetailsUnsafe(project, touched, partText, result, opts);
+    } catch (e) {
+      result.errors.push(`Could not double-check the numbers and names in this message: ${e.message}`);
+    }
+  }
+
+  async function guardDetailsUnsafe(project, touched, partText, result, { section = null, max = 40 } = {}) {
     // Project and document names are how the user points somewhere ("for the DesignJoy app…", "on the
     // Character sheet…"), not content; they needn't appear in the body and must not trigger a repair.
     const routingWords = new Set(

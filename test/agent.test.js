@@ -676,3 +676,48 @@ test('a message routed to several documents: each compile call knows the others'
   assert.match(users[0], /also being compiled into: World\. Write here only what belongs in "Characters"/);
   assert.match(users[1], /also being compiled into: Characters\. Write here only what belongs in "World"/);
 });
+
+test('a replace planned on a section that changed elsewhere during the model call becomes an append', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- Brave\n\n## Tom\n\n- Tall\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] },
+    compile: () => {
+      storage.saveDoc(p.id, d.id, '# Characters\n\n## Jessica\n\n- Brave\n- From York (added in Drive)\n\n## Tom\n\n- Tall\n');
+      return { edits: [
+        { op: 'replace', heading: 'Jessica', content: '- Brave and left-handed' }, // planned on the old Jessica text
+        { op: 'replace', heading: 'Tom', content: '- Very tall' }, // Tom did not change: a real replace
+      ] };
+    },
+    ack: { reply: 'ok' },
+  });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'jessica is brave and left-handed, tom is very tall', sessionId: 's-rep', projectId: p.id });
+  const doc = storage.getDoc(p.id, d.id).content;
+  assert.match(doc, /From York \(added in Drive\)/);
+  assert.match(doc, /Brave and left-handed/);
+  assert.match(doc, /## Tom\n\n- Very tall\n?$/);
+});
+
+test('if the detail check cannot re-read the documents, the rest of a long message is still compiled', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Story' });
+  const d = storage.createDoc(p.id, { title: 'Notes', content: '# Notes\n' });
+  const sentence = (n) => `Part ${n} has the number ${n}000 and some more words to make it long enough here. `;
+  const text = sentence(1).repeat(60) + sentence(2).repeat(60);
+  let compiles = 0;
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] },
+    compile: () => { compiles++; return { edits: [{ op: 'append', heading: 'Log', content: `- compiled part ${compiles}` }] }; },
+    repair: { edits: [] },
+    ack: { reply: 'ok' },
+  });
+  const realGet = storage.getDoc.bind(storage);
+  let calls = 0;
+  storage.getDoc = (...a) => { calls++; if (calls === 3) throw new Error('Drive is not reachable'); return realGet(...a); };
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text, sessionId: 's-guard', projectId: p.id });
+  assert.ok(r.parts >= 2, `expected a split message, got ${r.parts} part(s)`);
+  assert.equal(compiles, r.parts);
+  assert.match(realGet(p.id, d.id).content, new RegExp(`compiled part ${r.parts}`));
+  assert.ok(r.errors.some((e) => /double-check/.test(e)), JSON.stringify(r.errors));
+});
