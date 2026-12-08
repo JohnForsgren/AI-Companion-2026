@@ -90,10 +90,17 @@ function numberedLevels(numberingXml) {
 function docxXmlToMarkdown(xml, numberingXml = '') {
   const numbered = numberedLevels(numberingXml);
   const counters = new Map(); // numId:ilvl -> running number
-  const body = (/<w:body[^>]*>([\s\S]*)<\/w:body>/.exec(xml) || [, xml])[1];
+  let body = (/<w:body[^>]*>([\s\S]*)<\/w:body>/.exec(xml) || [, xml])[1];
+  // Text boxes hold paragraphs inside a paragraph, which would cut the outer one short. Word also stores
+  // each box twice (modern + VML fallback). Drop the fallback copy, lift each box out (placeholder), and
+  // import its text as its own paragraphs right after the paragraph that contains it.
+  body = body.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '');
+  const boxes = [];
+  body = body.replace(/<w:txbxContent>([\s\S]*?)<\/w:txbxContent>/g, (_, inner) => `<aic:box n="${boxes.push(inner) - 1}"/>`);
   const out = [];
   for (const pm of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g)) {
     const p = pm[0];
+    const boxLines = [...p.matchAll(/<aic:box n="(\d+)"\/>/g)].map((b) => docxXmlToMarkdown(`<w:body>${boxes[Number(b[1])]}</w:body>`, numberingXml).trim()).filter(Boolean);
     const style = (/<w:pStyle w:val="([^"]+)"/.exec(p) || [])[1] || '';
     let text = '';
     for (const rm of p.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)) {
@@ -110,7 +117,7 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
       text += bold && t.trim() && !/^Heading|^Title/i.test(style) ? `**${t}**` : t;
     }
     text = text.replace(/\*\*\*\*/g, '');
-    if (!text.trim()) { out.push(''); continue; }
+    if (!text.trim()) { out.push('', ...boxLines); continue; }
     const h = /^Heading(\d)$/i.exec(style) || /^Rubrik(\d)$/i.exec(style); // Swedish Word uses "Rubrik1"
     if (/^Title$/i.test(style) || /^Rubrik$/i.test(style)) out.push(`# ${text.trim()}`);
     else if (h) out.push(`${'#'.repeat(Math.min(6, Number(h[1]) + 1))} ${text.trim()}`);
@@ -125,6 +132,7 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
       } else out.push(`- ${text.trim()}`);
     }
     else out.push(text);
+    out.push(...boxLines);
   }
   // Blank line between blocks (Markdown paragraphs), but keep consecutive list items together.
   let md = '';

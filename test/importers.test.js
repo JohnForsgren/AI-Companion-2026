@@ -62,3 +62,13 @@ test('.docx: numbered lists keep their numbers (numbering.xml), bullets stay bul
   assert.equal(md, '1. Brand kits\n2. Templates\n- Dark mode\n');
   assert.equal(docxXmlToMarkdown(`<w:body>${item(5, 'No numbering file')}</w:body>`), '- No numbering file\n');
 });
+
+test('.docx: text boxes are imported once, and text after a box in the same paragraph is kept', () => {
+  const { docxXmlToMarkdown } = require('../server/importers');
+  const box = '<w:txbxContent><w:p><w:r><w:t>Box text</w:t></w:r></w:p></w:txbxContent>';
+  const xml = `<w:body><w:p><w:r><w:t>Before </w:t></w:r><w:r><mc:AlternateContent><mc:Choice>${box}</mc:Choice><mc:Fallback>${box}</mc:Fallback></mc:AlternateContent></w:r><w:r><w:t>After</w:t></w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p></w:body>`;
+  const md = docxXmlToMarkdown(xml);
+  assert.match(md, /Before After/);
+  assert.equal((md.match(/Box text/g) || []).length, 1);
+  assert.ok(md.indexOf('Box text') < md.indexOf('Next'));
+});
