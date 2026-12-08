@@ -49,6 +49,7 @@ Organisation:
 - If the user reorders a list ("brand kits should be number one"), "replace" the section with the list in the new order, keeping every item and every detail of each item.
 - Use "append" to add to a section. Use "replace" ONLY when you must rewrite a section to integrate a correction or to restructure it, and then the new body must still contain everything that was there before (except what the user explicitly changed or removed). If the user explicitly asked to delete content, or the replace drops content they corrected or abandoned (rule 4), set "allowShrink": true.
 - Questions the user asked, or open issues they raised, can go in an "Open questions" section if they are about the project itself.
+- To-dos and meeting action items are checkboxes ("- [ ] …"). When the user says one is done ("Anna sent the offer", "det är klart"), "replace" its section with that item ticked ("- [x] …", its wording unchanged, plus any new detail they gave, e.g. when) instead of appending a new line about it.
 
 Return ONLY a JSON object:
 {
