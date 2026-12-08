@@ -139,6 +139,13 @@ function addMeta(el, result) {
   }
   el.appendChild(meta);
   if (result.possiblyMissing && result.possiblyMissing.length && result.projectId) addMissingNotice(el, result);
+  keepLatestVisible(el);
+}
+
+/** A reply grows after it was first shown (text, chips, notices): keep the newest message fully in view. */
+function keepLatestVisible(el) {
+  const box = $('messages');
+  if (box.lastElementChild === el) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
 }
 
 /**
