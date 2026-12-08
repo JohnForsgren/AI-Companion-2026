@@ -54,3 +54,14 @@
 - Features: completeness check in batches (long recordings checked, not skipped); queue chip; phone doc panel default; per-request OpenAI timeouts; schedule page works without Claude Wake data and shows Worked/No work per run.
 - Late: slow-mic hold-to-talk, detail guard (times, quotes, apostrophes), .docx (bold spacing, nested lists, footnotes), card duplicates, dev mock TTS.
 - Tests: npm test 195/195; 26 browser checks pass. No OpenAI key yet (QUESTIONS Q1 unanswered).
+
+## 2026-12-08 17:31–~19:00 scheduled run (unattended, AI Companion folder only)
+- Workflow: cloud copy (git archive → `agent-transfer.tmp` → staged), changes sent back as a unified diff in `agent-transfer.tmp`, applied in ~/work/ai-companion by `~/ship.sh` (patch → npm test → commit → pull --rebase → push → rsync). ~17 pushed commits.
+- Prompt review vs VISION §2.3 (no-op compile no longer rewords the summary; unsure facts kept + marked; allowShrink for abandoned content; language kept in audit/tidy; final meeting decisions only).
+- Spoken replies after the gpt-4o-mini-tts shutdown: Realtime API voice (gpt-realtime-2.1-mini, WebSocket, WAV), automatic switch on 2027-01-06 or on model_not_found. Unverified against OpenAI.
+- Phone: cancelled touch pauses instead of sending; PWA shortcuts + Android share target; Space-bar hint hidden on touch screens.
+- Word export (.docx) of a project, zero dependencies; Word tables import as Markdown tables.
+- Document view: nested lists, checkboxes (tap to tick, saved safely), tables, quotes, code, rules. Compile ticks a to-do when the user says it's done.
+- Eval: `mustBeUnsure` + `unsure-facts-sv`; `check-openai.js --search/--all`.
+- Four fresh-subagent reviews (prompts, this run's TTS/launch code, docx writer, renderer + tick): 17 real findings, each proven by a failing test or browser check, all fixed.
+- Tests: npm test 221/221; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).

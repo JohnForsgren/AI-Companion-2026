@@ -83,3 +83,10 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - **Tidy-up guard:** heading words are content (names); only a small list of generic structure words may be renamed. Numbers of any length count.
 - **dotenv:** strip ` # comment` after unquoted values and after a closing quote; `#` without a space before it stays (URLs).
 - **Eval scoring:** substring matching gives false passes for short facts ("Ben" in "benefits", "14" in a timestamp); match at word start, short words exactly, and allow "a|b" alternatives for inflected forms.
+
+## 2026-12-08 evening (17:31 run)
+- **Node's built-in WebSocket accepts headers** (`new WebSocket(url, { headers: { Authorization } })`, undici, Node 22) — proven by a test against a 60-line RFC 6455 server (`test/helpers/fake-ws-server.js`), so the Realtime API needs no npm package.
+- **Web Share Target (GET)** replaces the action URL's query, so recognise a share by its own params (title/text/url), not by a marker param. Handle launch params once per page load and also when the server is offline (init's offline branch), or a "Record" shortcut fires later by itself. Cache navigations under the path without the query (shared text would sit in Cache Storage).
+- **pointercancel** (incoming call, system gesture) is followed by pointerleave; handle cancel first and clear `holding`, or the leave handler sends a half-finished recording.
+- **OOXML gotchas:** run properties must follow schema order (rFonts before b/i/color) or Word may refuse the file; Word needs a paragraph after a table; a numbered list needs its own `w:num` (with startOverride) to restart; "loose" Markdown lists (blank lines between items) must not end the list. `zlib.crc32` exists from Node 20.15/22.2 (fallback table for 18).
+- **Client Markdown:** finish code spans and links before marker regexes (park them behind placeholders), or a marker inside a URL breaks out of `href`. Use the same line split (`\r\n|\r|\n`) in renderer and in anything that maps `data-line` back to the source.
