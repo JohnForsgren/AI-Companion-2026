@@ -35,3 +35,12 @@
 - Not done (cut off): PWA PNG icons (192/512/apple-touch; rendered but not committed), final handover, `claude-wake.sh done` (entry expired on its own at 02:20), schedule-status refresh.
 - The 02:31 run never reached the laptop (no device session, no commits): the usage limit was still exhausted. See ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md (results log, 2026-12-08).
 
+
+## 2026-12-08 07:31–~08:15 scheduled run (unattended)
+- Phone layout: the page grew with the conversation (flex min-height), so the mic and project picker scrolled away; now panels scroll inside, mic at the bottom, doc toolbar one swipeable row, newest reply kept in view. New browser check `phone_layout_check.py`.
+- Server strict review (subagent, each finding reproduced with a failing test first): code fences hid headings (a later replace could wipe sections); stale `replace` after an outside change → append; a failed detail check aborted long messages; Drive listing/write race dropped docs from project.json; Drive orphan healing; oversized body → real 413; .docx zip bomb / truncated zip → 400.
+- Client strict review: sends are now queued in order (a voice note recorded while a reply loaded was silently lost); exclusive recorder start (double press left the mic on); queued recordings with a server error can be discarded; review mode no longer overwrites typed text. New browser check `concurrent_send_check.py`.
+- PWA PNG icons (192/512/maskable) + apple-touch-icon.
+- Tests: npm test 135/135; all 14 browser checks pass.
+- Another session (the owner's, apparently) pushed docs/RUN_INSIGHTS.md + AGENTS.md changes during this run; rebased cleanly.
+- Stray file left in the owner's folder (couldn't delete): `test/pwa-test.snippet.js` (a test snippet already merged into test/server.test.js); safe to delete.

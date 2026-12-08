@@ -64,3 +64,12 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - 2026-12-07 22:27 live test PASS: timer wake from sleep (locked, no login) → fresh session reached the device. Caveat: folders had to be requested once inside the session (granted immediately).
 - The laptop must be plugged in (wake timers are off on battery). The Claude desktop app must stay running and signed in.
 - A Windows sleep script written earlier the same evening (`tools/sleep-wake`) was removed: Claude Wake already does this and is tested.
+
+## 2026-12-08 (07:31 run): review and tooling learnings
+- **Flex `min-height: auto` trap:** a column flex item containing a scroll container still grows with that container's content unless the item itself has `min-height: 0`. On phones this made the whole page grow and scroll. `phone_layout_check.py` guards it.
+- **One send at a time, never drop:** client code paths that discard their own copy (audio after transcription, pendingTexts in the outbox) must hand the text to something durable *before* any early return. `sendMessage` now persists first and chains sends.
+- **Fenced code in Markdown:** toggle-on-any-``` parsing is dangerous for section edits. Use CommonMark rules (same char, closing run ≥ opening, no backtick in a backtick info string) and ignore unclosed fences; `fenceMask` in server/markdown.js (mirrored in app.js).
+- **Drive metadata cache:** any full reload that replaces an in-memory map can resurrect stale state for entries written during the reload. Keep entries written during the load and re-install the entry after each metadata write.
+- **Destroying a request socket at a size limit** looks like "offline" to the client; drain and answer 413 instead.
+- **Moving files cloud → laptop:** `device_commit_files` right after writing to /mnt/user-data/outputs can deliver a *previous* version of the file (storage lag). Always compare md5 on the device before committing; this run committed an intermediate app.js once and had to fix it up.
+- Browser checks that count the mock's fake transcription parts need a fresh `dev-mock.js` each; otherwise they report false failures.
