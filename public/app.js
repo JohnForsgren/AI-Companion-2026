@@ -54,33 +54,71 @@ function inline(s) {
     .replace(/\[tentative\]/gi, '<span class="tentative" title="An idea you have not decided on yet">tentative</span>')
     .replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, (_, p) => ` <span class="prio-badge ${p.toLowerCase()}">${p.toLowerCase()}</span>`);
 }
+// Blocks the documents actually contain: headings, nested lists, checkboxes (meeting action items),
+// tables, block quotes, code blocks and rules. Everything goes through esc()/inline(), never raw HTML.
+const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const tableCells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 function renderMarkdown(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const lines = String(md || '').replace(/\r\n?/g, '\n').split('\n');
   let html = '';
   let list = null;
   let para = [];
+  let quote = [];
   const flushPara = () => { if (para.length) { html += `<p>${inline(para.join(' '))}</p>`; para = []; } };
+  const flushQuote = () => { if (quote.length) { html += `<blockquote>${inline(quote.join(' '))}</blockquote>`; quote = []; } };
   const closeList = () => { if (list) { html += `</${list}>`; list = null; } };
-  for (const line of lines) {
+  const closeAll = () => { flushPara(); flushQuote(); closeList(); };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     let m;
-    if (!line.trim()) { flushPara(); closeList(); continue; }
-    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) {
-      flushPara(); closeList();
-      const n = m[1].length;
+    if ((m = line.match(/^\s*(```|~~~)/))) {
+      closeAll();
+      const fence = m[1];
+      const code = [];
+      for (i++; i < lines.length && !lines[i].trim().startsWith(fence); i++) code.push(lines[i]);
+      html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
+      continue;
+    }
+    if (!line.trim()) { closeAll(); continue; }
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      closeAll();
+      const n = Math.min(m[1].length, 4);
       html += `<h${n} data-heading="${esc(m[2].trim().toLowerCase())}">${inline(m[2])}</h${n}>`;
       continue;
     }
-    if ((m = line.match(/^\s*[-*]\s+(.*)$/)) || (m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
-      flushPara();
-      const kind = /^\s*\d/.test(line) ? 'ol' : 'ul';
-      if (list !== kind) { closeList(); html += `<${kind}>`; list = kind; }
-      html += `<li>${inline(m[1])}</li>`;
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { closeAll(); html += '<hr>'; continue; }
+    if (line.includes('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-')) {
+      closeAll();
+      const head = tableCells(line);
+      html += `<div class="table-wrap"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>`;
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) {
+        const cells = tableCells(lines[i]);
+        html += `<tr>${head.map((_, k) => `<td>${inline(cells[k] || '')}</td>`).join('')}</tr>`;
+      }
+      i--;
+      html += '</tbody></table></div>';
       continue;
     }
+    if ((m = line.match(/^>\s?(.*)$/))) { flushPara(); closeList(); quote.push(m[1]); continue; }
+    if ((m = line.match(/^(\s*)[-*+]\s+(.*)$/)) || (m = line.match(/^(\s*)\d+[.)]\s+(.*)$/))) {
+      flushPara(); flushQuote();
+      const kind = /^\s*\d/.test(line) ? 'ol' : 'ul';
+      if (list !== kind) { closeList(); html += `<${kind}>`; list = kind; }
+      const lvl = Math.min(Math.floor(m[1].replace(/\t/g, '  ').length / 2), 6);
+      let text = m[2];
+      let cls = lvl ? `lvl-${lvl}` : '';
+      const box = text.match(/^\[( |x|X)\]\s+(.*)$/);
+      if (box) { text = box[2]; cls += `${cls ? ' ' : ''}task${box[1] === ' ' ? '' : ' done'}`; }
+      html += `<li${cls ? ` class="${cls}"` : ''}>${box ? `<span class="box" aria-hidden="true">${box[1] === ' ' ? '☐' : '☑'}</span> ` : ''}${inline(text)}</li>`;
+      continue;
+    }
+    flushQuote();
+    // An indented line right after a list item continues that item (e.g. a wrapped sentence).
+    if (list && /^\s{2,}\S/.test(line) && !para.length) { const more = inline(line.trim()); html = html.replace(/<\/li>$/, () => ` ${more}</li>`); continue; }
     closeList();
     para.push(line.trim());
   }
-  flushPara(); closeList();
+  closeAll();
   return html;
 }
 
