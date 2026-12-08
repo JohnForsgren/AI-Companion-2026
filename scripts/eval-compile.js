@@ -1,7 +1,8 @@
 'use strict';
 // Compile-quality evaluation: feeds realistic rambling speech (test/fixtures/speech.json) through the
 // real agent pipeline and checks the core product rule "compile, never summarize":
-//   - every mustContain fact survives in the project documents (case-insensitive substring),
+//   - every mustContain fact survives in the project documents (case-insensitive, word-start match; see
+//     hasFact: short facts must be whole words, so "Ben" isn't found in "benefits"; "a|b" lists alternatives),
 //   - abandoned/corrected content (mustNotContain) is gone,
 //   - document words / spoken words >= minRatio (catches summarizing).
 //
@@ -19,22 +20,57 @@ const { createAgent } = require('../server/agent');
 
 const fixtures = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'speech.json'), 'utf8'));
 const words = (s) => (String(s).match(/[\p{L}\p{N}]+/gu) || []).length;
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Is `fact` in `text`? A fact must start at a word boundary. Its end:
+ *  - a number may carry an ordinal ending ("14" → "14th", "14:e"), nothing else ("14" ≠ "140");
+ *  - a word of 1–3 letters must end there ("Tom" ≠ "tomorrow", "Ben" ≠ "benefits", "bro" ≠ "bror");
+ *  - a longer word may carry up to 4 more letters (inflections: "café" → "caféer", "frisör" → "frisörer").
+ * "a|b|c" lists alternatives (e.g. "bro|bron|broar" for Swedish forms of a short word).
+ */
+function hasFact(text, fact) {
+  return String(fact).split('|').some((alt) => {
+    const a = alt.trim();
+    if (!a) return false;
+    const start = /^[\p{L}\p{N}]/u.test(a) ? '(?<![\\p{L}\\p{N}])' : '';
+    let end = '';
+    if (/[\p{N}]$/u.test(a)) end = '(?:st|nd|rd|th|e|:e)?(?![\\p{L}\\p{N}])';
+    else if (/\p{L}$/u.test(a)) end = /^[\p{L}]{1,3}$/u.test(a) ? '(?![\\p{L}\\p{N}])' : '\\p{L}{0,4}(?![\\p{L}\\p{N}])';
+    return new RegExp(start + esc(a) + end, 'iu').test(text);
+  });
+}
+
+/** Text the scorer may look at: no eval separators, no agent-made date/time stamps (meeting headings). */
+const scoringText = (docsText) => String(docsText).replace(/^<!--.*-->$/gm, '').replace(/\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/g, '');
+
+/** Content words only: no headings, {AI: …} notes, links/URLs or app markers ([prio: …], [tentative]). */
+const contentText = (text) =>
+  text
+    .replace(/^#+ .*$/gm, '')
+    .replace(/\{AI:[^}]*\}/g, '')
+    .replace(/\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/\[(?:prio:[^\]]*|tentative)\]/gi, '')
+    .replace(/\[unsure:/gi, '[');
 
 function validate() {
   for (const f of fixtures) {
     if (!f.name || !Array.isArray(f.messages) || !f.messages.length || !Array.isArray(f.mustContain)) throw new Error(`Bad fixture: ${f.name}`);
-    const spoken = f.messages.join(' ').toLowerCase();
-    for (const fact of [...f.mustContain, ...(f.mustOrder || []), ...(f.mustBeTentative || []), ...(f.mustNotBeTentative || [])]) if (!spoken.includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
+    const spoken = f.messages.join(' ');
+    for (const fact of f.mustContain) if (!hasFact(spoken, fact)) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
+    for (const fact of [...(f.mustOrder || []), ...(f.mustBeTentative || []), ...(f.mustNotBeTentative || [])]) if (!spoken.toLowerCase().includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
   }
 }
 
 /** Score the documents of one project against a fixture. Exported for tests. */
-function score(f, docsText) {
+function score(f, rawDocsText) {
+  const docsText = scoringText(rawDocsText);
   const lower = docsText.toLowerCase();
-  const missing = f.mustContain.filter((x) => !lower.includes(x.toLowerCase()));
-  const leaked = (f.mustNotContain || []).filter((x) => lower.includes(x.toLowerCase()));
-  // Compare against the content only (markdown headings/markers excluded).
-  const body = docsText.replace(/^#+ .*$/gm, '').replace(/\{AI:[^}]*\}/g, '');
+  const missing = f.mustContain.filter((x) => !hasFact(docsText, x));
+  const leaked = (f.mustNotContain || []).filter((x) => hasFact(docsText, x));
+  // Compare against the user's content only (headings, AI notes, links and markers excluded).
+  const body = contentText(docsText);
   const ratio = words(body) / Math.max(1, words(f.messages.join(' ')));
   // mustOrder: the LAST mention of each item must come in this order (e.g. after "reorder those features").
   const positions = (f.mustOrder || []).map((x) => lower.lastIndexOf(x.toLowerCase()));
@@ -48,8 +84,9 @@ function score(f, docsText) {
     ...(f.mustNotBeTentative || []).filter((x) => /\[tentative\]/i.test(lineOf(x))),
   ];
   // Content the assistant looked up and the user asked to add must be marked as AI content with a source.
-  const aiNoteOk = !f.mustHaveAINote || (/\{AI:[^}]*\}/.test(docsText) && /https?:\/\//.test(docsText));
-  return { missing, leaked, ratio, orderOk, markWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && aiNoteOk && ratio >= (f.minRatio || 0.4) };
+  // The source must be on the note itself (same line), not any URL somewhere else in the project.
+  const aiNoteOk = !f.mustHaveAINote || lines.some((l) => /\{AI:[^}]*\}/.test(l) && /https?:\/\//.test(l));
+  return { missing, leaked, ratio, orderOk, markWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && aiNoteOk && ratio >= (f.minRatio ?? 0.4) };
 }
 
 async function runLive(filter, keep) {
@@ -92,4 +129,4 @@ if (require.main === module) {
   runLive(args.find((a) => !a.startsWith('--')), args.includes('--keep')).then((ok) => process.exit(ok ? 0 : 1), (e) => { console.error(e); process.exit(2); });
 }
 
-module.exports = { score, validate, fixtures };
+module.exports = { score, validate, fixtures, hasFact };
