@@ -86,7 +86,8 @@ function score(f, rawDocsText) {
   ];
   // VISION §2.3: a fact the user was unsure about stays (never silently "corrected") and is marked
   // [unsure: …] on its line.
-  const unsureWrong = (f.mustBeUnsure || []).filter((x) => !/\[unsure:/i.test(lineOf(x)));
+  // Any line that mentions it may carry the marker (a later to-do like "ask about X" restates it unmarked).
+  const unsureWrong = (f.mustBeUnsure || []).filter((x) => !lines.some((l) => l.toLowerCase().includes(x.toLowerCase()) && /\[unsure:/i.test(l)));
   // Content the assistant looked up and the user asked to add must be marked as AI content with a source.
   // The source must be on the note itself (same line), not any URL somewhere else in the project.
   const aiNoteOk = !f.mustHaveAINote || lines.some((l) => /\{AI:[^}]*\}/.test(l) && /https?:\/\//.test(l));

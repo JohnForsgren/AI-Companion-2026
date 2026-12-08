@@ -59,3 +59,10 @@ test('mustBeUnsure: the unsure fact must stay and carry [unsure: …] on its lin
   assert.equal(silent.pass, false);
   assert.deepEqual(score(f, '## Trips\n- A festival in Paris {AI: it was 2024}\n- We stayed with Camille.').unsureWrong, ['2023']);
 });
+
+test('mustBeUnsure: a later unmarked restatement (a to-do) does not hide the marked line', () => {
+  const { score } = require('../scripts/eval-compile');
+  const f = { name: 'u2', messages: ['Outdoor seating might need a permit, not sure. I should ask the city about outdoor seating.'], mustContain: [], mustBeUnsure: ['outdoor seating'], minRatio: 0 };
+  assert.deepEqual(score(f, '[unsure: Outdoor seating might need a permit.]\n- [ ] Ask the city about outdoor seating.').unsureWrong, []);
+  assert.deepEqual(score(f, 'Outdoor seating might need a permit.\n- [ ] Ask the city about outdoor seating.').unsureWrong, ['outdoor seating']);
+});
