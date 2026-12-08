@@ -7,6 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { loadConfig } = require('./config');
 const { LocalStorage } = require('./storage/local');
+const { UsageLog } = require('./usage');
 const { createOpenAI } = require('./openai');
 const { createAgent, docRev } = require('./agent');
 const { DriveStorage } = require('./storage/drive');
@@ -127,7 +128,7 @@ async function transcriptionVocabulary(storage, projectId) {
   return text;
 }
 
-function createApp({ config, storage, llm, agent, google, localStorage }) {
+function createApp({ config, storage, llm, agent, google, localStorage, usage = null }) {
   const publicDir = path.join(config.root, 'public');
 
   // Idempotent messages: the client sends its own id with each message. If the connection drops while a
@@ -193,6 +194,10 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
       const type = audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg';
       res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
       return res.end(audio);
+    }
+
+    if (parts[1] === 'usage' && m === 'GET') {
+      return send(res, 200, usage ? usage.summary() : { month: null, estimateUsd: null, byModel: {}, estimated: true });
     }
 
     if (parts[1] === 'progress' && parts.length === 3 && m === 'GET') {
@@ -337,9 +342,10 @@ function start(overrides = {}) {
   const localStorage = new LocalStorage(config.dataDir);
   const google = createGoogleAuth({ ...config.google, tokenFile: path.join(config.dataDir, 'google-tokens.json') });
   const storage = config.storage === 'drive' ? new DriveStorage({ auth: google, local: localStorage }) : localStorage;
-  const llm = createOpenAI(config.openai);
+  const usage = new UsageLog(config.dataDir, { env: config.prices });
+  const llm = createOpenAI(config.openai, globalThis.fetch, { onUsage: (e) => usage.record(e) });
   const agent = createAgent({ storage, llm, config });
-  const server = http.createServer(createApp({ config, storage, llm, agent, google, localStorage }));
+  const server = http.createServer(createApp({ config, storage, llm, agent, google, localStorage, usage }));
   if (!isLoopback(config.host) && !config.appToken) {
     // Refuse rather than warn: anyone on the network could otherwise spend the owner's OpenAI credit
     // and read all documents.

@@ -883,6 +883,20 @@ function watchProgress(id, el) {
   return () => { stopped = true; clearTimeout(timer); };
 }
 
+/** Settings: this month's estimated OpenAI spend (the owner's key has a monthly limit). */
+async function showUsage() {
+  const el = $('usageInfo');
+  if (!el) return;
+  try {
+    const u = await api('/api/usage');
+    if (u.estimateUsd == null) { el.textContent = ''; return; }
+    const calls = Object.values(u.byModel || {}).reduce((n, m) => n + (m.calls || 0), 0);
+    el.textContent = `OpenAI use this month (estimate): about $${u.estimateUsd < 0.01 && u.estimateUsd > 0 ? '0.01' : u.estimateUsd.toFixed(2)} · ${calls} call${calls === 1 ? '' : 's'}`;
+  } catch {
+    el.textContent = '';
+  }
+}
+
 /** Returns true when the server accepted the message. */
 async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = false) {
   // Order matters ("no wait, scrap that" must come after what it corrects): while older messages wait in
@@ -1605,7 +1619,7 @@ function wire() {
       banner('Project settings saved.');
     } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
   });
-  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('webInput').checked = state.web; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); };
+  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('webInput').checked = state.web; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); showUsage(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
     state.review = $('reviewInput').checked; store.set('review', state.review);

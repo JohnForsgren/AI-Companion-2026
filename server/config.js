@@ -78,6 +78,8 @@ function loadConfig(overrides = {}) {
     },
     // Documents larger than this are sent to the compile step as outline + relevant sections only.
     maxDocCharsInContext: Number(env.MAX_DOC_CHARS_IN_CONTEXT || 40000),
+    // PRICE_<MODEL>=in/out overrides for the spend estimate (server/usage.js).
+    prices: Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith('PRICE_'))),
   };
 }
 

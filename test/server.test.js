@@ -342,3 +342,21 @@ test('GET /api/progress/:clientMsgId shows what the agent is doing while a messa
   assert.equal((await (await sent).json()).reply, 'ok');
   assert.deepEqual(await (await fetch(`${base}/api/progress/p-123-abcd`)).json(), { text: null });
 });
+
+test('GET /api/usage: the monthly estimate from real calls; without a usage log a null estimate', async (t) => {
+  const { createApp } = require('../server/server');
+  const { UsageLog } = require('../server/usage');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-use-'));
+  const config = loadConfig({ OPENAI_API_KEY: 'sk-test', DATA_DIR: dataDir, APP_TOKEN: '' });
+  const usage = new UsageLog(dataDir);
+  usage.record({ model: 'gpt-6.1-terra', input: 2e6, output: 0 });
+  const server = http.createServer(createApp({ config, storage: new LocalStorage(dataDir), llm: { configured: () => true }, agent: {}, usage }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const u = await (await fetch(`http://127.0.0.1:${server.address().port}/api/usage`)).json();
+  assert.equal(u.estimateUsd, 1);
+  assert.equal(u.byModel['gpt-6.1-terra'].calls, 1);
+  const { server: s2, base } = await startServer();
+  t.after(() => s2.close());
+  assert.equal((await (await fetch(`${base}/api/usage`)).json()).estimateUsd, null);
+});

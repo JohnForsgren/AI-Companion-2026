@@ -54,12 +54,17 @@ function speechText(text) {
 function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
   // Token usage per model since start (for cost estimates in evals/checks; never sent anywhere).
   const usageByModel = {};
-  const addUsage = (model, u) => {
+  // opts.onUsage(evt) also gets every call (the server's monthly spend estimate, server/usage.js).
+  const report = (evt) => { try { if (typeof opts.onUsage === 'function') opts.onUsage(evt); } catch { /* never breaks a call */ } };
+  const addUsage = (model, u, extra = {}) => {
     if (!u || !model) return;
     const m = (usageByModel[model] ||= { calls: 0, input: 0, output: 0 });
     m.calls += 1;
-    m.input += Number(u.prompt_tokens ?? u.input_tokens ?? 0) || 0;
-    m.output += Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
+    const input = Number(u.prompt_tokens ?? u.input_tokens ?? 0) || 0;
+    const output = Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
+    m.input += input;
+    m.output += output;
+    report({ model, input, output, ...extra });
   };
   const headers = () => {
     if (!cfg.apiKey) throw Object.assign(new Error('OPENAI_API_KEY is not set. Add it to .env and restart the server.'), { status: 503 });
@@ -173,7 +178,11 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
       console.warn(`[openai] transcription rejected an optional field (${String(e.body || '').slice(0, 200)}); retrying with only file + model.`);
       text = await call('/audio/transcriptions', { method: 'POST', headers: headers(), body: build(true) });
     }
-    return JSON.parse(text).text || '';
+    const json = JSON.parse(text);
+    // Newer transcription models report tokens or seconds; otherwise estimate from the size (~32 kbit/s Opus, so MP3/WAV err high).
+    const u = json.usage || {};
+    report({ model, input: u.input_tokens, output: u.output_tokens, audioSeconds: u.type === 'duration' ? u.seconds : (u.input_tokens ? 0 : Math.round((audio.length || 0) / 4000)) });
+    return json.text || '';
   }
 
   /** Chat completion that must return a JSON object. Returns the parsed object. */
@@ -222,6 +231,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
     if (!input) throw Object.assign(new Error('Nothing to say'), { status: 400 });
     const now = typeof cfg.now === 'function' ? cfg.now() : Date.now();
     const model = cfg.ttsModel || (now >= TTS_SHUTDOWN ? REALTIME_TTS_MODEL : LEGACY_TTS_MODEL);
+    report({ model, speechChars: input.length });
     if (isRealtimeModel(model)) return realtimeSpeak(input, model);
     try {
       return await call('/audio/speech', {
@@ -344,7 +354,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
       }
     }
     const parsed = JSON.parse(raw);
-    addUsage(parsed.model || body.model, parsed.usage);
+    addUsage(parsed.model || body.model, parsed.usage || {}, { searches: 1 });
     return parseResponsesOutput(parsed);
   }
 
