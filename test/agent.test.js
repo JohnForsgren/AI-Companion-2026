@@ -873,3 +873,32 @@ test('a message for several documents compiles them in parallel; edits stay in t
   assert.equal(r.errors.length, 1);
   assert.match(r.errors[0], /boom/);
 });
+
+test('findRef: exact id, normalised id/title, one near miss; ambiguous or short → null', () => {
+  const { findRef } = require('../server/agent');
+  const docs = [{ id: 'resanteckningar', title: 'Resanteckningar' }, { id: 'budget', title: 'Budget' }, { id: 'characters', title: 'Characters' }, { id: 'characters-2', title: 'Charactors' }];
+  assert.equal(findRef(docs, 'budget', 'title').id, 'budget');
+  assert.equal(findRef(docs, 'reseanteckningar', 'title').id, 'resanteckningar'); // one typo (live router answer)
+  assert.equal(findRef(docs, 'Resanteckningar', 'title').id, 'resanteckningar'); // title instead of id
+  assert.equal(findRef(docs, 'Budgt', 'title'), null); // short refs need an exact/normalised match
+  assert.equal(findRef(docs, 'Budgett', 'title').id, 'budget');
+  assert.equal(findRef(docs, 'charactrs', 'title'), null); // two docs within 2 typos → don't guess
+  assert.equal(findRef(docs, 'something-else', 'title'), null);
+  assert.equal(findRef(docs, '', 'title'), null);
+});
+
+test('router near-miss doc and project ids are repaired: content goes to the existing doc, not a new "Notes"', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Reseprojektet' });
+  storage.createDoc(p.id, { title: 'Resanteckningar', content: '# Resanteckningar\n\n## Paris\n\nFestival.\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: 'rese-projektet' }, intent: 'capture', targets: [{ docId: 'reseanteckningar' }], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'Paris', content: 'Nattåget i juli.' }], docSummary: 'Resor', notes: '' },
+    ack: { reply: 'ok' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'Vi tar nattåget i juli', sessionId: 's-ref' });
+  assert.equal(r.projectId, p.id);
+  assert.deepEqual(storage.listDocs(p.id).map((d) => d.title), ['Resanteckningar']);
+  assert.match(storage.getDoc(p.id, 'resanteckningar').content, /Nattåget i juli/);
+});

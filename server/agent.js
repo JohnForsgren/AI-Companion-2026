@@ -134,6 +134,41 @@ function instructionsBlock(project) {
   return t ? `PROJECT INSTRUCTIONS FROM THE USER (follow them, within your hard rules):\n${t}\n` : '';
 }
 
+/** Lower case, no accents, letters/digits only: "Reseanteckningar" ≈ "reseanteckningar" ≈ "Rese-anteckningar". */
+function refKey(s) {
+  return String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+}
+
+function editDistance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * The item a model-given id refers to: the exact id, else an id or name/title that is the same after
+ * normalising (case, accents, separators), else the ONE item within 2 typos (names of 6+ characters).
+ * Seen live: the router answered docId "reseanteckningar" for the doc "resanteckningar", and the
+ * message went to a new "Notes" doc instead. Returns null when nothing (or more than one) matches.
+ */
+function findRef(items, ref, nameKey) {
+  if (!ref) return null;
+  const exact = items.find((x) => x.id === ref);
+  if (exact) return exact;
+  const k = refKey(ref);
+  if (!k) return null;
+  const same = items.filter((x) => refKey(x.id) === k || refKey(x[nameKey]) === k);
+  if (same.length === 1) return same[0];
+  if (same.length > 1 || k.length < 6) return null;
+  const near = items.filter((x) => [x.id, x[nameKey]].some((v) => { const vk = refKey(v); return vk.length >= 6 && editDistance(vk, k) <= 2; }));
+  return near.length === 1 ? near[0] : null;
+}
+
 function createAgent({ storage, llm, config }) {
   const maxChars = config.maxDocCharsInContext || 40000;
   const withLock = createLocks();
@@ -175,9 +210,32 @@ function createAgent({ storage, llm, config }) {
     return llm.chatJSON({ system: prompts.ROUTER, user, model: config.openai && config.openai.routerModel });
   }
 
+  /** Map near-miss document/project ids from the router onto the real ones (see findRef). */
+  async function repairRefs(project, decision) {
+    for (const t of Array.isArray(decision.targets) ? decision.targets : []) {
+      if (!t || !t.docId || project.docs.some((d) => d.id === t.docId)) continue;
+      const hit = findRef(project.docs, String(t.docId), 'title');
+      if (hit) t.docId = hit.id;
+    }
+    const m = decision.moveTo;
+    if (m && m.projectId && !(await storage.hasProject(m.projectId))) {
+      const hit = findRef(await storage.listProjects(), String(m.projectId), 'name');
+      if (hit) m.projectId = hit.id;
+    }
+    if (m && m.docId && !project.docs.some((d) => d.id === m.docId)) {
+      const hit = findRef(project.docs, String(m.docId), 'title');
+      if (hit) m.docId = hit.id;
+    }
+  }
+
   async function resolveProject(decision, fallbackPid) {
     const p = decision.project || {};
     if (p.action === 'use' && p.id && await storage.hasProject(p.id)) return await storage.getProject(p.id);
+    if (p.action === 'use' && p.id) {
+      // A slightly wrong id (typo, a name instead of the id): the one project it clearly means.
+      const hit = findRef(await storage.listProjects(), String(p.id), 'name');
+      if (hit) { p.id = hit.id; return await storage.getProject(hit.id); }
+    }
     if (p.action === 'create' && p.name) {
       const existing = (await storage.listProjects()).find((x) => x.name.toLowerCase() === String(p.name).trim().toLowerCase());
       return existing || await storage.createProject({ name: p.name, description: p.description || '' });
@@ -545,6 +603,7 @@ function createAgent({ storage, llm, config }) {
       project = await withLock('__structure__', () => resolveProject(decision, null));
     }
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
+    if (project) await repairRefs(project, decision);
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
 
@@ -881,7 +940,7 @@ function createAgent({ storage, llm, config }) {
     });
   }
 
-  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion, checkUnsure, acceptUnsure };
+  return { handleMessage, route, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion, checkUnsure, acceptUnsure };
 }
 
-module.exports = { createAgent, splitIntoParts, coverage, docRev };
+module.exports = { findRef, createAgent, splitIntoParts, coverage, docRev };

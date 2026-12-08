@@ -1,0 +1,41 @@
+{
+  "note": "Router eval (scripts/eval-router.js). The workspace below is seeded, then each case is routed with the given current project (by name) and checked: intent ∈ intent list, project (name, 'none' or 'new'), and at least one target title from targets (when given). Covers VISION §2.4 scoped context and §2.5 zero-friction project switching.",
+  "workspace": [
+    { "name": "Reseprojektet", "description": "Resor och resplaner", "docs": [
+      { "title": "Resanteckningar", "summary": "Minnen och planer för resor", "content": "# Resanteckningar\n\n## Festival i Paris\n\nVi var på en festival i Paris [unsure: 2023 eller 2024?].\n\n## Att göra\n\n- [ ] Boka nattåget\n- [x] Fråga Camille om datum\n" } ] },
+    { "name": "Inbox", "description": "Ideas and notes not tied to a project yet", "docs": [
+      { "title": "Notes", "summary": "Loose ideas", "content": "# Notes\n\n## Tea subscription\n\nA monthly tea subscription box with tasting notes.\n\n## Bike repair\n\nFix the back brake before spring.\n" } ] },
+    { "name": "The Salt Road", "description": "Fantasy story about maps that change by themselves", "docs": [
+      { "title": "Characters", "summary": "Character sheet", "content": "# Characters\n\n## Jessica\n\n- 26, grew up in York, cartographer\n- Afraid of deep water\n\n## Tom\n\n- Jessica's older brother [unsure: maybe thirty]\n" },
+      { "title": "Manuscript", "summary": "The story text, chapter by chapter", "content": "# Manuscript\n\n## Chapter 1\n\nThe map in Jessica's drawer had moved again.\n\n## Chapter 3\n\nJessica signs the contract.\n" },
+      { "title": "Worldbuilding", "summary": "Places, magic and rules of the world", "content": "# Worldbuilding\n\n## The living maps\n\nMaps redraw themselves at night.\n" } ] },
+    { "name": "DesignJoy", "description": "Design app for small businesses", "docs": [
+      { "title": "Overview", "summary": "What DesignJoy is and who it's for", "content": "# Overview\n\n## Pitch\n\nCanva-like design app for small business owners.\n" },
+      { "title": "Features", "summary": "Main features", "content": "# Features\n\n## Brand kits\n\nUpload your logo and colours once.\n\n## Exports\n\nPDF and SVG exports.\n\n## Template gallery\n\nAround 200 templates.\n" },
+      { "title": "Marketing", "summary": "Marketing plans and channels", "content": "# Marketing\n\n## TikTok ads\n\nTikTok ads aimed at small business owners, about 500 euros a month.\n" } ] }
+  ],
+  "cases": [
+    { "text": "I had an additional idea for the DesignJoy app regarding the marketing: we could sponsor a few design podcasts.", "current": null, "intent": ["capture"], "project": "DesignJoy", "targets": ["Marketing"] },
+    { "text": "Jessica, in this story I'm working on, I realise she needs to be more stubborn, she never takes no for an answer.", "current": "DesignJoy", "intent": ["capture"], "project": "The Salt Road", "targets": ["Characters"] },
+    { "text": "What were Jessica's main traits again?", "current": "The Salt Road", "intent": ["question", "show"], "project": "The Salt Road", "targets": ["Characters"] },
+    { "text": "Show me the main features as a short list.", "current": "DesignJoy", "intent": ["show"], "project": "DesignJoy", "targets": ["Features"] },
+    { "text": "Open the character sheet.", "current": "The Salt Road", "intent": ["navigate"], "project": "The Salt Road", "targets": ["Characters"] },
+    { "text": "Switch to the trip project.", "current": "DesignJoy", "intent": ["navigate"], "project": "Reseprojektet" },
+    { "text": "Clean up the marketing doc, it's getting messy.", "current": "DesignJoy", "intent": ["reorganize"], "project": "DesignJoy", "targets": ["Marketing"] },
+    { "text": "Move the tea subscription idea from the inbox to DesignJoy.", "current": null, "intent": ["move"], "project": "Inbox", "targets": ["Notes"], "moveToProject": "DesignJoy" },
+    { "text": "Look up what Canva charges for its Pro plan right now.", "current": "DesignJoy", "intent": ["lookup"], "project": "DesignJoy" },
+    { "text": "Kolla de osäkra uppgifterna i resanteckningarna.", "current": null, "intent": ["check_unsure"], "project": "Reseprojektet", "targets": ["Resanteckningar"] },
+    { "text": "Vad är kvar att göra för resan?", "current": null, "intent": ["todos"], "project": "Reseprojektet" },
+    { "text": "Hello, can you hear me?", "current": null, "intent": ["chat"], "project": "none" },
+    { "text": "New idea, totally separate: a podcast about Swedish board games, episode one would be about Alfapet and why everyone cheats at it.", "current": "DesignJoy", "intent": ["capture"], "project": "new" },
+    { "text": "In chapter three, when Jessica signs the contract, her hand shakes, because she's left-handed and the pen is chained on the right side of the desk.", "current": "The Salt Road", "intent": ["capture"], "project": "The Salt Road", "targets": ["Manuscript"] },
+    { "text": "Vi har bestämt att vi tar nattåget till Paris i juli, och vi stannar en vecka.", "current": null, "intent": ["capture"], "project": "Reseprojektet", "targets": ["Resanteckningar"] },
+    { "text": "Oh, about the story: Tom is actually not her older brother, he's her younger brother, like nineteen.", "current": "DesignJoy", "intent": ["capture"], "project": "The Salt Road", "targets": ["Characters"] },
+    { "text": "What did I say about exports?", "current": "DesignJoy", "intent": ["question", "show"], "project": "DesignJoy", "targets": ["Features"] },
+    { "text": "Is there already an app that turns voice memos into design briefs?", "current": "DesignJoy", "intent": ["lookup"], "project": "DesignJoy" },
+    { "text": "Okay, let's switch topic.", "current": "DesignJoy", "intent": ["chat", "navigate"] },
+    { "text": "For DesignJoy pricing: twelve euros a month, and a free tier with three exports per month.", "current": "The Salt Road", "intent": ["capture"], "project": "DesignJoy" },
+    { "text": "The bike brake is fixed now, and I also want to get new tyres before spring.", "current": null, "intent": ["capture"], "project": "Inbox", "targets": ["Notes"] },
+    { "text": "Där kartorna ritar om sig själva på natten, det ska bara hända vid fullmåne.", "current": "The Salt Road", "intent": ["capture"], "project": "The Salt Road", "targets": ["Worldbuilding"] }
+  ]
+}
