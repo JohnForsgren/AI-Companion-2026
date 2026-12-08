@@ -842,6 +842,7 @@ test('todos intent lists unticked checkboxes on screen without an answer call or
   assert.equal(r.intent, 'todos');
   assert.equal(r.reply, '2 open to-dos in Team; they are on screen.');
   assert.equal(r.display.markdown, '### Meeting notes › Action items\n- [ ] Anna: send the offer\n- [ ] Cleo: budget');
+  assert.deepEqual(r.todos, [{ projectId: p.id, docId: d.id, section: 'Action items' }, { projectId: p.id, docId: d.id, section: 'Action items' }]);
   assert.equal(llm.calls.length, 1);
   assert.equal(storage.listHistory(p.id, d.id).length, 0);
   const none = createAgent({ storage: tmpStorage(), llm: mockLLM({ router: { project: { action: 'none' }, intent: 'todos' }, answer: { reply: 'Which project do you mean?' } }), config });

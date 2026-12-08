@@ -899,6 +899,16 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
       renderUnsure(result.projectId, result.unsureCheck.docId, result.unsureCheck);
     } else if (result.display) {
       $('shownView').innerHTML = (result.display.title ? `<h1>${esc(result.display.title)}</h1>` : '') + renderMarkdown(result.display.markdown);
+      // "What's still open?": each shown item opens its document at its section.
+      if (Array.isArray(result.todos)) {
+        $('shownView').querySelectorAll('li.task').forEach((li, n) => {
+          const t = result.todos[n];
+          if (!t) return;
+          li.title = 'Open it in its document';
+          li.style.cursor = 'pointer';
+          li.onclick = () => openDoc(t.projectId, t.docId, t.section || undefined);
+        });
+      }
       showTab('shown');
       $('screen').classList.remove('hidden');
     } else if (result.edits && result.edits.length) {

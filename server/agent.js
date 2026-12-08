@@ -563,13 +563,16 @@ function createAgent({ storage, llm, config }) {
       // "What's still open?": every unticked checkbox, read straight from the documents (no answer call,
       // so nothing can be left out or invented). Shown on screen; tap through in Search → Open to-dos.
       const items = await openTodos(storage, { projectId: project.id });
-      const groups = new Map();
+      // Consecutive items of the same document + section form one group, so the shown list keeps the
+      // documents' order (the UI maps the n-th shown item to todos[n] to open it).
+      const groups = [];
       for (const t of items) {
         const key = `${t.document}${t.section ? ` › ${t.section}` : ''}`;
-        if (!groups.has(key)) groups.set(key, []);
-        groups.get(key).push(`- [ ] ${t.text}`);
+        if (!groups.length || groups[groups.length - 1].key !== key) groups.push({ key, lines: [] });
+        groups[groups.length - 1].lines.push(`- [ ] ${t.text.replace(/\n/g, ' ')}`);
       }
-      result.display = items.length ? { title: `Open to-dos · ${project.name}`, markdown: [...groups].map(([k, v]) => `### ${k}\n${v.join('\n')}`).join('\n\n') } : null;
+      result.display = items.length ? { title: `Open to-dos · ${project.name}`, markdown: groups.map((g) => `### ${g.key}\n${g.lines.join('\n')}`).join('\n\n') } : null;
+      result.todos = items.map(({ projectId, docId, section }) => ({ projectId, docId, section }));
       result.reply = items.length ? `${items.length} open to-do${items.length === 1 ? '' : 's'} in ${project.name}; they are on screen.` : `No open to-dos in ${project.name}.`;
     } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.

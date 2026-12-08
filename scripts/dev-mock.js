@@ -63,7 +63,7 @@ const fake = async (url, init) => {
     return ok({ choices: [{ message: { content: JSON.stringify({ edits: [], leftOut: [] }) } }] });
   }
   if (sys.includes('routing step')) {
-    content = /unsure facts|osäkra/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'check_unsure', targets: [{ docId: 'characters' }] } : /look up|search online|kolla upp/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'lookup', targets: [] } : wantsShow
+    content = /still open|kvar att göra/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'todos', targets: [] } : /unsure facts|osäkra/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'check_unsure', targets: [{ docId: 'characters' }] } : /look up|search online|kolla upp/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'lookup', targets: [] } : wantsShow
       ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'show', targets: [{ docId: 'characters' }] }
       : { project: { action: 'create', name: 'Fantasy Story', description: 'Mock project' }, intent: 'capture', targets: [{ newDocTitle: 'Characters' }] };
   } else if (sys.includes('COMPILE step')) {
