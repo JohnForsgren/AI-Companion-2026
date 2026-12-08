@@ -736,7 +736,7 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   text = String(text || '').trim();
   if (!text) return Promise.resolve(false);
   // Context of the original message (on resends) or the current one.
-  const c = ctx || { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined };
+  const c = ctx || { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined, web: state.web };
   const pendingId = pendingTexts.add(text, source, msgId, c);
   addMessage('user', text);
   const pending = addMessage('assistant', sendsWaiting ? 'Waiting for the previous message…' : 'Thinking…', { pending: true });
@@ -757,7 +757,7 @@ async function deliverMessage(text, source, pendingId, c, pending) {
   try {
     const result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: state.web },
+      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: c.web !== false },
     });
     pendingTexts.remove(pendingId);
     pending.classList.remove('pending');
