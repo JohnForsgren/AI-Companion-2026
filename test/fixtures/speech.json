@@ -242,5 +242,34 @@
       "flytta tillbaka"
     ],
     "minRatio": 0.45
+  },
+  {
+    "name": "unsure-facts-sv",
+    "lang": "sv",
+    "note": "VISION §2.3: facts the user is unsure about are kept and marked [unsure: …], never silently replaced (the Paris festival example); a certain correction may only follow as {AI: …}.",
+    "messages": [
+      "Okej, reseprojektet. Vi var på en festival i Paris, var det 2023 eller 2024, jag minns inte riktigt. Den hette nåt med Rock, Rock en Seine tror jag. Vi bodde hos Camille i Montmartre i fem nätter.",
+      "Och nästa sommar vill vi åka tillbaka, kanske i juli, och då vill jag att vi tar tåget från Stockholm istället för att flyga. Det beslutet är taget."
+    ],
+    "mustContain": [
+      "Paris",
+      "2023",
+      "2024",
+      "Rock en Seine",
+      "Camille",
+      "Montmartre",
+      "fem nätter",
+      "juli",
+      "tåget",
+      "Stockholm"
+    ],
+    "mustBeUnsure": [
+      "2023",
+      "Rock en Seine"
+    ],
+    "mustNotBeTentative": [
+      "tåget"
+    ],
+    "minRatio": 0.45
   }
 ]

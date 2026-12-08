@@ -49,3 +49,13 @@ test('eval score: mustHaveAINote requires {AI: …} content and a source link', 
   assert.equal(score(f, '# Plan\n\n- We stay four nights').pass, false);
   assert.equal(score(f, '# Plan\n\n- We stay four nights\n- {AI: Oktoberfest runs 19 Sep to 4 Oct} [source](https://example.org)').pass, true);
 });
+
+test('mustBeUnsure: the unsure fact must stay and carry [unsure: …] on its line', () => {
+  const { score } = require('../scripts/eval-compile');
+  const f = { name: 'u', messages: ['A festival in Paris, 2023 or 2024? We stayed with Camille.'], mustContain: ['Paris', 'Camille'], mustBeUnsure: ['2023'], minRatio: 0 };
+  assert.equal(score(f, '## Trips\n- A festival in Paris [unsure: 2023 or 2024?]\n- We stayed with Camille.').pass, true);
+  const silent = score(f, '## Trips\n- A festival in Paris in 2023.\n- We stayed with Camille.');
+  assert.deepEqual(silent.unsureWrong, ['2023']);
+  assert.equal(silent.pass, false);
+  assert.deepEqual(score(f, '## Trips\n- A festival in Paris {AI: it was 2024}\n- We stayed with Camille.').unsureWrong, ['2023']);
+});

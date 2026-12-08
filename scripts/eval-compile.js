@@ -60,7 +60,7 @@ function validate() {
     if (!f.name || !Array.isArray(f.messages) || !f.messages.length || !Array.isArray(f.mustContain)) throw new Error(`Bad fixture: ${f.name}`);
     const spoken = f.messages.join(' ');
     for (const fact of f.mustContain) if (!hasFact(spoken, fact)) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
-    for (const fact of [...(f.mustOrder || []), ...(f.mustBeTentative || []), ...(f.mustNotBeTentative || [])]) if (!spoken.toLowerCase().includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
+    for (const fact of [...(f.mustOrder || []), ...(f.mustBeTentative || []), ...(f.mustNotBeTentative || []), ...(f.mustBeUnsure || [])]) if (!spoken.toLowerCase().includes(fact.toLowerCase())) throw new Error(`${f.name}: "${fact}" is not in the spoken text`);
   }
 }
 
@@ -84,10 +84,13 @@ function score(f, rawDocsText) {
     ...(f.mustBeTentative || []).filter((x) => !/\[tentative\]/i.test(lineOf(x))),
     ...(f.mustNotBeTentative || []).filter((x) => /\[tentative\]/i.test(lineOf(x))),
   ];
+  // VISION §2.3: a fact the user was unsure about stays (never silently "corrected") and is marked
+  // [unsure: …] on its line.
+  const unsureWrong = (f.mustBeUnsure || []).filter((x) => !/\[unsure:/i.test(lineOf(x)));
   // Content the assistant looked up and the user asked to add must be marked as AI content with a source.
   // The source must be on the note itself (same line), not any URL somewhere else in the project.
   const aiNoteOk = !f.mustHaveAINote || lines.some((l) => /\{AI:[^}]*\}/.test(l) && /https?:\/\//.test(l));
-  return { missing, leaked, ratio, orderOk, markWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && aiNoteOk && ratio >= (f.minRatio ?? 0.4) };
+  return { missing, leaked, ratio, orderOk, markWrong, unsureWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && !unsureWrong.length && aiNoteOk && ratio >= (f.minRatio ?? 0.4) };
 }
 
 async function runLive(filter, keep) {
@@ -108,7 +111,7 @@ async function runLive(filter, keep) {
     for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
     const s = score(f, docsText);
     results.push({ name: f.name, ...s });
-    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}${s.aiNoteOk ? '' : '  aiNote=MISSING'}`);
+    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}${s.unsureWrong.length ? `  unsureWrong=${JSON.stringify(s.unsureWrong)}` : ''}${s.aiNoteOk ? '' : '  aiNote=MISSING'}`);
     console.log(docsText.trim());
     if (keep) console.log(`(data: ${dataDir})`);
     else fs.rmSync(dataDir, { recursive: true, force: true });
