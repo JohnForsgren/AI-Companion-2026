@@ -33,7 +33,9 @@ function nameStem(w) {
 }
 
 // Words after which a period does not end the sentence (English + Swedish), and single initials ("J.").
-const ABBREV = /(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|nr|no|kl|ca|t\.ex|bl\.a|e\.g|i\.e|vs|etc|jr|sr|[\p{Lu}])\.$/iu;
+const ABBREV_WORD = /(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|nr|no|kl|ca|t\.ex|bl\.a|e\.g|i\.e|vs|etc|jr|sr)\.$/i;
+const INITIAL = /(?:^|[\s(])\p{Lu}\.$/u; // "J. Smith"; lowercase one-letter words (sv "ö", "i") do end sentences
+const ABBREV = { test: (t) => ABBREV_WORD.test(t) || INITIAL.test(t) };
 
 /** Sentences, split at . ! ? … followed by whitespace (not inside "2.5", not after "Dr."), and at newlines. */
 function splitSentences(text) {

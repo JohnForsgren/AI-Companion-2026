@@ -143,3 +143,9 @@ test('sentence splitting keeps decimals and abbreviations together, so their num
   assert.deepEqual(kd('It costs 2.5 million. We called Dr. Lindqvist about it.').map((x) => x.value), ['2.5', 'Lindqvist']);
   assert.deepEqual(kd('Hon bor i York, t.ex. nära Minster. Sedan kom Maud.').map((x) => x.value), ['York', 'Minster', 'Maud']);
 });
+
+test('sentence splitting: a lowercase one-letter word (sv "ö") still ends a sentence; initials do not', () => {
+  const { keyDetails: kd } = require('../server/details');
+  assert.deepEqual(kd('Vi bodde på en ö. Sedan åkte vi hem.'), []);
+  assert.deepEqual(kd('We called J. Smith yesterday.').map((x) => x.value), ['Smith']);
+});
