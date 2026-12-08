@@ -54,6 +54,22 @@ const para = (runs, { style, numId, ilvl = 0, indent } = {}) => {
   return `<w:p>${ppr ? `<w:pPr>${ppr}</w:pPr>` : ''}${runs}</w:p>`;
 };
 
+const TABLE_SEP = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/;
+const tableCells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+
+/** A Markdown table → a Word table (header row bold and repeated on each page, thin borders, full width). */
+function table(head, rows) {
+  const cols = Math.max(1, head.length, ...rows.map((r) => r.length)); // a row with an extra cell must not lose it
+  const w = Math.floor(9638 / cols); // A4 text width (11906 - 2 × 1134) in twentieths of a point
+  const cell = (text, b) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/></w:tcPr>${para(inline(text || '', b ? { b: true } : {}))}</w:tc>`;
+  const border = (side) => `<w:${side} w:val="single" w:sz="4" w:space="0" w:color="AAAAAA"/>`;
+  return `<w:tbl><w:tblPr><w:tblW w:w="${w * cols}" w:type="dxa"/><w:tblBorders>${['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(border).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>`
+    + `<w:tblGrid>${Array.from({ length: cols }, () => `<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>`
+    + `<w:tr><w:trPr><w:tblHeader/></w:trPr>${Array.from({ length: cols }, (_, k) => cell(head[k], true)).join('')}</w:tr>`
+    + rows.map((r) => `<w:tr>${Array.from({ length: cols }, (_, k) => cell(r[k])).join('')}</w:tr>`).join('')
+    + '</w:tbl><w:p/>'; // Word needs a paragraph between two tables (and after a table at the end)
+}
+
 /** Markdown → word/document.xml body. Each numbered list gets its own numbering instance (restarts at 1). */
 function body(markdown) {
   const lines = String(markdown).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
@@ -69,7 +85,8 @@ function body(markdown) {
   let inCode = false;
   let para_ = [];
   const flush = () => { if (para_.length) { out.push(para(inline(para_.join(' ')))); para_ = []; } };
-  for (const raw of lines) {
+  for (let li = 0; li < lines.length; li++) {
+    const raw = lines[li];
     const line = raw.replace(/\s+$/, '');
     if (/^\s*(```|~~~)/.test(line)) { flush(); if (!/^\s{2,}/.test(line)) endList(); inCode = !inCode; continue; } // an indented fence belongs to a list item
     if (inCode) { out.push(para(run(raw || ' ', { code: true }), { style: 'Code' })); continue; }
@@ -80,6 +97,15 @@ function body(markdown) {
     afterBlank = false;
     if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); endList(); out.push(para(inline(m[2]), { style: m[1].length === 1 ? 'Title' : `Heading${Math.min(m[1].length - 1, 4)}` })); continue; }
     if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); endList(); out.push(para('', { style: 'Rule' })); continue; }
+    if (line.includes('|') && li + 1 < lines.length && TABLE_SEP.test(lines[li + 1]) && lines[li + 1].includes('-')) {
+      flush(); endList();
+      const head = tableCells(line);
+      const rows = [];
+      for (li += 2; li < lines.length && lines[li].includes('|') && lines[li].trim(); li++) rows.push(tableCells(lines[li]));
+      li--;
+      out.push(table(head, rows));
+      continue;
+    }
     if ((m = /^(\s*)[-*+]\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line))) {
       flush();
       const lvl = Math.min(8, Math.floor(m[1].replace(/\t/g, '  ').length / 2));

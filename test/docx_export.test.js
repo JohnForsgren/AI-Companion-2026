@@ -119,3 +119,9 @@ test('docx export: many unclosed [ / {AI: / [unsure: openers on one long paragra
     assert.ok(Date.now() - t < 2000, `${s.slice(0, 8)}… took ${Date.now() - t} ms`);
   }
 });
+
+test('docx export: Markdown tables become Word tables (header bold, escaped pipes, extra cells kept)', () => {
+  const buf = markdownToDocx('# T\n\n| Item | Owner |\n|---|:---:|\n| Offer **now** | Anna |\n| Room \\| hall | Ben | extra |\n\nAfter.');
+  const md = importFile('x.docx', buf).markdown;
+  for (const s of ['**Item**', '**Owner**', 'Offer **now**', 'Anna', 'Room | hall', 'Ben', 'extra', 'After.']) assert.ok(md.includes(s), `missing ${s} in\n${md}`);
+});
