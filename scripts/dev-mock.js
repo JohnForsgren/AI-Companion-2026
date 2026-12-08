@@ -20,6 +20,14 @@ const fake = async (url, init) => {
     transcribeCalls += 1;
     return ok({ text: `Fake transcription part ${transcribeCalls}.` });
   }
+  if (url.endsWith('/audio/speech')) {
+    // A tiny silent MP3 frame (MPEG-1 Layer III, 32 kbps, 44.1 kHz), so the OpenAI-voice path is exercised.
+    // Touch $TMP/aic-fail-tts to simulate the TTS model being gone (device-voice fallback).
+    if (fs.existsSync(path.join(os.tmpdir(), 'aic-fail-tts'))) return new Response(JSON.stringify({ error: { message: 'The model `gpt-4o-mini-tts` does not exist', code: 'model_not_found' } }), { status: 404 });
+    const frame = Buffer.alloc(104);
+    frame.set([0xff, 0xfb, 0x10, 0xc4]);
+    return new Response(Buffer.concat(Array(20).fill(frame)), { status: 200, headers: { 'Content-Type': 'audio/mpeg' } });
+  }
   if (url.endsWith('/responses')) {
     if (String(JSON.parse(init.body).instructions || '').includes('You check facts')) {
       return ok({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '1. Leeds, West Yorkshire (mock) | https://example.org/leeds', annotations: [{ type: 'url_citation', start_index: 0, end_index: 5, url: 'https://example.org/leeds', title: 'Leeds facts' }] }] }] });

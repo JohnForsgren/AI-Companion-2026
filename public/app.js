@@ -1280,8 +1280,15 @@ function wire() {
     // Start the hold timer BEFORE awaiting the microphone (which can take a while the first time):
     // a quick tap that is released meanwhile must never turn into a "hold".
     clearTimeout(holdTimer);
-    holdTimer = setTimeout(() => { if (pressed && rec.mr) { holding = true; $('recStatus').textContent = 'Recording, release to send'; } }, 350);
-    if (startedByPress) await startRecording();
+    const markHold = () => { holding = true; $('recStatus').textContent = 'Recording, release to send'; };
+    const pressedAt = Date.now();
+    holdTimer = setTimeout(() => { if (pressed && rec.mr) markHold(); }, 350);
+    if (startedByPress) {
+      await startRecording();
+      // A slow microphone (Bluetooth headset, first use) can start after the timer fired: if the button
+      // is still held by then, it is a hold too, or releasing would do nothing and the recording run on.
+      if (pressed && rec.mr && !holding && Date.now() - pressedAt >= 350) markHold();
+    }
   };
   const release = async () => {
     pressed = false;
