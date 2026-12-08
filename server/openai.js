@@ -27,22 +27,51 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
   };
 
   /** Turn an OpenAI error into a message the owner can act on. */
-  function friendly(status, code, msg, pathname) {
-    const model = pathname.includes('audio') ? cfg.transcribeModel : cfg.chatModel;
+  function friendly(status, code, msg, pathname, model) {
     if (status === 401) return 'OpenAI rejected the API key. Check OPENAI_API_KEY in .env and restart the server.';
     if (code === 'insufficient_quota') return 'Your OpenAI account has no credit left. Add credit at platform.openai.com → Billing; your words are saved in Transcripts.';
     if (status === 429) return 'OpenAI is rate-limiting right now. Wait a minute and press Retry; your words are saved in Transcripts.';
-    if (code === 'model_not_found' || (status === 404 && /model/i.test(msg))) return `The model "${model}" isn't available for this API key. Set another one in .env (OPENAI_CHAT_MODEL / OPENAI_TRANSCRIBE_MODEL).`;
+    if (code === 'model_not_found' || (status === 404 && /model/i.test(msg))) return `The model "${model}" isn't available for this API key. Set another one in .env (${settingFor(pathname, model)}).`;
     if (status === 413 || /too large|maximum.*size/i.test(msg)) return 'That recording is too large for transcription. Shorter recordings, or segments, work.';
     if (status >= 500) return 'OpenAI is having problems right now. Press Retry in a moment; your words are saved in Transcripts.';
     return `OpenAI ${status}: ${String(msg).slice(0, 300)}`;
   }
 
+  /** Which .env setting chose `model` for this endpoint (for "model not available" messages). */
+  function settingFor(pathname, model) {
+    if (pathname.includes('/audio/speech')) return 'OPENAI_TTS_MODEL';
+    if (pathname.includes('/audio/')) return 'OPENAI_TRANSCRIBE_MODEL';
+    if (pathname.includes('/responses')) return 'OPENAI_SEARCH_MODEL';
+    const names = [];
+    if (model === cfg.chatModel) names.push('OPENAI_CHAT_MODEL');
+    if (model === cfg.answerModel && model !== cfg.chatModel) names.push('OPENAI_ANSWER_MODEL');
+    if (model === cfg.routerModel && model !== cfg.chatModel) names.push('OPENAI_ROUTER_MODEL');
+    return names.join(' / ') || 'OPENAI_CHAT_MODEL / OPENAI_ANSWER_MODEL / OPENAI_ROUTER_MODEL';
+  }
+
+  /** The model a request asks for (JSON body or multipart form), for error messages. */
+  function modelOf(init) {
+    try {
+      if (typeof init.body === 'string') return JSON.parse(init.body).model || '';
+      if (init.body && typeof init.body.get === 'function') return String(init.body.get('model') || '');
+    } catch { /* not JSON */ }
+    return '';
+  }
+
+  // A stalled connection must not block a message for minutes: each attempt has a deadline
+  // (transcribing a 10-minute segment can legitimately take a while, so audio gets longer).
+  const timeoutFor = (pathname) => (pathname.includes('/audio/transcriptions') ? cfg.transcribeTimeoutMs || 300000 : cfg.timeoutMs || 180000);
+
   async function call(pathname, init, attempt = 0, binary = false) {
     let res;
+    const ms = timeoutFor(pathname);
     try {
-      res = await fetchImpl(`${cfg.baseUrl}${pathname}`, init);
+      res = await fetchImpl(`${cfg.baseUrl}${pathname}`, { ...init, signal: AbortSignal.timeout(ms) });
     } catch (e) {
+      if (e && (e.name === 'TimeoutError' || e.name === 'AbortError')) {
+        // Not retried: the request may still be running at OpenAI, and a retry would wait just as long.
+        throw new OpenAIError(`OpenAI didn't answer within ${Math.round(ms / 1000)} s. Press Retry; your words are saved in Transcripts.`, 504);
+      }
       if (attempt < 2) return call(pathname, init, attempt + 1, binary);
       throw new OpenAIError(`Could not reach OpenAI (${e.message}). Check the internet connection; your words are saved in Transcripts.`, 0);
     }
@@ -63,7 +92,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
         await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
         return call(pathname, init, attempt + 1, binary);
       }
-      const e = new OpenAIError(friendly(res.status, code, msg, pathname), res.status, text);
+      const e = new OpenAIError(friendly(res.status, code, msg, pathname, modelOf(init)), res.status, text);
       e.code = code || undefined;
       throw e;
     }
@@ -134,14 +163,9 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
       text = await send(rest);
     }
     const content = JSON.parse(text).choices?.[0]?.message?.content || '';
-    try {
-      return JSON.parse(content);
-    } catch {
-      // Some models wrap JSON in prose or code fences; take the outermost object.
-      const m = content.match(/\{[\s\S]*\}/);
-      if (m) return JSON.parse(m[0]);
-      throw new OpenAIError('Model did not return valid JSON', 0, content);
-    }
+    const parsed = extractJSONObject(content);
+    if (parsed) return parsed;
+    throw new OpenAIError('Model did not return valid JSON', 0, content);
   }
 
   /** Text-to-speech for spoken replies. Returns an MP3 Buffer. */
@@ -166,23 +190,47 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     if (country) tool.user_location = { type: 'approximate', country: String(country).slice(0, 2).toUpperCase() };
     const body = { model: model || cfg.searchModel || cfg.chatModel, tools: [tool], tool_choice: 'required', instructions, input, include: ['web_search_call.action.sources'] };
     const send = (b) => call('/responses', { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+    const cantSearch = (e) => e.upstreamStatus === 400 && /web_search|tool/i.test(String(e.body || '')) && /not supported|unsupported|does not support/i.test(String(e.body || ''));
     let raw;
     try {
       raw = await send(body);
     } catch (e) {
-      if (e.upstreamStatus === 400 && /web_search|tool/i.test(String(e.body || '')) && /not supported|unsupported|does not support/i.test(String(e.body || ''))) {
-        e.message = `The model "${body.model}" can't search the web. Set OPENAI_SEARCH_MODEL in .env to a model that supports OpenAI's web search tool (see README).`;
-        throw e;
-      }
-      // Optional extras rejected (e.g. include/user_location): retry once with the minimum.
-      if (!isParamError(e)) throw e;
+      // Optional extras rejected (tool_choice, include, user_location, context size): retry once with the
+      // minimum. Only if even that is refused does the model really lack web search.
+      if (!isParamError(e) && !cantSearch(e)) throw e;
       console.warn(`[openai] web search rejected an optional field (${String(e.body || '').slice(0, 200)}); retrying with the minimum.`);
-      raw = await send({ model: body.model, tools: [{ type: 'web_search' }], instructions, input });
+      try {
+        raw = await send({ model: body.model, tools: [{ type: 'web_search' }], instructions, input });
+      } catch (e2) {
+        if (cantSearch(e2)) e2.message = `The model "${body.model}" can't search the web. Set OPENAI_SEARCH_MODEL in .env to a model that supports OpenAI's web search tool (see README).`;
+        throw e2;
+      }
     }
     return parseResponsesOutput(JSON.parse(raw));
   }
 
   return { transcribe, chatJSON, speak, webSearch, configured: () => Boolean(cfg.apiKey) };
+}
+
+/**
+ * The JSON object in a model answer: the whole answer, else a ```json fenced block, else the first
+ * `{` … last `}` span that parses (prose before it may contain braces, e.g. "{AI: …}" markers).
+ * Returns null if there is none.
+ */
+function extractJSONObject(content) {
+  const tryParse = (s) => { try { const v = JSON.parse(s); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+  const whole = tryParse(String(content).trim());
+  if (whole) return whole;
+  for (const m of String(content).matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)) {
+    const v = tryParse(m[1].trim());
+    if (v) return v;
+  }
+  const end = content.lastIndexOf('}');
+  for (let i = content.indexOf('{'); i !== -1 && i < end; i = content.indexOf('{', i + 1)) {
+    const v = tryParse(content.slice(i, end + 1));
+    if (v) return v;
+  }
+  return null;
 }
 
 /** Responses API output → plain text, de-duplicated URL citations, and the search queries that ran. */
@@ -216,4 +264,4 @@ function parseResponsesOutput(r) {
   return { text, citations: citations.slice(0, 12), queries: [...new Set(queries)].slice(0, 6) };
 }
 
-module.exports = { createOpenAI, OpenAIError, parseResponsesOutput };
+module.exports = { createOpenAI, OpenAIError, parseResponsesOutput, extractJSONObject };

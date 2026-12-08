@@ -1,9 +1,23 @@
 'use strict';
 // Plain-text search and export over a storage (local or Drive). No LLM involved: instant and free.
 
+/** Case- and Unicode-form-insensitive text for matching (decomposed "Å" from macOS/iOS files = typed "å"). */
+const fold = (s) => String(s).normalize('NFC').toLowerCase();
+
+/** At most `max` chars of `text` (NFC) around the match at `idx`, with … where it was cut. */
+function snippet(text, idx, qlen, max) {
+  const n = String(text).normalize('NFC');
+  const lead = n.length - n.trimStart().length; // trim() shifts the match index
+  const t = n.trim();
+  if (t.length <= max) return t;
+  const at = Math.max(0, idx - lead);
+  const start = Math.max(0, Math.min(at - Math.floor((max - qlen) / 3), t.length - max));
+  return `${start > 0 ? '…' : ''}${t.slice(start, start + max)}${start + max < t.length ? '…' : ''}`;
+}
+
 /** Search documents (and optionally transcripts). Returns [{kind, projectId, docId?, document?, section?, line|text, ts?}]. */
 async function searchAll(storage, query, { projectId, includeTranscripts = true, limit = 60 } = {}) {
-  const q = String(query || '').trim().toLowerCase();
+  const q = fold(String(query || '').trim());
   if (!q) throw Object.assign(new Error('Search text is required'), { status: 400 });
   const hits = [];
   for (const p of await storage.listProjects()) {
@@ -13,16 +27,18 @@ async function searchAll(storage, query, { projectId, includeTranscripts = true,
       let section = '';
       for (const line of content.split('\n')) {
         if (/^##\s+/.test(line)) section = line.replace(/^##\s+/, '');
-        if (line.toLowerCase().includes(q)) {
-          hits.push({ kind: 'document', projectId: p.id, project: p.name, docId: d.id, document: d.title, section, line: line.trim().slice(0, 300) });
+        const at = fold(line).indexOf(q);
+        if (at !== -1) {
+          hits.push({ kind: 'document', projectId: p.id, project: p.name, docId: d.id, document: d.title, section, line: snippet(line, at, q.length, 300) });
           if (hits.length >= limit) return hits;
         }
       }
     }
     if (includeTranscripts) {
       for (const e of await storage.listTranscripts(p.id, 2000)) {
-        if (String(e.text).toLowerCase().includes(q)) {
-          hits.push({ kind: 'transcript', projectId: p.id, project: p.name, ts: e.ts, text: String(e.text).slice(0, 500) });
+        const at = fold(e.text).indexOf(q);
+        if (at !== -1) {
+          hits.push({ kind: 'transcript', projectId: p.id, project: p.name, ts: e.ts, text: snippet(e.text, at, q.length, 500) });
           if (hits.length >= limit) return hits;
         }
       }
@@ -64,7 +80,7 @@ async function relatedSections(storage, projectId, text, { excludeDocIds = [], m
   const words = String(text).match(/[\p{L}\p{N}'’]+/gu) || [];
   const terms = new Map(); // term -> weight
   words.forEach((w, i) => {
-    const t = w.toLowerCase().replace(/['’]s$/, '');
+    const t = fold(w).replace(/['’]s$/, '');
     const isName = i > 0 && /^\p{Lu}/u.test(w) && t.length >= 3;
     if ((t.length >= 4 || isName) && !STOPWORDS.has(t)) terms.set(t, Math.max(terms.get(t) || 0, isName ? 2 : 1));
   });
@@ -77,7 +93,7 @@ async function relatedSections(storage, projectId, text, { excludeDocIds = [], m
     if (excludeDocIds.includes(d.id)) continue;
     const { content } = await storage.getDoc(projectId, d.id);
     for (const sec of parseDoc(content).sections) {
-      const hay = `${sec.heading}\n${sec.body}`.toLowerCase();
+      const hay = fold(`${sec.heading}\n${sec.body}`);
       let score = 0;
       for (const [t, w] of terms) if (hay.includes(t)) score += w;
       if (score >= need) found.push({ docId: d.id, document: d.title, section: sec.heading, body: sec.body, score });

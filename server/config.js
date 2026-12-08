@@ -16,8 +16,12 @@ function parseDotEnv(text) {
     if (eq === -1) continue;
     const key = line.slice(0, eq).trim();
     let value = line.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+    if ((value.startsWith('"') && value.endsWith('"') && value.length > 1) || (value.startsWith("'") && value.endsWith("'") && value.length > 1)) {
       value = value.slice(1, -1);
+    } else {
+      // Unquoted: " # comment" after the value is a comment (dotenv convention), so
+      // "WEB_SEARCH=off  # costs money" means off. A '#' without a space before it stays (e.g. in a URL).
+      value = value.replace(/\s+#.*$/, '');
     }
     out[key] = value;
   }
@@ -52,6 +56,9 @@ function loadConfig(overrides = {}) {
       searchCountry: env.WEB_SEARCH_COUNTRY || '',
       // gpt-4o-transcribe shuts down 2027-02-26; gpt-transcribe is the recommended replacement.
       transcribeModel: env.OPENAI_TRANSCRIBE_MODEL || 'gpt-transcribe',
+      // Deadline per OpenAI request (seconds); a stalled connection then fails with Retry instead of hanging.
+      timeoutMs: (Number(env.OPENAI_TIMEOUT_SECONDS) || 180) * 1000,
+      transcribeTimeoutMs: (Number(env.OPENAI_TRANSCRIBE_TIMEOUT_SECONDS) || 300) * 1000,
       // Optional ISO-639-1 hint(s), comma-separated, e.g. "sv,en". Empty = auto-detect.
       transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
       // Spoken replies (optional, off by default in the app's settings).
