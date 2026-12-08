@@ -49,6 +49,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Import existing documents into a project: .md / .txt verbatim, .docx via a zero-dependency reader (headings, lists, bold)
 - [x] Search tab: instant text search over documents and verbatim transcripts (this project or all); click a hit to open the section
 - [x] Download a project as one Markdown file, optionally with all raw transcripts
+- [x] Download a project as a Word file (.docx; zero-dependency writer; markers keep their colours; tables, lists, checkboxes); Word tables import as Markdown tables
 - [ ] Import from Google Drive via the Picker (per-file access) once Drive is connected
 
 ## M3: Big projects and smoother voice navigation
@@ -59,6 +60,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Section index: every doc's `## ` headings are kept in its metadata and shown to the router, so "Jessica" is found without loading the manuscript
 - [x] "Open the character sheet" / "switch to DesignJoy": `navigate` intent (no extra LLM call); the UI opens the doc and scrolls to the section
 - [x] Optional spoken replies (OpenAI TTS, `/api/speak`), toggle in settings; playback stops when recording starts
+- [x] Spoken replies after the gpt-4o-mini-tts shutdown (2027-01-06): automatic switch to gpt-realtime-2.1-mini via the Realtime API (WebSocket, WAV); unverified against the real API
 - [x] Device voice (browser speechSynthesis, free/offline) as a setting and as automatic fallback when OpenAI TTS fails (covers the gpt-4o-mini-tts shutdown on 2027-01-06)
 - [x] Standing instructions per project (✎ next to the project picker), passed to compile and answer prompts within the hard compile rules
 - [x] Purpose templates for the standing instructions (story, software spec, business idea, personal reflection, work planning); the router sees the instructions too, so they shape which documents get created
@@ -83,6 +85,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 
 ## M4: Reach it from the phone and other devices
 - [x] Offline outbox: recordings and typed messages that never reached the server are queued on the device and sent automatically (in order) when it is reachable again (reconnect, every 15 s, or next app start); server errors keep the manual Retry
+- [x] PWA shortcuts (Record / Type a note) and Android share target (shared text lands in the message box)
 - [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1
 - [ ] Owner sets it up (Q2) → live test on the phone (mic, PWA install, offline recording)
 - [ ] Optional: always-on cloud hosting (needs a decision on where documents live)
