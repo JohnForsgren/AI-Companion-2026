@@ -149,3 +149,9 @@ test('sentence splitting: a lowercase one-letter word (sv "ö") still ends a sen
   assert.deepEqual(kd('Vi bodde på en ö. Sedan åkte vi hem.'), []);
   assert.deepEqual(kd('We called J. Smith yesterday.').map((x) => x.value), ['Smith']);
 });
+
+test('a name said with a straight apostrophe is found with a curly one in the document (and back)', () => {
+  const { keyDetails: kd, missingDetails: md } = require('../server/details');
+  assert.deepEqual(md(kd("We met Sean O'Brien in Dublin."), 'Met Sean O’Brien (Dublin).').map((x) => x.value), []);
+  assert.deepEqual(md(kd('We met Sean O’Brien in Dublin.'), "Met Sean O'Brien (Dublin).").map((x) => x.value), []);
+});

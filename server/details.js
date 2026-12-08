@@ -27,7 +27,7 @@ function numbersIn(text) {
 
 /** Name stem for matching inflected forms: "Jessica's", "Jessicas" (sv genitive) → "jessica". */
 function nameStem(w) {
-  let s = String(w).toLowerCase().replace(/['’:]s$/u, '');
+  let s = String(w).toLowerCase().replace(/[’‘ʼ]/g, "'").replace(/[':]s$/u, '');
   if (s.length > 4 && s.endsWith('s')) s = s.slice(0, -1);
   return s;
 }
@@ -93,7 +93,8 @@ function keyDetails(text, { max = 40 } = {}) {
 
 /** Which of `details` do not appear anywhere in `docText` (the target documents after compile). */
 function missingDetails(details, docText) {
-  const lower = String(docText).toLowerCase();
+  // Straight and curly apostrophes are the same letter for names (O'Brien = O’Brien).
+  const lower = String(docText).toLowerCase().replace(/[’‘ʼ]/g, "'");
   const nums = new Set(numbersIn(docText).map(normNumber));
   // A multi-word name counts as present when each of its words is (word order and inflection may differ).
   // A number also counts when its digits stand alone anywhere ("10:30" said, "10.30" written).
