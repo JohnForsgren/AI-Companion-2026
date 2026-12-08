@@ -148,6 +148,7 @@ class DriveStorage {
     // show up within the TTL.
     if (this.projects && (!fresh || Date.now() - this.loadedAt < DriveStorage.LIST_TTL_MS)) return this.projects;
     await this._root();
+    const startedAt = Date.now();
     const metas = await this._list(`appProperties has { key='aicKind' and value='project' }`);
     const map = new Map();
     for (const f of metas) {
@@ -157,6 +158,12 @@ class DriveStorage {
       } catch {
         /* unreadable metadata file: skip rather than break the whole app */
       }
+    }
+    // Downloads take a while. A project written by this process meanwhile (a doc created or saved
+    // while the listing ran) may have been downloaded in its OLD state: keep our in-memory entry for
+    // it, or the next metadata write would drop that doc from project.json.
+    for (const [pid, old] of this.projects || []) {
+      if (old.writing > 0 || (old.writtenAt || 0) >= startedAt) map.set(pid, old);
     }
     this.projects = map;
     this.loadedAt = Date.now();
@@ -172,7 +179,16 @@ class DriveStorage {
 
   async _saveMeta(entry) {
     entry.meta.updatedAt = new Date().toISOString();
-    await this._updateText(entry.metaFileId, JSON.stringify(entry.meta, null, 2), 'application/json');
+    entry.writing = (entry.writing || 0) + 1;
+    try {
+      await this._updateText(entry.metaFileId, JSON.stringify(entry.meta, null, 2), 'application/json');
+    } finally {
+      entry.writing -= 1;
+      entry.writtenAt = Date.now();
+    }
+    // A listing may have replaced the cache while this write was in flight: what we just wrote is the
+    // newest state, so it is the entry the cache must hold.
+    if (this.projects && this.projects.get(entry.meta.id) !== entry) this.projects.set(entry.meta.id, entry);
     return entry.meta;
   }
 

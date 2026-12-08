@@ -243,3 +243,54 @@ test('export as Google Doc: converted copy in the project folder, updated in pla
   // The export is not a project document.
   assert.equal((await storage.listDocs(p.id)).length, 1);
 });
+
+// Strict review 2026-12-08: a project listing that overlaps a write must not drop a document.
+test('a project listing running while a document is created does not drop it from project.json', async () => {
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const files = new Map();
+  let n = 0;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const resp = (body, status = 200) => ({ status, ok: status < 400, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
+  async function fetchImpl(url, init = {}) {
+    const u = new URL(url);
+    const m = init.method || 'GET';
+    await sleep(5);
+    if (m === 'GET' && u.pathname.endsWith('/files')) {
+      const mm = /key='(\w+)' and value='([^']*)'/.exec(u.searchParams.get('q'));
+      return resp({ files: [...files.values()].filter((f) => f.appProperties && f.appProperties[mm[1]] === mm[2]).map(({ text, ...f }) => f) });
+    }
+    if (m === 'GET' && u.searchParams.get('alt') === 'media') {
+      const f = files.get(decodeURIComponent(u.pathname.split('/').pop()));
+      const snap = f.text; // body as it was when the download started; project.json downloads slowly
+      await sleep(f.name === 'project.json' ? 60 : 0);
+      return resp(snap);
+    }
+    if (m === 'POST' && u.searchParams.get('uploadType') === 'multipart') {
+      const parts = init.body.split(/--aic[^\r]*\r\n/);
+      const meta = JSON.parse(parts[1].split('\r\n\r\n')[1]);
+      const text = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
+      const id = `f${++n}`;
+      files.set(id, { id, name: meta.name, appProperties: meta.appProperties, parents: meta.parents, text });
+      return resp({ id });
+    }
+    if (m === 'POST') { const b = JSON.parse(init.body); const id = `f${++n}`; files.set(id, { id, ...b }); return resp({ id }); }
+    if (m === 'PATCH') { files.get(decodeURIComponent(u.pathname.split('/').pop())).text = init.body; return resp({}); }
+    throw new Error(`unhandled ${m} ${url}`);
+  }
+  const ttl = DS.LIST_TTL_MS;
+  DS.LIST_TTL_MS = 0;
+  try {
+    const s = new DS({ auth: { accessToken: async () => 't' }, local: null, fetchImpl });
+    const p = await s.createProject({ name: 'Story' });
+    await s.createDoc(p.id, { title: 'Characters' });
+    // e.g. the phone refreshes the project list while a message creates a new doc
+    await Promise.all([s.listProjects(), (async () => { await sleep(10); await s.createDoc(p.id, { title: 'Places', content: '# Places\n\nMaud lives by the sea.\n' }); })()]);
+    await Promise.all([(async () => { await sleep(5); await s.listProjects(); })(), s.createDoc(p.id, { title: 'Plot' })]);
+    await s.saveDoc(p.id, 'characters', '# Characters\n\n## Jessica\n\nAge 34.\n');
+    const metaFile = [...files.values()].find((f) => f.name === 'project.json');
+    assert.deepStrictEqual(JSON.parse(metaFile.text).docs.map((d) => d.id).sort(), ['characters', 'places', 'plot']);
+    assert.deepStrictEqual((await s.getProject(p.id)).docs.map((d) => d.id).sort(), ['characters', 'places', 'plot']);
+  } finally {
+    DS.LIST_TTL_MS = ttl;
+  }
+});
