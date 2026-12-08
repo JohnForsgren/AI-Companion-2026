@@ -120,12 +120,21 @@ async function openTodos(storage, { projectId, limit = 200 } = {}) {
   for (const p of await storage.listProjects()) {
     if (projectId && p.id !== projectId) continue;
     for (const d of p.docs) {
-      const { content } = await storage.getDoc(p.id, d.id);
+      let content;
+      try {
+        ({ content } = await storage.getDoc(p.id, d.id));
+      } catch (err) {
+        // One missing/unreadable document (file gone, deleted meanwhile) must not hide every other to-do.
+        // Real storage failures (Drive auth/network: they carry an HTTP status other than 404) still surface.
+        if (err.status === 404 || (typeof err.code === 'string' && !err.status)) continue;
+        throw err;
+      }
       let section = '';
-      let fence = false;
+      let fence = null; // the opening fence (``` or ~~~); closed only by the same kind, like renderMarkdown in app.js
       for (const line of String(content).split(/\r\n|\r|\n/)) {
-        if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
-        if (fence) continue;
+        const f = /^\s*(```|~~~)/.exec(line);
+        if (!fence && f) { fence = f[1]; continue; }
+        if (fence) { if (line.trim().startsWith(fence)) fence = null; continue; }
         if (/^#{2,3}\s+/.test(line)) section = line.replace(/^#+\s+/, '').trim();
         const m = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.*)$/.exec(line);
         if (m && m[1].trim()) {
