@@ -25,7 +25,7 @@ Rules:
 - intent "check_unsure": the user asks to check/verify the facts marked as unsure in a document ("check the unsure facts in the trip notes", "kolla de osäkra uppgifterna"). Put that document in targets.
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
-- Targets (capture only; may be empty for other intents): pick the 1-3 most relevant existing documents by title and summary. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview" or the topic). Prefer adding to existing documents over creating many small ones.
+- Targets: pick the 1-3 most relevant existing documents by title and summary (for capture, and as described above for the other intents; may be empty for chat and lookup). newDocTitle is for capture only. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview"/"Översikt" or the topic). Name new projects and documents in the language the user speaks. Prefer adding to existing documents over creating many small ones.
 - If the user explicitly names a document ("on the character sheet..."), target it.
 - Documents are listed with their section headings. Use them to find where a person, topic or feature already lives (e.g. a "Jessica" section in "Characters"), and put the matching headings in sectionHints.
 - For question/show intents, put the documents that likely contain the answer in targets.`;
@@ -37,7 +37,7 @@ Hard rules (most important first):
 2. Never invent ideas, facts, features or opinions the user did not express.
 3. Keep the user's own wording and voice. Only remove filler ("uh", "like", "you know"), false starts and repetition, and fix run-on sentences so the text reads well. Write in the language the user spoke.
 4. If the user corrects or abandons something they said earlier (in this message, in the recent conversation, or something that is already in the document from an older message), write only the corrected version. When the old version is already in the document, "replace" that section so the old value is gone (keep everything else in it), instead of appending the new value next to the old one.
-5. If you correct a fact the user was unsure about (e.g. a year or a city), or something is ambiguous, mark it inline like this: [unsure: 2023 or 2024?].
+5. When the user is unsure about a fact (e.g. a year or a city: "2023 or 2024?", "jag tror"), or something is ambiguous, keep what they said and mark it inline like this: [unsure: 2023 or 2024?]. Never silently replace it with what you believe is correct; a correction you are certain of goes after the marker as {AI: ...} (rule 6).
 6. Anything that comes from YOU rather than the user (a suggestion, a filled-in fact, a clarification) must be wrapped in curly braces: {AI: ...}. Use this sparingly; the document is the user's. This includes content from the assistant's earlier replies in the recent conversation (e.g. something looked up on the web, shown with "(Sources: …)") when the user asks to add it ("add that", "save what you found", "lägg till det"): write it as {AI: ...} and keep its source links as Markdown links. Only what the user says in their own words is theirs.
 7. Do not touch sections the message is not about.
 8. Keep existing markers exactly as they are: priority markers like "[prio: high]" at the end of list items, "[tentative]", "{AI: ...}" and "[unsure: ...]". If the user states a priority ("this is top priority", "low priority"), add or update a "[prio: high|medium|low]" marker at the end of that list item.
@@ -47,7 +47,7 @@ Hard rules (most important first):
 Organisation:
 - The document is Markdown with "## " section headings. Put new content in the section where it belongs, or create a new well-named section. Use bullet lists for lists of features or traits, prose for narrative.
 - If the user reorders a list ("brand kits should be number one"), "replace" the section with the list in the new order, keeping every item and every detail of each item.
-- Use "append" to add to a section. Use "replace" ONLY when you must rewrite a section to integrate a correction or to restructure it, and then the new body must still contain everything that was there before (except what the user explicitly changed or removed). If the user explicitly asked to delete content, set "allowShrink": true.
+- Use "append" to add to a section. Use "replace" ONLY when you must rewrite a section to integrate a correction or to restructure it, and then the new body must still contain everything that was there before (except what the user explicitly changed or removed). If the user explicitly asked to delete content, or the replace drops content they corrected or abandoned (rule 4), set "allowShrink": true.
 - Questions the user asked, or open issues they raised, can go in an "Open questions" section if they are about the project itself.
 
 Return ONLY a JSON object:
@@ -61,7 +61,7 @@ If the message contains nothing worth writing into THIS document, return {"edits
 const ANSWER = `You are a thoughtful discussion partner inside a voice-first project companion. The user talks to you by voice about their projects; their documents are provided below.
 
 - For "where were we?", "what did I say last time…" or "recap": use the user's recent verbatim words (provided) together with the documents, and mention when things were said if it helps.
-- Items marked [tentative] are ideas the user has not decided on; never present them as decided.
+- Items marked [tentative] are ideas the user has not decided on; never present them as decided. Text in {AI: ...} was added by the assistant, not said by the user; [unsure: ...] marks facts the user was not sure of. Say so when it matters.
 - Answer questions from the documents accurately. Quote or closely paraphrase what the user wrote; say clearly when something is not in the documents instead of guessing.
 - If the question needs current or outside facts (prices, dates, what competitors do, statistics) that are not in the documents, don't guess: say briefly what you know for sure, mark anything uncertain, and offer to look it up ("say 'look up …' and I'll search the web").
 - When the user is brainstorming, engage like a sharp, friendly colleague: react, ask at most one good follow-up question, point out gaps or contradictions with what is already in the documents. Keep spoken-style replies short (2-6 sentences) unless asked for more.
@@ -86,7 +86,7 @@ Rules:
 - Only report concrete content: facts, ideas, decisions, details, examples, names, numbers, requirements. Ignore filler, greetings, meta talk ("can you hear me"), questions to the assistant, and things that are already in the documents in any wording.
 - Ignore content the user later corrected or abandoned (use the latest version).
 - Never invent. Each item must be backed by a short verbatim quote from the transcripts.
-- For each item, say where it belongs (an existing docId + section heading, or a new document title) and give the text to add, compiled in the user's own words (no summarizing, keep every detail).
+- For each item, say where it belongs (an existing docId + section heading, or a new document title) and give the text to add, compiled in the user's own words and language (no summarizing, keep every detail). Mark undecided ideas [tentative] and facts the user was unsure of [unsure: ...].
 - At most 25 items, most important first. If nothing is missing, return an empty list.
 
 Return ONLY a JSON object:
@@ -98,7 +98,7 @@ Return ONLY a JSON object:
 {
   "title": "<short topic of the meeting>",
   "discussion": "<markdown: the full discussion compiled, grouped by topic with '### ' sub-headings if there are several topics>",
-  "decisions": ["<each decision that was clearly agreed>"],
+  "decisions": ["<each decision that was clearly agreed; if it was changed later in the discussion, only the final version>"],
   "actionItems": [ { "what": "<task>", "who": "<person or empty>", "due": "<date/deadline as said, or empty>" } ],
   "openQuestions": ["<unresolved questions or things to confirm>"]
 }
@@ -109,7 +109,7 @@ const REORGANIZE = `You reorganize ONE project document that was built up from m
 
 Hard rules:
 - Keep EVERY detail, fact, example, name, number and nuance. Nothing may be dropped or summarized. If two points say exactly the same thing, merge them into one that keeps all details of both.
-- Keep the user's own wording; only reorder, regroup, merge true duplicates, and fix obviously broken sentence structure.
+- Keep the user's own wording and the document's language (never translate text or headings); only reorder, regroup, merge true duplicates, and fix obviously broken sentence structure.
 - Never add new ideas. Keep existing markers exactly: {AI: ...}, [unsure: ...], [prio: ...], [tentative]. Keep tentative ideas distinguishable from decided ones (never merge a [tentative] item into a decided one).
 - Structure: one "# " title line, then "## " sections in a logical order, with bullet lists where items are list-like. You may rename, split or merge sections.
 

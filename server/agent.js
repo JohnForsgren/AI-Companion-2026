@@ -206,7 +206,7 @@ function createAgent({ storage, llm, config }) {
     const { meta, content } = await storage.getDoc(project.id, docId);
     const view = contextView(content, maxChars, sectionHints || []);
     const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts (if a point belongs in both, keep it in both).\n` : '';
-    const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
+    const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\nCURRENT SUMMARY: ${meta.summary || '(none yet)'}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
     // The model call takes seconds. If the document changed meanwhile from outside this process (the MCP
     // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
@@ -227,8 +227,11 @@ function createAgent({ storage, llm, config }) {
       applied.push({ docId, docTitle: meta.title, ...r.applied });
     }
     let undoVersion = null;
-    if (applied.length || (result.docSummary && result.docSummary !== meta.summary)) {
-      const saved = await storage.saveDoc(project.id, docId, md, { summary: result.docSummary || meta.summary });
+    // A compile that changed nothing must not reword the summary (or create an undo version for a no-op);
+    // it may only fill in a summary the document doesn't have yet.
+    const newSummary = result.docSummary && (applied.length || !meta.summary) ? String(result.docSummary) : meta.summary;
+    if (applied.length || newSummary !== meta.summary) {
+      const saved = await storage.saveDoc(project.id, docId, md, { summary: newSummary });
       if (fresh !== content) result.notes = `${result.notes ? `${result.notes} ` : ''}(The document was changed elsewhere while this was being compiled; both changes were kept.)`;
       undoVersion = (saved && saved.savedVersion) || null;
     }
