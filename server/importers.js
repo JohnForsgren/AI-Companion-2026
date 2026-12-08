@@ -5,7 +5,19 @@
 const zlib = require('zlib');
 
 /** Read one file out of a ZIP archive (stored or deflated). Returns a Buffer or null. */
+const MAX_XML_BYTES = 64 * 1024 * 1024; // far above any real document.xml; stops a "zip bomb"
+
 function unzipEntry(buf, wanted) {
+  try {
+    return unzipEntryUnsafe(buf, wanted);
+  } catch (e) {
+    if (e.status) throw e;
+    // Truncated/corrupt zip (offsets past the end) or an entry that inflates past the cap.
+    throw Object.assign(new Error(e.code === 'ERR_BUFFER_TOO_LARGE' ? 'This .docx is too large to import' : 'Not a valid .docx (zip) file'), { status: 400 });
+  }
+}
+
+function unzipEntryUnsafe(buf, wanted) {
   // End of central directory record: signature 0x06054b50, search backwards (comment can follow).
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
@@ -29,7 +41,7 @@ function unzipEntry(buf, wanted) {
       const start = localOff + 30 + lNameLen + lExtraLen;
       const data = buf.subarray(start, start + compSize);
       if (method === 0) return Buffer.from(data);
-      if (method === 8) return zlib.inflateRawSync(data);
+      if (method === 8) return zlib.inflateRawSync(data, { maxOutputLength: MAX_XML_BYTES });
       throw Object.assign(new Error(`Unsupported zip compression (${method})`), { status: 400 });
     }
     p += 46 + nameLen + extraLen + commentLen;
