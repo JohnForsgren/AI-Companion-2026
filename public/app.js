@@ -883,6 +883,11 @@ function watchProgress(id, el) {
   return () => { stopped = true; clearTimeout(timer); };
 }
 
+/** The phone's time zone (meeting headings are stamped in the speaker's local time, not the PC's). */
+function phoneTimeZone() {
+  try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; }
+}
+
 /** Settings: this month's estimated OpenAI spend (the owner's key has a monthly limit). */
 async function showUsage() {
   const el = $('usageInfo');
@@ -916,7 +921,7 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
   try {
     result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: c.web !== false },
+      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: c.web !== false, timeZone: phoneTimeZone() },
     });
   } catch (e) {
     stopProgress();

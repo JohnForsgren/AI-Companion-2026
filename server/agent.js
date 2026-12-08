@@ -169,6 +169,17 @@ function findRef(items, ref, nameKey) {
   return near.length === 1 ? near[0] : null;
 }
 
+/**
+ * "YYYY-MM-DD HH:MM" in the given IANA time zone (the phone's, sent with each message), else the server's
+ * local time. An unknown or malformed zone falls back to the server's time.
+ */
+function localStamp(date, timeZone) {
+  if (typeof timeZone === 'string' && /^[A-Za-z_+\-/0-9]{1,64}$/.test(timeZone)) {
+    try { return date.toLocaleString('sv-SE', { timeZone }).slice(0, 16); } catch { /* unknown zone */ }
+  }
+  return date.toLocaleString('sv-SE').slice(0, 16);
+}
+
 function createAgent({ storage, llm, config }) {
   const maxChars = config.maxDocCharsInContext || 40000;
   const withLock = createLocks();
@@ -559,7 +570,7 @@ function createAgent({ storage, llm, config }) {
     };
   }
 
-  async function handleMeeting({ text, project, conv, result }) {
+  async function handleMeeting({ text, project, conv, result, timeZone }) {
     // A long meeting is compiled part by part (like long monologues): one call over an hour of talk
     // compresses it into a summary, which is exactly what the product must not do.
     const parts = splitIntoParts(text, MEETING_PART_WORDS);
@@ -576,7 +587,7 @@ function createAgent({ storage, llm, config }) {
       const existing = (await storage.listDocs(project.id)).find((d) => d.title === 'Meeting notes');
       return (existing || (await storage.createDoc(project.id, { title: 'Meeting notes' }))).id;
     });
-    const stampText = new Date().toLocaleString('sv-SE').slice(0, 16); // local time of the server PC, e.g. 2026-12-07 23:24
+    const stampText = localStamp(new Date(), timeZone); // the speaker's local time (phone's zone), e.g. 2026-12-07 23:24
     let heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
     const applied = await withLock(`${project.id}/${docId}`, async () => {
       const { content, meta } = await storage.getDoc(project.id, docId);
@@ -594,7 +605,7 @@ function createAgent({ storage, llm, config }) {
     result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
   }
 
-  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true }, { onProgress } = {}) {
+  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true, timeZone }, { onProgress } = {}) {
     // What the server is doing right now, for the "Thinking…" line (the phone polls it): a long
     // monologue can take a minute, and silence for that long feels like a hang.
     const step = (t) => { try { if (typeof onProgress === 'function') onProgress(t); } catch { /* display only */ } };
@@ -633,7 +644,7 @@ function createAgent({ storage, llm, config }) {
     if (mode === 'meeting' && project) {
       result.intent = 'meeting';
       step('Writing the meeting notes…');
-      await handleMeeting({ text, project, conv, result });
+      await handleMeeting({ text, project, conv, result, timeZone });
     } else if (intent === 'move' && project) {
       step('Moving it…');
       await moveContent(project, decision, result);
@@ -993,4 +1004,4 @@ ${text}`,
   return { handleMessage, route, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion, checkUnsure, acceptUnsure };
 }
 
-module.exports = { findRef, createAgent, splitIntoParts, coverage, docRev };
+module.exports = { localStamp, findRef, createAgent, splitIntoParts, coverage, docRev };

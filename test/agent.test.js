@@ -978,3 +978,13 @@ test('a small project is read whole for answers (the router may have picked the 
   assert.match(a.user, /=== Features ===[\s\S]*=== Business ===\n# Business\n\n## Pricing\n\n12 euros a month\./);
   assert.match(a.user, /Other documents in this project \(not loaded\): none/);
 });
+
+test('localStamp: the phone time zone decides the meeting heading time; bad zones fall back', () => {
+  const { localStamp } = require('../server/agent');
+  const d = new Date('2026-12-08T22:30:00Z');
+  assert.equal(localStamp(d, 'Europe/Stockholm'), '2026-12-08 23:30');
+  assert.equal(localStamp(d, 'America/New_York'), '2026-12-08 17:30');
+  assert.equal(localStamp(d, 'Not/AZone'), d.toLocaleString('sv-SE').slice(0, 16));
+  assert.equal(localStamp(d, '<script>'), d.toLocaleString('sv-SE').slice(0, 16));
+  assert.equal(localStamp(d, undefined), d.toLocaleString('sv-SE').slice(0, 16));
+});
