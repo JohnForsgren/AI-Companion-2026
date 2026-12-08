@@ -46,3 +46,10 @@ test('.docx safety: a zip bomb and a truncated file give clear 400 errors, not a
   const ok = zipOne('word/document.xml', Buffer.from('<w:document><w:body><w:p><w:r><w:t>Hello there</w:t></w:r></w:p></w:body></w:document>'));
   assert.match(importFile('ok.docx', ok).markdown, /Hello there/);
 });
+
+test('.docx: page/line breaks, carriage returns and non-breaking hyphens keep words apart; bad character references do not crash', () => {
+  const { docxXmlToMarkdown } = require('../server/importers');
+  const md = docxXmlToMarkdown('<w:body><w:p><w:r><w:t>e</w:t></w:r><w:r><w:noBreakHyphen/><w:t>post </w:t></w:r><w:r><w:t>a</w:t><w:cr/><w:t>b</w:t><w:br w:type="page"/><w:t>c</w:t></w:r></w:p><w:p><w:r><w:t>x &#99999999; y</w:t></w:r></w:p></w:body>');
+  assert.match(md, /e-post a\nb\nc/);
+  assert.match(md, /x � y/);
+});

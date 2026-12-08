@@ -77,7 +77,13 @@ function missingDetails(details, docText) {
   // A multi-word name counts as present when each of its words is (word order and inflection may differ).
   // A number also counts when its digits stand alone anywhere ("10:30" said, "10.30" written).
   const digitsAlone = (n) => new RegExp(`(?<!\\d)${n}(?!\\d)`).test(docText);
-  return details.filter((d) => (d.kind === 'number' ? !(nums.has(normNumber(d.value)) || digitsAlone(normNumber(d.value))) : !d.value.split(' ').every((w) => lower.includes(nameStem(w)))));
+  // A name must be its own word ("Eva" is not found inside "evaluation"); short inflected endings may
+  // follow ("Evas", "Annikas", "Jessicans").
+  const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const nameIn = (w) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(nameStem(w))}\\p{L}{0,3}(?![\\p{L}])`, 'u').test(lower);
+  // "In 2024 150 people" may be read as one number with a space separator: present if each part is.
+  const numberIn = (v) => nums.has(normNumber(v)) || digitsAlone(normNumber(v)) || (/[\s\u00a0\u202f]/.test(v) && v.split(/[\s\u00a0\u202f]+/).every((part) => digitsAlone(normNumber(part))));
+  return details.filter((d) => (d.kind === 'number' ? !numberIn(d.value) : !d.value.split(' ').every(nameIn)));
 }
 
 module.exports = { keyDetails, missingDetails, stripPartMarker, nameStem };

@@ -49,14 +49,18 @@ function unzipEntryUnsafe(buf, wanted) {
   return null;
 }
 
+function codePoint(n) {
+  try { return String.fromCodePoint(n); } catch { return '\uFFFD'; } // out-of-range reference in a broken/crafted file
+}
+
 function decodeXml(s) {
   return s
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => codePoint(Number(d)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => codePoint(parseInt(h, 16)))
     .replace(/&amp;/g, '&');
 }
 
@@ -71,9 +75,11 @@ function docxXmlToMarkdown(xml) {
     for (const rm of p.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)) {
       const r = rm[0];
       let t = '';
-      for (const piece of r.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\/>/g)) {
+      for (const piece of r.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>|<w:cr\/>|<w:noBreakHyphen\/>|<w:softHyphen\/>/g)) {
         if (piece[0] === '<w:tab/>') t += '\t';
-        else if (piece[0] === '<w:br/>') t += '\n';
+        else if (piece[0].startsWith('<w:br') || piece[0] === '<w:cr/>') t += '\n'; // line and page breaks
+        else if (piece[0] === '<w:noBreakHyphen/>') t += '-';
+        else if (piece[0] === '<w:softHyphen/>') t += '';
         else t += decodeXml(piece[1]);
       }
       const bold = /<w:b\/>|<w:b w:val="(true|1)"\/>/.test(r);

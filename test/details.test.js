@@ -130,3 +130,10 @@ test('detail guard: project and document names are routing words, not missing co
   assert.ok(!t.calls.some((c) => c.kind === 'repair'), 'no repair call for routing words');
   assert.equal(r.possiblyMissing, undefined);
 });
+
+test('names must be their own word (Eva is not in "evaluation"), inflections still count; adjacent numbers', () => {
+  const { keyDetails: kd, missingDetails: md } = require('../server/details');
+  assert.deepEqual(md(kd('We met Eva and Max yesterday.'), 'We discussed evaluation and maximum budget.').map((x) => x.value), ['Eva', 'Max']);
+  assert.deepEqual(md(kd('We met Eva and Max yesterday.'), 'Evas bok. Max was there.'), []);
+  assert.deepEqual(md(kd('In 2024 150 people came.'), 'In 2024, 150 people came.'), []);
+});
