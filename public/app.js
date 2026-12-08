@@ -337,14 +337,29 @@ function showTab(name) {
 }
 
 // ---------- Card view (prioritise list items) ----------
+// Same rule as server/markdown.js fenceMask: only closed fences count; ```x``` on one line is inline code.
+function fenceMask(lines) {
+  const mask = new Array(lines.length).fill(false);
+  let open = null;
+  for (let i = 0; i < lines.length; i++) {
+    if (!open) {
+      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
+      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length, start: i };
+      continue;
+    }
+    const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
+    if (c && c[1][0] === open.ch && c[1].length >= open.len) { mask.fill(true, open.start, i + 1); open = null; }
+  }
+  return mask;
+}
 let cardsMode = false;
 function clientListItems(md) {
   const groups = [];
   let cur = null;
-  let fence = false;
-  for (const line of String(md).split('\n')) {
-    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-    if (fence) continue;
+  const lines = String(md).split('\n');
+  const fence = fenceMask(lines);
+  for (const [i, line] of lines.entries()) {
+    if (fence[i]) continue;
     if (/^##\s+/.test(line)) { cur = { section: line.replace(/^##\s+/, '').trim(), items: [] }; groups.push(cur); continue; }
     const m = /^\s*[-*]\s+(\S.*)$/.exec(line);
     if (m && cur) {
@@ -590,16 +605,35 @@ function offerUnsentTexts() {
 
 // `msgId` keeps the same id across resends (Retry, outbox, "Send now"), so the server can recognise a
 // message it already processed when only the response was lost.
-async function sendMessage(text, source = 'text', msgId = null, ctx = null) {
-  text = text.trim();
-  if (!text || state.busy) return;
+// Messages are sent one at a time, in the order they were made. A message made while another one is
+// still being processed (a voice note recorded while a reply loads, "Send now", the outbox) waits its
+// turn; it is never dropped. Its text is in pendingTexts (localStorage) from the first moment, so the
+// caller may delete its own copy (e.g. the recording's audio) as soon as this returns.
+let sendChain = Promise.resolve();
+let sendsWaiting = 0;
+
+function sendMessage(text, source = 'text', msgId = null, ctx = null) {
+  text = String(text || '').trim();
+  if (!text) return Promise.resolve(false);
   // Context of the original message (on resends) or the current one.
   const c = ctx || { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined };
   const pendingId = pendingTexts.add(text, source, msgId, c);
+  addMessage('user', text);
+  const pending = addMessage('assistant', sendsWaiting ? 'Waiting for the previous message…' : 'Thinking…', { pending: true });
+  sendsWaiting += 1;
   state.busy = true;
   setBusy(true);
-  addMessage('user', text);
-  const pending = addMessage('assistant', 'Thinking…', { pending: true });
+  const run = sendChain.then(() => deliverMessage(text, source, pendingId, c, pending));
+  sendChain = run.catch(() => {});
+  return run.finally(() => {
+    sendsWaiting -= 1;
+    if (!sendsWaiting) { state.busy = false; setBusy(false); }
+  });
+}
+
+/** Returns true when the server accepted the message. */
+async function deliverMessage(text, source, pendingId, c, pending) {
+  pending.textContent = 'Thinking…';
   try {
     const result = await api('/api/message', {
       method: 'POST',
@@ -642,23 +676,23 @@ async function sendMessage(text, source = 'text', msgId = null, ctx = null) {
       retryNow.textContent = 'Try now';
       retryNow.onclick = () => flushOutbox();
       pending.appendChild(retryNow);
-      return;
+      return false;
     }
     pending.textContent = `Could not process that: ${e.message}\nYour words are saved in Transcripts.`;
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry';
-    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); state.busy = false; sendMessage(text, source, pendingId, c); };
+    retry.onclick = () => { pending.remove(); pendingTexts.remove(pendingId); sendMessage(text, source, pendingId, c); };
     pending.appendChild(document.createElement('br'));
     pending.appendChild(retry);
-  } finally {
-    state.busy = false;
-    setBusy(false);
+    return false;
   }
+  return true;
 }
 
 function setBusy(b) {
-  $('sendBtn').disabled = b;
+  // Send stays usable: a message typed meanwhile simply waits its turn (see sendMessage).
+  $('sendBtn').title = b ? 'Send (waits until the current message is done)' : 'Send (Ctrl+Enter)';
 }
 
 // ---------- Recording (push-to-talk with pause; crash-safe; long recordings in segments) ----------
@@ -731,10 +765,11 @@ function recordedMs() {
 function startSegment() {
   const mr = new MediaRecorder(rec.stream, rec.mime ? { mimeType: rec.mime } : undefined);
   const seg = rec.seg;
+  const recId = rec.recId; // this recorder's chunks always belong to the recording it was made for
   let i = 0;
   mr.ondataavailable = (ev) => {
     if (!ev.data || !ev.data.size) return;
-    audioDb.addChunk({ recId: rec.recId, seg, i: i++, blob: ev.data, mime: mr.mimeType || rec.mime || 'audio/webm' })
+    audioDb.addChunk({ recId, seg, i: i++, blob: ev.data, mime: mr.mimeType || rec.mime || 'audio/webm' })
       .catch((e) => banner(`Could not save audio locally (${e.message}). Keep this tab open until you press Done.`, 'error'));
   };
   mr.start(1000);
@@ -762,7 +797,15 @@ async function rotateSegmentIfDue() {
   rec.rotating = false;
 }
 
+// One start at a time: getUserMedia can take a while (first permission prompt), and a second press
+// meanwhile used to start a second recorder whose microphone was never released.
 async function startRecording() {
+  if (rec.starting || rec.mr) return;
+  rec.starting = true;
+  try { await startRecordingNow(); } finally { rec.starting = false; }
+}
+
+async function startRecordingNow() {
   stopSpeaking(); // never record the app's own voice
   if (!navigator.mediaDevices || !window.MediaRecorder) {
     banner('Recording is not available here. On a phone the app must be opened over HTTPS (see README).', 'error');
@@ -866,7 +909,8 @@ async function processRecording(recId) {
     pending.remove();
     if (!full) { await audioDb.remove(recId); banner('No speech was recognised in that recording.', 'warn'); return; }
     if (state.review) {
-      $('textInput').value = full;
+      const typed = $('textInput').value.trim(); // never overwrite something typed meanwhile
+      $('textInput').value = typed ? `${typed}\n${full}` : full;
       autoGrow();
       $('textInput').focus();
       await audioDb.remove(recId); // the text is in the box and in the server's raw transcript log
@@ -889,15 +933,23 @@ async function processRecording(recId) {
       retryNow.textContent = 'Try now';
       retryNow.onclick = () => flushOutbox();
       pending.appendChild(retryNow);
-      return;
+      return false;
     }
+    // A server answer (not "offline"): the outbox must not retry this on every start, so it is no longer
+    // "queued"; it stays saved, offered after a reload, and the user can retry or discard it.
+    const meta = await audioDb.getRec(recId).catch(() => null);
+    if (meta && meta.state === 'queued') await audioDb.putRec({ ...meta, state: 'stopped' }).catch(() => {});
     pending.textContent = `Transcription failed: ${e.message}. The recording is saved on this device.`;
     const retry = document.createElement('button');
     retry.className = 'btn small retry';
     retry.textContent = 'Retry transcription';
     retry.onclick = () => { pending.remove(); processRecording(recId); };
+    const drop = document.createElement('button');
+    drop.className = 'btn small ghost retry';
+    drop.textContent = 'Discard';
+    drop.onclick = async () => { if (confirm('Delete this recording permanently?')) { await audioDb.remove(recId).catch(() => {}); pending.remove(); } };
     pending.appendChild(document.createElement('br'));
-    pending.appendChild(retry);
+    pending.append(retry, ' ', drop);
   } finally {
     $('micBtn').disabled = false;
   }
@@ -1016,6 +1068,7 @@ function wire() {
   const press = async () => {
     pressed = true;
     holding = false;
+    if (rec.starting) { startedByPress = true; return; } // the microphone is still starting: ignore extra presses
     startedByPress = !rec.mr;
     // Start the hold timer BEFORE awaiting the microphone (which can take a while the first time):
     // a quick tap that is released meanwhile must never turn into a "hold".
