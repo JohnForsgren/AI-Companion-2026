@@ -155,7 +155,9 @@ textarea.text-input { resize: vertical; }
 .md .prio-badge.medium { color: #ffd98a; border-color: #ffd98a; }
 .cards .ai { color: var(--ai); }
 .cards .unsure { color: var(--unsure); }
-.mode-row { display: flex; justify-content: flex-end; margin-bottom: 6px; }
+.mode-row { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-bottom: 6px; }
+.queue-status { margin-right: auto; font: inherit; font-size: 0.82em; color: var(--muted); background: none; border: 1px dashed var(--line); border-radius: 999px; padding: 2px 10px; cursor: default; }
+.queue-status.offline { color: #ffcf6b; border-color: #ffcf6b; cursor: pointer; }
 .mode-toggle { font-size: 0.82em; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; user-select: none; }
 body.meeting .mode-toggle { color: #ffcf6b; }
 body.meeting .mic-btn:not(.recording) { background: #ffcf6b; }

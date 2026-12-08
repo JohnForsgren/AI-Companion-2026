@@ -743,6 +743,25 @@ function offerUnsentTexts() {
 let sendChain = Promise.resolve();
 let sendsWaiting = 0;
 
+/**
+ * Small chip above the input: how many messages wait their turn, and how many are kept on this device
+ * for later (offline outbox). Tapping it while items are kept tries to send them now.
+ */
+async function updateQueueStatus() {
+  const el = $('queueStatus');
+  if (!el) return;
+  const waiting = Math.max(0, sendsWaiting - 1); // the one being processed isn't "waiting"
+  const kept = pendingTexts.all().filter((x) => x.queued).length + (await audioDb.listRecs().catch(() => [])).filter((r) => r.state === 'queued').length;
+  const parts = [];
+  if (waiting) parts.push(`${waiting} waiting`);
+  if (kept) parts.push(`${kept} kept offline · tap to send`);
+  el.hidden = !parts.length;
+  el.textContent = parts.join(' · ');
+  el.classList.toggle('offline', Boolean(kept));
+  el.title = kept ? 'Saved on this device; sent automatically when the server is reachable. Tap to try now.' : 'Messages are processed one at a time, in order.';
+  el.onclick = kept ? () => flushOutbox() : null;
+}
+
 function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   text = String(text || '').trim();
   if (!text) return Promise.resolve(false);
@@ -752,12 +771,14 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   addMessage('user', text);
   const pending = addMessage('assistant', sendsWaiting ? 'Waiting for the previous message…' : 'Thinking…', { pending: true });
   sendsWaiting += 1;
+  updateQueueStatus();
   state.busy = true;
   setBusy(true);
   const run = sendChain.then(() => deliverMessage(text, source, pendingId, c, pending));
   sendChain = run.catch(() => {});
   return run.finally(() => {
     sendsWaiting -= 1;
+    updateQueueStatus();
     if (!sendsWaiting) {
       state.busy = false;
       setBusy(false);
@@ -836,6 +857,7 @@ function deliveryFailed(e, text, source, pendingId, c, pending) {
   if (e.offline) {
     // Never reached the server: keep it on this device and send it automatically later (outbox).
     pendingTexts.queue(pendingId);
+    updateQueueStatus();
     pending.dataset.outboxText = pendingId;
     pending.textContent = 'No connection right now. Your message is kept on this device and will be sent automatically when the server is reachable.';
     pending.appendChild(document.createElement('br'));
@@ -1098,6 +1120,7 @@ async function processRecording(recId) {
     if (e.offline) {
       const meta = await audioDb.getRec(recId).catch(() => null);
       if (meta) await audioDb.putRec({ ...meta, state: 'queued' }).catch(() => {});
+      updateQueueStatus();
       pending.dataset.outboxRec = recId;
       pending.textContent = 'No connection right now. The recording is saved on this device and will be transcribed and sent automatically when the server is reachable.';
       pending.appendChild(document.createElement('br'));
@@ -1220,6 +1243,7 @@ async function flushOutbox() {
     if (wasOffline || sent) banner(sent ? `Back online: sent ${sent} saved item(s).` : 'Back online.');
   } finally {
     outbox.flushing = false;
+    updateQueueStatus();
   }
 }
 window.addEventListener('online', () => flushOutbox());
@@ -1449,7 +1473,7 @@ async function init(first = true) {
       return;
     } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
-    if (first) { checkUnsentRecordings(); offerUnsentTexts(); }
+    if (first) { checkUnsentRecordings(); offerUnsentTexts(); updateQueueStatus(); }
     state.initDone = true;
     // Items queued in an earlier offline session (the app was closed meanwhile) go out now.
     if (first) setTimeout(flushOutbox, 0);
