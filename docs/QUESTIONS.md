@@ -45,3 +45,8 @@ Answer:
 Say "look up…", "search online…" or "kolla upp…" and the agent answers with clickable sources (OpenAI's built-in web search, same API key, about $0.01 per lookup plus tokens). Nothing goes into your documents unless you press "Add to project as AI note". It is **on by default**; switch it off per device in Settings ("Allow web lookups"), or for everything with `WEB_SEARCH=off` in `.env`. Optional: `WEB_SEARCH_COUNTRY=SE` for local results.
 Anything to change (off by default, ask before each lookup, other provider)?
 Answer:
+
+## Q7: Light model (gpt-6-luna) or the current one (gpt-6.1-terra)? (measured 2026-12-08, owner undecided)
+Same tests: luna routes and answers as well as terra (22/22, 8/8), is faster (~4–5 s vs ~7 s per message) and ~10× cheaper, but compiles slightly less faithfully (11/13 vs 13/13: kept a corrected number, dropped one remark). Chat tokens cost roughly $0.1–0.3 per hour of talking on terra; transcription is ~$0.36/hour either way. Details: docs/INSIGHTS.md "Light model vs default".
+Options: (a) keep terra everywhere, (b) luna for routing only (`OPENAI_ROUTER_MODEL=gpt-6-luna`), (c) luna everywhere. Until you answer, the app stays on terra and agents use luna for routine test rounds.
+Answer:
