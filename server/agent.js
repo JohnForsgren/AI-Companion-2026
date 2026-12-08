@@ -464,7 +464,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure'].includes(decision.intent) ? decision.intent : 'capture';
     const project = await withLock('__structure__', () => resolveProject(decision, projectId));
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
@@ -496,6 +496,23 @@ function createAgent({ storage, llm, config }) {
       const docTitle = firstTarget ? project.docs.find((d) => d.id === firstTarget.docId).title : null;
       result.focusHeading = (decision.sectionHints || [])[0] || null;
       result.reply = project ? `Opened ${docTitle ? `${docTitle} in ` : ''}${project.name}.` : "I couldn't find that project.";
+    } else if (intent === 'check_unsure' && project) {
+      const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+      const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : null;
+      if (!tid) {
+        result.reply = 'Which document should I check?';
+      } else {
+        try {
+          const r = await checkUnsure(project.id, tid);
+          const found = r.items.filter((x) => x.suggestion).length;
+          result.focusDocId = tid;
+          result.unsureCheck = { docId: tid, items: r.items };
+          result.reply = !r.items.length ? 'There are no unsure facts left in that document.' : `I checked ${r.items.length} unsure fact(s) and found ${found} suggestion(s). They are on screen; nothing changes until you add them.`;
+        } catch (e) {
+          result.errors.push(`Check failed: ${e.message}`);
+          result.reply = `I couldn't check them just now: ${e.message}`;
+        }
+      }
     } else if (intent === 'lookup') {
       await lookup(project, decision, text, conv, result);
     } else if (intent === 'capture' && project) {

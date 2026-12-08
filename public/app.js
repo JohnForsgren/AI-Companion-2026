@@ -414,7 +414,20 @@ async function checkUnsureFacts() {
   showTab('shown');
   $('screen').classList.remove('hidden');
   try {
-    const r = await api(`/api/projects/${pid}/docs/${docId}/check-unsure`, { method: 'POST' });
+    renderUnsure(pid, docId, await api(`/api/projects/${pid}/docs/${docId}/check-unsure`, { method: 'POST' }));
+  } catch (e) {
+    box.innerHTML = `<p class="muted">Could not check: ${esc(e.message)}</p>`;
+  } finally {
+    $('unsureBtn').disabled = false;
+  }
+}
+
+/** Suggestions for unsure facts (from the button or the voice command) with per-item "Add as AI note". */
+function renderUnsure(pid, docId, r) {
+  const box = $('shownView');
+  showTab('shown');
+  $('screen').classList.remove('hidden');
+  {
     box.innerHTML = '<h1>Unsure facts</h1><p class="muted small">Suggestions from a web search. Nothing changes until you press Add; it is then added next to the marker as an AI note with its source.</p>';
     if (!r.items.length) box.insertAdjacentHTML('beforeend', '<p>No unsure facts left in this document.</p>');
     for (const it of r.items) {
@@ -441,10 +454,6 @@ async function checkUnsureFacts() {
       }
       box.append(el);
     }
-  } catch (e) {
-    box.innerHTML = `<p class="muted">Could not check: ${esc(e.message)}</p>`;
-  } finally {
-    $('unsureBtn').disabled = false;
   }
 }
 
@@ -762,7 +771,9 @@ async function deliverMessage(text, source, pendingId, c, pending) {
     }
     if (result.focusDocId) { state.docId = result.focusDocId; store.set('docId', result.focusDocId); }
     await loadProjects();
-    if (result.display) {
+    if (result.unsureCheck && result.projectId) {
+      renderUnsure(result.projectId, result.unsureCheck.docId, result.unsureCheck);
+    } else if (result.display) {
       $('shownView').innerHTML = (result.display.title ? `<h1>${esc(result.display.title)}</h1>` : '') + renderMarkdown(result.display.markdown);
       showTab('shown');
       $('screen').classList.remove('hidden');

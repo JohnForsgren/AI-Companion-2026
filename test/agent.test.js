@@ -806,3 +806,17 @@ test('check unsure facts: one web search for the [unsure] lines; an accepted sug
   assert.match(calls[1].input, /^1\. - The hotel/);
   await assert.rejects(agent.acceptUnsure(p.id, d.id, { line: '- something else [unsure: x]', suggestion: 'y' }), (e) => e.status === 409);
 });
+
+test('voice: "check the unsure facts" runs the check on the target document and returns the suggestions', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Trip' });
+  const d = storage.createDoc(p.id, { title: 'Memories', content: '# Memories\n\n## Festivals\n\n- A festival in Paris [unsure: 2023 or 2024?]\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'check_unsure', targets: [{ docId: d.id }] } });
+  llm.webSearch = async () => ({ text: '1. Rock en Seine, 2023 | https://example.org/r', citations: [{ url: 'https://example.org/r', title: 'R' }] });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'check the unsure facts in my memories', sessionId: 's-cu', projectId: p.id });
+  assert.equal(r.intent, 'check_unsure');
+  assert.equal(r.unsureCheck.docId, d.id);
+  assert.equal(r.unsureCheck.items[0].suggestion, 'Rock en Seine, 2023');
+  assert.match(r.reply, /found 1 suggestion/);
+  assert.ok(!storage.getDoc(p.id, d.id).content.includes('{AI'));
+});

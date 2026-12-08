@@ -23,6 +23,11 @@ async def main():
         html = await page.inner_html("#docView")
         if 'class="ai"' not in html or 'href="https://example.org/leeds"' not in html: ok = False; print("FAIL rendering:", html[:400])
         if await page.locator("#unsureBtn").is_visible(): ok = False; print("FAIL button still shown after every marker was checked")
+        # voice/text command: a new unsure marker, then "check the unsure facts"
+        await page.fill("#textInput", "Jessica grew up in Great Britain"); await page.click("#sendBtn"); await page.wait_for_timeout(1500)
+        await page.fill("#textInput", "check the unsure facts on the character sheet"); await page.click("#sendBtn"); await page.wait_for_timeout(1800)
+        if "found 1 suggestion" not in await page.locator(".msg.assistant").last.inner_text(): ok = False; print("FAIL voice reply")
+        if await page.get_by_role("button", name="Add as AI note").count() < 1: ok = False; print("FAIL voice: no Add button in the Shown panel")
         if errs: ok = False; print("FAIL page errors", errs)
         print("unsure_check:", "OK" if ok else "FAIL")
         await b.close()
