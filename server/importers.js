@@ -97,9 +97,23 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
   body = body.replace(/<mc:Fallback>[\s\S]*?<\/mc:Fallback>/g, '');
   const boxes = [];
   body = body.replace(/<w:txbxContent>([\s\S]*?)<\/w:txbxContent>/g, (_, inner) => `<aic:box n="${boxes.push(inner) - 1}"/>`);
+  // Tables become Markdown tables (first row = header). A table with a table inside stays as paragraphs.
+  const tables = [];
+  body = body.replace(/<w:tbl>([\s\S]*?)<\/w:tbl>/g, (all, inner) => (/<w:tbl>/.test(inner) ? all : `<w:p><aic:table n="${tables.push(inner) - 1}"/></w:p>`));
   const out = [];
   for (const pm of body.matchAll(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g)) {
     const p = pm[0];
+    const tm = /^<w:p><aic:table n="(\d+)"\/><\/w:p>$/.exec(p);
+    if (tm) {
+      const rows = [...tables[Number(tm[1])].matchAll(/<w:tr[ >][\s\S]*?<\/w:tr>/g)].map((r) => [...r[0].matchAll(/<w:tc[ >][\s\S]*?<\/w:tc>/g)]
+        .map((c) => docxXmlToMarkdown(`<w:body>${c[0]}</w:body>`, numberingXml).trim().replace(/\s*\n+\s*/g, ' ').replace(/\|/g, '\\|')));
+      if (rows.length) {
+        const cols = Math.max(1, ...rows.map((r) => r.length));
+        const line = (r) => `| ${Array.from({ length: cols }, (_, k) => (r[k] || '').replace(/^\*\*([^*]+)\*\*$/, rows[0] === r ? '$1' : '$&')).join(' | ')} |`;
+        out.push([line(rows[0]), `|${' --- |'.repeat(cols)}`, ...rows.slice(1).map(line)].join('\n'));
+      }
+      continue;
+    }
     const boxLines = [...p.matchAll(/<aic:box n="(\d+)"\/>/g)].map((b) => docxXmlToMarkdown(`<w:body>${boxes[Number(b[1])]}</w:body>`, numberingXml).trim()).filter(Boolean);
     const style = (/<w:pStyle w:val="([^"]+)"/.exec(p) || [])[1] || '';
     let text = '';

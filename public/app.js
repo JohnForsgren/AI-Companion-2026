@@ -90,12 +90,12 @@ function renderMarkdown(md) {
     if (line.includes('|') && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes('-')) {
       closeAll();
       const head = tableCells(line);
-      html += `<div class="table-wrap"><table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>`;
-      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) {
-        const cells = tableCells(lines[i]);
-        html += `<tr>${head.map((_, k) => `<td>${inline(cells[k] || '')}</td>`).join('')}</tr>`;
-      }
+      const rows = [];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) rows.push(tableCells(lines[i]));
       i--;
+      const cols = Array.from({ length: Math.max(head.length, ...rows.map((r) => r.length)) }, (_, k) => k); // extra cells are shown, not dropped
+      html += `<div class="table-wrap"><table><thead><tr>${cols.map((k) => `<th>${inline(head[k] || '')}</th>`).join('')}</tr></thead><tbody>`;
+      html += rows.map((r) => `<tr>${cols.map((k) => `<td>${inline(r[k] || '')}</td>`).join('')}</tr>`).join('');
       html += '</tbody></table></div>';
       continue;
     }

@@ -123,5 +123,7 @@ test('docx export: many unclosed [ / {AI: / [unsure: openers on one long paragra
 test('docx export: Markdown tables become Word tables (header bold, escaped pipes, extra cells kept)', () => {
   const buf = markdownToDocx('# T\n\n| Item | Owner |\n|---|:---:|\n| Offer **now** | Anna |\n| Room \\| hall | Ben | extra |\n\nAfter.');
   const md = importFile('x.docx', buf).markdown;
-  for (const s of ['**Item**', '**Owner**', 'Offer **now**', 'Anna', 'Room | hall', 'Ben', 'extra', 'After.']) assert.ok(md.includes(s), `missing ${s} in\n${md}`);
+  // Read back by our own importer as a Markdown table again (round trip).
+  assert.ok(md.includes('| Item | Owner |  |\n| --- | --- | --- |\n| Offer **now** | Anna |  |\n| Room \\| hall | Ben | extra |'), md);
+  assert.ok(md.includes('After.'));
 });
