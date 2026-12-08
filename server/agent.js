@@ -10,7 +10,7 @@ const prompts = require('./prompts');
 const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, normalizeHeading } = require('./markdown');
 const { createLocks } = require('./lock');
 const { keyDetails, missingDetails, nameStem } = require('./details');
-const { relatedSections } = require('./search');
+const { relatedSections, openTodos } = require('./search');
 
 const MAX_TARGETS = 3;
 
@@ -526,7 +526,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos'].includes(decision.intent) ? decision.intent : 'capture';
     let project = await withLock('__structure__', () => resolveProject(decision, projectId));
     // The router named a project that doesn't exist (a made-up id, "create" without a name) and no project
     // is open: content and meetings still go to Inbox/Meetings, never only into the transcript.
@@ -559,6 +559,18 @@ function createAgent({ storage, llm, config }) {
           if (r.undoVersion) result.undo = { [tid]: r.undoVersion };
         }
       }
+    } else if (intent === 'todos' && project) {
+      // "What's still open?": every unticked checkbox, read straight from the documents (no answer call,
+      // so nothing can be left out or invented). Shown on screen; tap through in Search → Open to-dos.
+      const items = await openTodos(storage, { projectId: project.id });
+      const groups = new Map();
+      for (const t of items) {
+        const key = `${t.document}${t.section ? ` › ${t.section}` : ''}`;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(`- [ ] ${t.text}`);
+      }
+      result.display = items.length ? { title: `Open to-dos · ${project.name}`, markdown: [...groups].map(([k, v]) => `### ${k}\n${v.join('\n')}`).join('\n\n') } : null;
+      result.reply = items.length ? `${items.length} open to-do${items.length === 1 ? '' : 's'} in ${project.name}; they are on screen.` : `No open to-dos in ${project.name}.`;
     } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
       const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));

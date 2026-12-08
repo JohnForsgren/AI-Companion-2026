@@ -831,3 +831,19 @@ test('web lookups switched off on the device (Settings): no search call, a clear
   assert.equal(searched, 0);
   assert.match(r.reply, /switched off in Settings/);
 });
+
+test('todos intent lists unticked checkboxes on screen without an answer call or any edit', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Team' });
+  const d = storage.createDoc(p.id, { title: 'Meeting notes', content: '# Meeting notes\n\n## Action items\n- [ ] Anna: send the offer\n- [x] Ben: room booked\n- [ ] Cleo: budget\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'todos', targets: [] } });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'vad är kvar att göra?', sessionId: 's-todo' });
+  assert.equal(r.intent, 'todos');
+  assert.equal(r.reply, '2 open to-dos in Team; they are on screen.');
+  assert.equal(r.display.markdown, '### Meeting notes › Action items\n- [ ] Anna: send the offer\n- [ ] Cleo: budget');
+  assert.equal(llm.calls.length, 1);
+  assert.equal(storage.listHistory(p.id, d.id).length, 0);
+  const none = createAgent({ storage: tmpStorage(), llm: mockLLM({ router: { project: { action: 'none' }, intent: 'todos' }, answer: { reply: 'Which project do you mean?' } }), config });
+  assert.ok((await none.handleMessage({ text: "what's still open?", sessionId: 's2' })).reply);
+});
