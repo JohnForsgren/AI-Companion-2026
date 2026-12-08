@@ -14,17 +14,58 @@ const { relatedSections } = require('./search');
 
 const MAX_TARGETS = 3;
 
+/**
+ * Text of one list item from the model: usually a string, sometimes an object ({decision: '…'},
+ * {question: '…', owner: '…'}). Never "[object Object]": known text keys first, else all string values.
+ */
+function itemText(x) {
+  if (x == null) return '';
+  if (typeof x !== 'object') return String(x).trim();
+  for (const k of ['text', 'decision', 'question', 'item', 'what', 'content', 'title', 'description']) if (typeof x[k] === 'string' && x[k].trim()) return x[k].trim();
+  return Object.values(x).filter((v) => typeof v === 'string' || typeof v === 'number').join(' – ').trim();
+}
+
+/**
+ * Index just after the closing bracket of the first `[unsure: …]` marker on a line, counting nested
+ * brackets ("[unsure: [Gare du Nord] or Gare de l'Est?]"); -1 if there is no marker. An unclosed marker
+ * ends at the end of the line.
+ */
+function unsureMarkerEnd(line) {
+  const start = line.search(/\[unsure:/i);
+  if (start === -1) return -1;
+  let depth = 0;
+  for (let i = start; i < line.length; i++) {
+    if (line[i] === '[') depth += 1;
+    else if (line[i] === ']' && --depth === 0) return i + 1;
+  }
+  return line.length;
+}
+
 /** Short content hash of a document, for "did it change since the editor was opened?" checks. */
 function docRev(content) {
   return require('crypto').createHash('sha1').update(String(content)).digest('hex').slice(0, 16);
 }
 
-/** Content words (lowercased, ≥ 3 letters, without markdown syntax), for the "nothing lost" check. */
-function contentWords(md, { bodyOnly = true } = {}) {
-  // Old headings are structure (a restructure may rename them), so only body text must survive;
-  // but content may move INTO a new heading (e.g. "## Jessica"), so the new version is read whole.
-  const text = bodyOnly ? String(md).split('\n').filter((l) => !/^#{1,6}\s/.test(l)).join('\n') : String(md);
-  return (text.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) || []);
+/**
+ * Content words for the "nothing lost" check: lowercased words of ≥ 3 letters plus EVERY number (ages,
+ * counts and prices are short but matter), without markdown syntax (heading hashes, list numbering).
+ * Heading words count too, because headings often are content ("## Jessica"): a tidy-up that merges
+ * "## Jessica" and "## Tom" into "## Traits" loses who each trait belongs to and must be refused.
+ * Generic structure words ("## Notes", "## More", "## Övrigt") may be renamed freely, so they don't count.
+ */
+const GENERIC_HEADING_WORDS = new Set(('notes note more misc miscellaneous other others various general stuff things ideas idea ' +
+  'todo todos details info information overview summary section sections part parts unsorted verbatim new old random ' +
+  'anteckningar anteckning mer övrigt övriga diverse allmänt idéer idé saker detaljer översikt sammanfattning del delar ' +
+  'osorterat ordagrant nytt nya gamla the and för och').split(' '));
+function contentWords(md, { headingsAsContent = false } = {}) {
+  const words = (t) => (t.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).filter((w) => w.length >= 3 || /\p{N}/u.test(w));
+  const out = [];
+  for (const raw of String(md).split('\n')) {
+    const h = raw.match(/^#{1,6}\s+(.*)$/);
+    if (h) out.push(...words(h[1]).filter((w) => headingsAsContent || !GENERIC_HEADING_WORDS.has(w)));
+    else out.push(...words(raw.replace(/^\s*\d+[.)]\s+/, '')));
+  }
+  return out;
 }
 
 /**
@@ -32,10 +73,11 @@ function contentWords(md, { bodyOnly = true } = {}) {
  * plus total word ratio. Used to refuse a reorganization that drops content.
  */
 function coverage(before, after) {
-  const a = new Set(contentWords(after, { bodyOnly: false }));
+  // The new version is read whole (content may move INTO a heading, e.g. "## Jessica").
+  const a = new Set(contentWords(after, { headingsAsContent: true }));
   const b = [...new Set(contentWords(before))];
   const kept = b.filter((w) => a.has(w)).length;
-  return { distinct: b.length ? kept / b.length : 1, ratio: contentWords(after, { bodyOnly: false }).length / Math.max(1, contentWords(before).length), missing: b.filter((w) => !a.has(w)).slice(0, 30) };
+  return { distinct: b.length ? kept / b.length : 1, ratio: contentWords(after, { headingsAsContent: true }).length / Math.max(1, contentWords(before).length), missing: b.filter((w) => !a.has(w)).slice(0, 30) };
 }
 const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
 
@@ -349,8 +391,9 @@ function createAgent({ storage, llm, config }) {
     const destProject = otherProject || project;
     const destId = await withLock('__structure__', async () => {
       const docs = await storage.listDocs(destProject.id);
-      if (!otherProject && dest.docId && docs.some((d) => d.id === dest.docId)) return dest.docId;
-      const title = otherProject ? dest.docTitle : dest.newDocTitle || dest.docId;
+      // An existing doc named by id wins (the router sees the Inbox's docs by id, so this happens across projects too).
+      if (dest.docId && docs.some((d) => d.id === dest.docId)) return dest.docId;
+      const title = String(dest.newDocTitle || dest.docTitle || dest.docId || '').trim() || `Moved from ${project.name}`;
       const existing = docs.find((d) => d.title.toLowerCase() === String(title).trim().toLowerCase());
       return (existing || (await storage.createDoc(destProject.id, { title: String(title).trim() }))).id;
     });
@@ -383,7 +426,7 @@ function createAgent({ storage, llm, config }) {
   /** Build the Markdown body of one meeting section from the MEETING prompt's JSON (deterministic). */
   function meetingMarkdown(m) {
     const arr = (xs) => (Array.isArray(xs) ? xs : xs ? [xs] : []); // models sometimes return one string instead of a list
-    const list = (xs) => arr(xs).map((x) => String(x).trim()).filter(Boolean);
+    const list = (xs) => arr(xs).map(itemText).filter(Boolean);
     const parts = [String(m.discussion || '').trim() || '_(no discussion captured)_'];
     const dec = list(m.decisions);
     if (dec.length) parts.push(`**Decisions**\n\n${dec.map((d) => `- ${d}`).join('\n')}`);
@@ -405,9 +448,9 @@ function createAgent({ storage, llm, config }) {
     return {
       title: (rs.find((r) => String(r.title || '').trim()) || {}).title || 'Meeting',
       discussion: rs.map((r) => String(r.discussion || '').trim()).filter(Boolean).join('\n\n'),
-      decisions: uniq(rs.flatMap((r) => (Array.isArray(r.decisions) ? r.decisions : r.decisions ? [r.decisions] : []))),
+      decisions: uniq(rs.flatMap((r) => (Array.isArray(r.decisions) ? r.decisions : r.decisions ? [r.decisions] : [])).map(itemText)),
       actionItems: uniq(rs.flatMap((r) => (Array.isArray(r.actionItems) ? r.actionItems : r.actionItems ? [r.actionItems] : [])).map((a) => (typeof a === 'string' ? { what: a } : a)).filter((a) => a && String(a.what || '').trim()), (a) => `${String(a.what).trim().toLowerCase()}|${String(a.who || '').toLowerCase()}|${String(a.due || '').trim().toLowerCase()}`), // a changed deadline is kept, not dropped
-      openQuestions: uniq(rs.flatMap((r) => (Array.isArray(r.openQuestions) ? r.openQuestions : r.openQuestions ? [r.openQuestions] : []))),
+      openQuestions: uniq(rs.flatMap((r) => (Array.isArray(r.openQuestions) ? r.openQuestions : r.openQuestions ? [r.openQuestions] : [])).map(itemText)),
     };
   }
 
@@ -465,7 +508,15 @@ function createAgent({ storage, llm, config }) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
     const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure'].includes(decision.intent) ? decision.intent : 'capture';
-    const project = await withLock('__structure__', () => resolveProject(decision, projectId));
+    let project = await withLock('__structure__', () => resolveProject(decision, projectId));
+    // The router named a project that doesn't exist (a made-up id, "create" without a name) and no project
+    // is open: content and meetings still go to Inbox/Meetings, never only into the transcript.
+    if (!project && (mode === 'meeting' || intent === 'capture')) {
+      decision.project = mode === 'meeting'
+        ? { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' }
+        : { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
+      project = await withLock('__structure__', () => resolveProject(decision, null));
+    }
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
 
     const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
@@ -596,10 +647,16 @@ function createAgent({ storage, llm, config }) {
     if (!entries.length) return { missing: [], checkedTranscripts: 0 };
     let tx = '';
     let used = 0;
-    // Prefer the most recent transcripts if they don't all fit.
+    let skippedLong = 0;
+    // Prefer the most recent transcripts if they don't all fit. One entry that doesn't fit (an hour-long
+    // monologue) is skipped and reported, instead of ending the walk and checking nothing older.
     for (let i = entries.length - 1; i >= 0; i--) {
       const line = `[${entries[i].ts}] ${entries[i].text}\n`;
-      if (tx.length + line.length > maxTranscriptChars) break;
+      if (tx.length + line.length > maxTranscriptChars) {
+        skippedLong += 1;
+        if (maxTranscriptChars - tx.length < 200) break; // budget used up
+        continue;
+      }
       tx = line + tx;
       used += 1;
     }
@@ -625,7 +682,7 @@ function createAgent({ storage, llm, config }) {
         heading: String(m.heading),
         content: String(m.content),
       }));
-    return { missing, checkedTranscripts: used, totalTranscripts: entries.length };
+    return { missing, checkedTranscripts: used, totalTranscripts: entries.length, skippedLong };
   }
 
   /** Apply one edit chosen by the user (from the completeness check or elsewhere), with the same guards. */
@@ -739,7 +796,10 @@ function createAgent({ storage, llm, config }) {
       const lines = content.split('\n');
       const i = lines.findIndex((l) => l.trim() === String(line).trim());
       if (i === -1) throw Object.assign(new Error('That line changed in the meantime. Check the document again.'), { status: 409 });
-      lines[i] = lines[i].replace(/(\[unsure:[^\]]*\])/i, `$1 {AI: checked: ${clean}}${link}`);
+      const end = unsureMarkerEnd(lines[i]);
+      if (end === -1) throw Object.assign(new Error('That line has no [unsure: …] marker any more. Check the document again.'), { status: 409 });
+      // Slice, not String.replace: "$1"/"$&" in a suggestion ("US$1.5 billion") must stay literal.
+      lines[i] = `${lines[i].slice(0, end)} {AI: checked: ${clean}}${link}${lines[i].slice(end)}`;
       const saved = await storage.saveDoc(projectId, docId, lines.join('\n'));
       return { ok: true, undoVersion: (saved && saved.savedVersion) || null };
     });

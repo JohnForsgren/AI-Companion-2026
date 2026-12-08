@@ -601,7 +601,7 @@ async function runAudit() {
     const r = await api(`/api/projects/${pid}/audit`, { method: 'POST' });
     const docs = (state.projects.find((p) => p.id === pid) || { docs: [] }).docs;
     const docTitle = (id) => (docs.find((d) => d.id === id) || {}).title || id;
-    view.innerHTML = `<h1>Completeness check</h1><p class="muted small">Checked ${r.checkedTranscripts || 0} of ${r.totalTranscripts || 0} transcript entries.</p>`;
+    view.innerHTML = `<h1>Completeness check</h1><p class="muted small">Checked ${r.checkedTranscripts || 0} of ${r.totalTranscripts || 0} transcript entries${r.skippedLong ? ` (${r.skippedLong} too long to check together with the rest; read those in the Transcripts tab)` : ''}.</p>`;
     if (!r.missing.length) { view.innerHTML += '<p>Nothing missing: everything you said is in the documents. ✓</p>'; return; }
     const addAll = document.createElement('button');
     addAll.className = 'btn primary small';
