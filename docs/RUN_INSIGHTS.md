@@ -34,4 +34,4 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 | Date | Run | Result |
 |---|---|---|
 | 2026-12-08 07:52 | Task switch | Old task (2 folders) turned off by the owner; new task "AI Companion: build session every 5h (AI Companion folder only)" takes over from 12:31. The 07:31 run (old task) finishes normally. |
-| 2026-12-08 07:31 | Regular run (old 2-folder task) | **Worked ~45 min** (07:32–~08:15): 13 commits (phone layout, server + client review fixes, PWA icons), 135/135 tests, 14/14 browser checks. Folders not mounted at start again; one device_request_folder_access granted immediately. |
+| 2026-12-08 07:31 | Regular run (old 2-folder task) | **Worked 07:32–~08:45.** The agent first stopped at ~08:15 (~38% context) believing it was done; the owner restarted it ("use the whole window"), it then continued to the forced sleep. ~30 commits (phone layout, server + client review fixes, PWA icons), 135/135 tests, 14/14 browser checks. Folders not mounted at start again; one device_request_folder_access granted immediately. |

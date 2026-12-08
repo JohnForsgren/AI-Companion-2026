@@ -427,33 +427,31 @@ function renderUnsure(pid, docId, r) {
   const box = $('shownView');
   showTab('shown');
   $('screen').classList.remove('hidden');
-  {
-    box.innerHTML = '<h1>Unsure facts</h1><p class="muted small">Suggestions from a web search. Nothing changes until you press Add; it is then added next to the marker as an AI note with its source.</p>';
-    if (!r.items.length) box.insertAdjacentHTML('beforeend', '<p>No unsure facts left in this document.</p>');
-    for (const it of r.items) {
-      const el = document.createElement('div');
-      el.className = 'audit-item';
-      el.innerHTML = `<div class="quote">${inline(it.line)}</div>`;
-      if (!it.suggestion) {
-        el.insertAdjacentHTML('beforeend', '<div class="muted small">Not found: the sources did not settle this one.</div>');
-      } else {
-        el.insertAdjacentHTML('beforeend', `<div><b>${esc(it.suggestion)}</b>${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title || it.url)}</a>` : ''}</div>`);
-        const add = document.createElement('button');
-        add.className = 'btn small primary';
-        add.textContent = 'Add as AI note';
-        add.onclick = async () => {
-          add.disabled = true;
-          try {
-            await api(`/api/projects/${pid}/docs/${docId}/accept-unsure`, { method: 'POST', body: it });
-            add.replaceWith('Added ✓');
-            el.classList.add('done');
-            if (state.projectId === pid && state.docId === docId) await showDoc(null, { force: false });
-          } catch (e) { add.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
-        };
-        el.append(add);
-      }
-      box.append(el);
+  box.innerHTML = '<h1>Unsure facts</h1><p class="muted small">Suggestions from a web search. Nothing changes until you press Add; it is then added next to the marker as an AI note with its source.</p>';
+  if (!r.items.length) box.insertAdjacentHTML('beforeend', '<p>No unsure facts left in this document.</p>');
+  for (const it of r.items) {
+    const el = document.createElement('div');
+    el.className = 'audit-item';
+    el.innerHTML = `<div class="quote">${inline(it.line)}</div>`;
+    if (!it.suggestion) {
+      el.insertAdjacentHTML('beforeend', '<div class="muted small">Not found: the sources did not settle this one.</div>');
+    } else {
+      el.insertAdjacentHTML('beforeend', `<div><b>${esc(it.suggestion)}</b>${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title || it.url)}</a>` : ''}</div>`);
+      const add = document.createElement('button');
+      add.className = 'btn small primary';
+      add.textContent = 'Add as AI note';
+      add.onclick = async () => {
+        add.disabled = true;
+        try {
+          await api(`/api/projects/${pid}/docs/${docId}/accept-unsure`, { method: 'POST', body: it });
+          add.replaceWith('Added ✓');
+          el.classList.add('done');
+          if (state.projectId === pid && state.docId === docId) await showDoc(null, { force: false });
+        } catch (e) { add.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
+      };
+      el.append(add);
     }
+    box.append(el);
   }
 }
 
