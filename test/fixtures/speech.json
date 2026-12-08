@@ -189,7 +189,7 @@
     ],
     "mustContain": [
       "offline",
-      "bad wifi",
+      "bad wifi|bad Wi-Fi|poor wifi|poor Wi-Fi",
       "Google",
       "dark mode",
       "widget",

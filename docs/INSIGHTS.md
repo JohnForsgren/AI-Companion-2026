@@ -101,3 +101,11 @@ Durable learnings that are not needed every session. Add new entries at the top 
 - **Model confusions seen live and fixed in the prompt:** "maybe thirty" (an unsure fact) marked [tentative]; a tentative clause sharing a line with a decision, so the badge looked like it applied to the decision.
 - **Eval scorers must accept numerals:** the model writes "14 March", "€12", "30 minutes" for spoken "fourteenth of March", "twelve euros" — fixtures list alternatives (`a|b`).
 - Background processes started with `&` in device_bash die when the call returns (even with nohup/setsid); run long jobs in the foreground in chunks < 180 s (several fixtures in parallel with `& … wait`).
+
+## Light model vs default (owner idea 2026-12-08: "capture needs little intelligence, try light models")
+Same evals, `OPENAI_CHAT_MODEL=gpt-6-luna` (≈ $0.05/$0.25 per M tokens, ~10× cheaper than gpt-6.1-terra; there is no "gpt-6-mini" on the key, luna is the light gpt-6 model):
+- Router 22/22 (one earlier run named the existing "Marketing" doc as newDocTitle; harmless, resolveTargets reuses docs by title). Answers 8/8.
+- Compile 11/13 after a scorer fix ("bad Wi-Fi"). Real misses: kept the corrected "40 seats" next to the correction in the 2300-word monologue; dropped "this is the real selling point" (ratio 0.39). Section headings were lazier ("Marketing › Marketing"). Terra: 13/13.
+- Latency: ~4–5 s per message vs ~7 s with terra (router ~2–2.7 s either way; luna compile ~2 s).
+- **Cost perspective:** with terra a whole hour of talking costs roughly $0.1–0.3 in chat tokens; transcription alone is ~$0.36/hour (gpt-transcribe ≈ $0.006/min). So the chat model is not the main cost; luna would save cents per hour at some loss of compile fidelity.
+- Suggested split (not applied, owner to decide): `OPENAI_ROUTER_MODEL=gpt-6-luna` (fast, 22/22) and keep compile on terra. **For agent testing**, routine eval rounds can run on luna (`OPENAI_CHAT_MODEL=gpt-6-luna node scripts/eval-compile.js`) and only the final check on the default model.

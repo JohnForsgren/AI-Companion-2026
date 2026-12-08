@@ -68,7 +68,8 @@ _Last updated: 2026-12-08 ~23:30, end of the 22:31 run (first real-key run)._
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")
 1. **Latency is now the main voice-UX gap** (~7 s/message: router ~2.5–4 s + compile ~3 s). Ideas: skip the router when the current project has one obvious doc and the message is plainly content (risky; measure with eval-router), stream the reply, or a cheaper/faster router model if one appears (gpt-6-luna was not faster on 2026-12-08). Measure with `node ~/work/scratch`-style timing (see INSIGHTS 22:31).
-2. Re-run `node scripts/eval-compile.js` (13 fixtures, ~$0.1), `eval-router.js` and `eval-answers.js` (~$0.02 each) after any prompt change. Add fixtures from real use when the owner starts talking to it (his own transcripts in data/ are the best test data; never commit them).
+2. **Owner note (2026-12-08 23:15):** consider light models to cut cost, for testing and maybe in the product. Measured (INSIGHTS "Light model vs default"): gpt-6-luna is ~10× cheaper and faster, router/answers equal, compile slightly worse (11/13 vs 13/13). Use luna for routine eval rounds; decide with the owner whether the router (and maybe more) should default to luna.
+3. Re-run `node scripts/eval-compile.js` (13 fixtures, ~$0.1), `eval-router.js` and `eval-answers.js` (~$0.02 each) after any prompt change. Add fixtures from real use when the owner starts talking to it (his own transcripts in data/ are the best test data; never commit them).
 3. Not live-tested yet: check_unsure (web search) end-to-end, cross-project move, meeting mode merges over several messages, MCP plugin in Claude Desktop (owner), Drive (owner Q3).
 4. Ideas: show the spend estimate per message (tokens are known), card images (needs an image-source decision), meeting timestamps in the phone's time zone instead of the server's.
 
