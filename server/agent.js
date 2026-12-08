@@ -382,11 +382,12 @@ function createAgent({ storage, llm, config }) {
 
   /** Build the Markdown body of one meeting section from the MEETING prompt's JSON (deterministic). */
   function meetingMarkdown(m) {
-    const list = (xs) => (xs || []).map((x) => String(x).trim()).filter(Boolean);
+    const arr = (xs) => (Array.isArray(xs) ? xs : xs ? [xs] : []); // models sometimes return one string instead of a list
+    const list = (xs) => arr(xs).map((x) => String(x).trim()).filter(Boolean);
     const parts = [String(m.discussion || '').trim() || '_(no discussion captured)_'];
     const dec = list(m.decisions);
     if (dec.length) parts.push(`**Decisions**\n\n${dec.map((d) => `- ${d}`).join('\n')}`);
-    const acts = (m.actionItems || []).filter((a) => a && String(a.what || '').trim());
+    const acts = arr(m.actionItems).map((a) => (typeof a === 'string' ? { what: a } : a)).filter((a) => a && String(a.what || '').trim());
     if (acts.length) parts.push(`**Action items**\n\n${acts.map((a) => `- [ ] ${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? ` (due: ${a.due})` : ''}`).join('\n')}`);
     const oq = list(m.openQuestions);
     if (oq.length) parts.push(`**Open questions**\n\n${oq.map((q) => `- ${q}`).join('\n')}`);
@@ -404,9 +405,9 @@ function createAgent({ storage, llm, config }) {
     return {
       title: (rs.find((r) => String(r.title || '').trim()) || {}).title || 'Meeting',
       discussion: rs.map((r) => String(r.discussion || '').trim()).filter(Boolean).join('\n\n'),
-      decisions: uniq(rs.flatMap((r) => r.decisions || [])),
-      actionItems: uniq(rs.flatMap((r) => r.actionItems || []).filter((a) => a && String(a.what || '').trim()), (a) => `${String(a.what).trim().toLowerCase()}|${String(a.who || '').toLowerCase()}`),
-      openQuestions: uniq(rs.flatMap((r) => r.openQuestions || [])),
+      decisions: uniq(rs.flatMap((r) => (Array.isArray(r.decisions) ? r.decisions : r.decisions ? [r.decisions] : []))),
+      actionItems: uniq(rs.flatMap((r) => (Array.isArray(r.actionItems) ? r.actionItems : r.actionItems ? [r.actionItems] : [])).map((a) => (typeof a === 'string' ? { what: a } : a)).filter((a) => a && String(a.what || '').trim()), (a) => `${String(a.what).trim().toLowerCase()}|${String(a.who || '').toLowerCase()}|${String(a.due || '').trim().toLowerCase()}`), // a changed deadline is kept, not dropped
+      openQuestions: uniq(rs.flatMap((r) => (Array.isArray(r.openQuestions) ? r.openQuestions : r.openQuestions ? [r.openQuestions] : []))),
     };
   }
 
@@ -422,7 +423,7 @@ function createAgent({ storage, llm, config }) {
         : '';
       rs.push(await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nRECORDED DISCUSSION (verbatim transcript):\n${header}${parts[i]}` }));
     }
-    const m = parts.length > 1 ? mergeMeetingParts(rs) : rs[0];
+    const m = mergeMeetingParts(rs); // also for one part: normalizes list fields (a model may return a string)
     const docId = await withLock('__structure__', async () => {
       const existing = (await storage.listDocs(project.id)).find((d) => d.title === 'Meeting notes');
       return (existing || (await storage.createDoc(project.id, { title: 'Meeting notes' }))).id;

@@ -88,3 +88,16 @@ test('stdio transport: real process answers initialize and tools/list', async ()
   assert.equal(lines[1].result.tools.length, 7);
   assert.equal(lines[2].error.code, -32700);
 });
+
+test('JSON-RPC notifications never get a response (a tools/call notification still runs); headings stay one line', async () => {
+  const { handle, storage, p, d } = setup();
+  assert.equal(await handle({ jsonrpc: '2.0', method: 'ping' }), null);
+  assert.equal(await handle({ jsonrpc: '2.0', method: 'tools/call', params: { name: 'write_to_document', arguments: { projectId: p.id, docId: d.id, heading: 'Tom', content: '- Plays the violin' } } }), null);
+  assert.match(storage.getDoc(p.id, d.id).content, /Plays the violin/);
+  const r = await call(handle, 'write_to_document', { projectId: p.id, docId: d.id, op: 'append', heading: 'Jessica\n# New title\n## B', content: '- Left-handed' });
+  assert.ok(!r.result.isError, JSON.stringify(r));
+  const md = storage.getDoc(p.id, d.id).content;
+  assert.ok(!/^# New title$/m.test(md), md);
+  assert.ok(!/^## B$/m.test(md), md);
+  assert.equal((md.match(/^# /gm) || []).length, 1);
+});

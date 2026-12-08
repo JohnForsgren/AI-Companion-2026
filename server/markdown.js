@@ -108,7 +108,8 @@ function findSection(doc, heading) {
  */
 function applyEdit(markdown, edit) {
   const doc = parseDoc(markdown);
-  const heading = String(edit.heading || '').replace(/^#+\s*/, '').trim() || 'Notes';
+  // One line only: a newline in a heading (model output, MCP clients) would inject extra headings.
+  const heading = String(edit.heading || '').replace(/[\r\n]+/g, ' ').replace(/^#+\s*/, '').trim() || 'Notes';
   let content = String(edit.content || '').trim();
   // A model (or MCP client) that opens a code block and forgets to close it would otherwise pair with
   // the next fence further down the document and hide every heading in between: close it here.
@@ -128,7 +129,7 @@ function applyEdit(markdown, edit) {
 
   if (idx === -1) {
     const section = { heading, body: content };
-    const afterIdx = edit.after ? findSection(doc, edit.after) : -1;
+    const afterIdx = edit.after ? findSection(doc, String(edit.after).replace(/[\r\n]+/g, ' ')) : -1;
     if (afterIdx !== -1) doc.sections.splice(afterIdx + 1, 0, section);
     else doc.sections.push(section);
     return { markdown: serializeDoc(doc), applied: { op: 'insert_section', heading } };

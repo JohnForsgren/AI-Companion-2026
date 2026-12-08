@@ -114,6 +114,12 @@ function createMcpHandler({ storage, agent }) {
     const isRequest = msg && msg.id !== undefined && msg.id !== null;
     const reply = (result) => ({ jsonrpc: '2.0', id: msg.id, result });
     const fail = (code, message) => ({ jsonrpc: '2.0', id: msg.id, error: { code, message } });
+    // JSON-RPC: a notification (no id) never gets a response. A tools/call sent as a notification
+    // still runs (its side effect may be intended), but nothing is written back to the host.
+    if (!isRequest) {
+      if (msg && msg.method === 'tools/call' && msg.params) await callTool(msg.params.name, msg.params.arguments || {}).catch(() => {});
+      return null;
+    }
     try {
       switch (msg.method) {
         case 'initialize':

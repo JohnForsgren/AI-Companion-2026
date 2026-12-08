@@ -753,3 +753,29 @@ test('lookup: web search answer with sources, nothing written to the documents; 
   assert.match(r3.reply, /couldn't search the web/);
   assert.ok(r3.errors.some((e) => /Web lookup failed/.test(e)));
 });
+
+test('meeting: a deadline changed later in a long meeting is kept; a string instead of a list does not crash', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  let n = 0;
+  const llm = mockLLM({ answer: () => {
+    n++;
+    return n === 1
+      ? { title: 'Spec', discussion: 'Part one talk.', decisions: ['Use Postgres'], actionItems: [{ what: 'Write spec', who: 'Anna', due: 'Friday' }], openQuestions: [] }
+      : { title: 'Spec', discussion: 'Part two talk.', decisions: ['Use Postgres'], actionItems: [{ what: 'Write spec', who: 'Anna', due: 'Monday' }], openQuestions: [] };
+  } });
+  const long = 'Anna and Ben talk about the spec and the deadline for a long time here. '.repeat(260);
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: long, sessionId: 's-m1', projectId: p.id, mode: 'meeting' });
+  assert.ok(r.parts >= 2);
+  const doc = storage.getDoc(p.id, r.focusDocId).content;
+  assert.match(doc, /Write spec \(Anna\) \(due: Monday\)/);
+  assert.match(doc, /Write spec \(Anna\) \(due: Friday\)/);
+  assert.equal((doc.match(/- Use Postgres/g) || []).length, 1);
+
+  const llm2 = mockLLM({ answer: { title: 'Quick', discussion: 'Short.', decisions: 'Ship on Friday', actionItems: 'Tell the team', openQuestions: null } });
+  const r2 = await createAgent({ storage, llm: llm2, config }).handleMessage({ text: 'short meeting', sessionId: 's-m2', projectId: p.id, mode: 'meeting' });
+  const doc2 = storage.getDoc(p.id, r2.focusDocId).content;
+  assert.match(doc2, /- Ship on Friday/);
+  assert.match(doc2, /- \[ \] Tell the team/);
+  assert.match(r2.reply, /1 decision\(s\), 1 action item\(s\), 0 open/);
+});
