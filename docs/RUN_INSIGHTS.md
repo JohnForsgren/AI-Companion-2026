@@ -1,0 +1,35 @@
+# Run insights: unattended AI Companion sessions
+
+Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usage limits, failures). Runs only have the AI Companion folder attached (since 2026-12-08), so they record run insights HERE, not in the ChatJoy repo. The ChatJoy file `tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md` points to this file and holds the history up to 2026-12-08.
+
+## How a run is set up (since 2026-12-08)
+- Scheduled task "AI Companion: build session every 5h (AI Companion folder only)", computer + ONLY this folder attached.
+- The PC is woken by pre-registered Claude Wake entries (Framegrid repo; registered 2026-12-07 for every run until 2026-12-10 23:31). Runs can't reach the wake list any more, so they don't mark entries `done`: each entry simply expires after its keep-awake (2 h), and the forced-sleep tasks (scripts/windows/sleep-schedule.ps1) still apply.
+- Why: the ChatJoy folder contains AWS credentials, the Framegrid deploy key and personal files; unattended runs must not be able to read them.
+
+## How to tell whether a run worked
+- Commits on `main` in the run's time window (`git log --since ... --until ...`).
+- A run blocked by the usage limit leaves no trace (it never makes a tool call). The scheduler still reports it as "succeeded" (= started).
+
+## History (copied from CLAUDE-CONTINUATION.md, 2026-12-08)
+- Project: `C:\Users\john_\Documents\_PROGRAMMING\AI Companion Plugin [2026 App]` (GitHub `JohnForsgren/AI-Companion-2026`). Runs are **fresh scheduled sessions** (scheduled task with the computer + folders attached, permission mode "auto"), every ~5 h until 2026-12-10 23:00, each with a pre-added Claude Wake entry (`--keep 120`, so the PC sleeps about 2 h after the session starts).
+- 2026-12-07: a fresh scheduled session after a timer wake works (see results). Short tests: `--lead 2`, fire ~8 min ahead, owner sleeps the PC 3-4 min after the entry is added.
+
+### Results log
+| Date | Test | Result |
+|---|---|---|
+| 2026-12-07 22:27 | Fresh scheduled session (scheduled task, computer + 2 folders attached, permission mode auto) after a timer wake, AI Companion | **PASS.** PC put to sleep ~22:22; timer wake 22:24:33 (locked, `--lead 2`); session at 22:27:49 reached the device, wrote to the AI Companion folder, ran `claude-wake.sh done`. Caveat: the attached folders were NOT mounted at first ("No folders are connected to this device for the current session"); one `device_request_folder_access` for them was granted immediately without the owner. Run prompts must do that first. |
+| 2026-12-08 00:12 | Extra one-off AI Companion run (scheduled task) | **Worked ~50 min, then stopped by the usage limit** (~01:00). 20+ finished, tested commits pushed. Wake infrastructure fine: worker held the PC awake 00:07–02:20 (`releaseReason=expired`, because the cut-off session never ran `done`). |
+| 2026-12-08 02:31 | Regular 5-hourly run | **No work.** The scheduled task fired, Claude Wake woke the PC (worker 02:26, keep-awake to 07:01), but the session never reached the device (no device-shell home created, no commits). Cause: the usage limit was still used up by the 00:12 extra run. Not a wake/RPA/auto-renew bug. |
+| 2026-12-08 07:31 | Regular run | **Working** (reached the device 07:35, first commit pushed by 07:40). |
+
+### Insights (2026-12-08)
+- **Usage, not wall time, limits a run.** An Opus build session uses a whole usage window's budget in roughly an hour of continuous work. Runs spaced 5 h apart each get a fresh budget, but **an extra run between two scheduled runs takes the budget of the next one**: that's what blocked the 02:31 run. Don't add extra runs inside the 5-hourly grid, or accept that the following run will be empty.
+- A run that is blocked by the usage limit leaves **no trace on the laptop**: the agent never makes a tool call, so it can't log anything. The evidence is indirect: (1) Claude Wake log shows `worker start` but the entry is never marked `done` (`releaseReason=expired`); (2) no new commits in the run's time window; (3) no new `/sessions/rcw-<session id>` folder in the device shell. The scheduler's `last_run.status = SUCCEEDED` only means the session was started, not that it did any work. The session itself (in the Claude app's session list) shows the limit message.
+- Idea (not built): have `schedule-status.py` mark each past run as worked / empty by checking for commits in its window, so this shows up on the schedule page without anyone digging.
+- **Security note:** the AI Companion runs have the whole `ChatJoy_Image_Generator` folder attached only so they can run `claude-wake.sh done`. That folder also contains `.git/claude/aws/credentials`, the Framegrid deploy key, release archives and personal files, all readable by those unattended sessions (they never read them; only prompt rules stop it). Safer: drop that folder from the AI Companion task (the wake entry then simply expires after `--keep`), or move the wake list to a small folder of its own. Needs the owner (attached folders can only be changed when the task is created).
+
+
+## Results log (continue here)
+| Date | Run | Result |
+|---|---|---|
