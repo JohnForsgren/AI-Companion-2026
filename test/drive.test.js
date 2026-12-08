@@ -294,3 +294,30 @@ test('a project listing running while a document is created does not drop it fro
     DS.LIST_TTL_MS = ttl;
   }
 });
+
+test('a document file missing from project.json is re-attached (once), not left invisible', async () => {
+  const { storage, g } = setup();
+  const p = await storage.createProject({ name: 'Story' });
+  await storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\nBrave.\n' });
+  await storage.createDoc(p.id, { title: 'Places', content: '# Places\n\n## Coast\n\nMaud lives by the sea.\n' });
+  await storage.exportGoogleDoc?.(p.id, 'places').catch(() => {}); // an export must never be taken for a doc
+  // Simulate the lost update: project.json forgets "places".
+  const metaFile = [...g.files.values()].find((f) => f.name === 'project.json' && (f.appProperties || {}).aicProject === p.id);
+  const pj = JSON.parse(metaFile.content);
+  pj.docs = pj.docs.filter((d) => d.id !== 'places');
+  metaFile.content = JSON.stringify(pj);
+  const { DriveStorage: DS } = require('../server/storage/drive');
+  const fresh = new DS({ auth: storage.auth, local: storage.local, fetchImpl: g.fetchImpl });
+  const docs = await fresh.listDocs(p.id);
+  assert.deepStrictEqual(docs.map((d) => d.id).sort(), ['characters', 'places']);
+  const rec = docs.find((d) => d.id === 'places');
+  assert.equal(rec.title, 'Places');
+  assert.equal(rec.recovered, true);
+  assert.deepStrictEqual(rec.sections, ['Coast']);
+  assert.match((await fresh.getDoc(p.id, 'places')).content, /Maud lives by the sea/);
+  assert.deepStrictEqual(JSON.parse(metaFile.content).docs.map((d) => d.id).sort(), ['characters', 'places'], 'saved back to project.json');
+  const calls = g.calls.length;
+  await fresh.listDocs(p.id);
+  await fresh.getProject(p.id);
+  assert.ok(g.calls.length - calls <= 0, 'healing runs once per project, not on every read');
+});

@@ -203,7 +203,40 @@ class DriveStorage {
   }
 
   async getProject(pid) {
+    await this._healOnce(pid);
     return (await this._entry(pid)).meta;
+  }
+
+  /**
+   * Once per project and process: a document file in the project's folder without an entry in
+   * project.json (a crash between the two writes, or another device/process writing project.json at
+   * the same moment) is re-attached instead of staying invisible. Same idea as LocalStorage._healOrphans.
+   */
+  async _healOnce(pid) {
+    this.healed = this.healed || new Set();
+    if (this.healed.has(pid)) return;
+    this.healed.add(pid);
+    try {
+      await this.withLock(pid, async () => {
+        const e = await this._entry(pid);
+        const known = new Set(e.meta.docs.map((d) => d.id));
+        const files = (await this._list(`appProperties has { key='aicProject' and value=${q(pid)} }`))
+          .filter((f) => f.appProperties && f.appProperties.aicDoc && !known.has(f.appProperties.aicDoc) && (f.parents || []).includes(e.folderId));
+        if (!files.length) return;
+        for (const f of files.sort((a, b) => String(a.modifiedTime).localeCompare(String(b.modifiedTime)))) {
+          const id = f.appProperties.aicDoc;
+          if (known.has(id)) continue; // two files claim the same id: keep the first
+          known.add(id);
+          const text = await this._readText(f.id, { fresh: true });
+          const at = f.modifiedTime || new Date().toISOString();
+          const title = (parseDoc(text).title || String(f.name || id).replace(/\.md$/, '')).slice(0, 120);
+          e.meta.docs.push({ id, title, summary: '', createdAt: at, updatedAt: at, fileId: f.id, sections: sectionsOf(text), recovered: true });
+        }
+        await this._saveMeta(e);
+      });
+    } catch {
+      this.healed.delete(pid); // try again next time; healing must never break reading a project
+    }
   }
 
   createProject(opts) {
@@ -239,6 +272,7 @@ class DriveStorage {
   }
 
   async listDocs(pid) {
+    await this._healOnce(pid);
     return (await this._entry(pid)).meta.docs;
   }
 
