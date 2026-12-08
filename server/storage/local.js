@@ -64,6 +64,22 @@ function safeId(id) {
   return id;
 }
 
+function endsTorn(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    if (!size) return false;
+    const b = Buffer.alloc(1);
+    fs.readSync(fd, b, 0, 1, size - 1);
+    return b[0] !== 0x0a;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}
+
 function stamp(date = new Date()) {
   return date.toISOString().replace(/[:.]/g, '-');
 }
@@ -83,7 +99,9 @@ class LocalStorage {
     return fs
       .readdirSync(root, { withFileTypes: true })
       .filter((d) => d.isDirectory())
-      .map((d) => readJson(path.join(root, d.name, 'project.json'), null))
+      .map((d) => {
+        try { return readJson(path.join(root, d.name, 'project.json'), null); } catch { return null; } // one corrupt project must not hide all others
+      })
       .filter(Boolean)
       .map((p) => this._healOrphans(p))
       .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
@@ -229,7 +247,10 @@ class LocalStorage {
     const record = { ts: now.toISOString(), ...entry };
     const dir = pid ? path.join(this._pdir(pid), 'transcripts') : path.join(this.dir, 'transcripts');
     fs.mkdirSync(dir, { recursive: true });
-    fs.appendFileSync(path.join(dir, `${now.toISOString().slice(0, 10)}.jsonl`), JSON.stringify(record) + '\n');
+    const file = path.join(dir, `${now.toISOString().slice(0, 10)}.jsonl`);
+    // A crash mid-append can leave a torn last line without '\n'; start on a fresh line so this record
+    // is not glued onto it (which would make both unparseable and silently drop this one).
+    fs.appendFileSync(file, (endsTorn(file) ? '\n' : '') + JSON.stringify(record) + '\n');
     return record;
   }
 
