@@ -198,5 +198,22 @@
       "Google"
     ],
     "minRatio": 0.45
+  },
+  {
+    "name": "lookup-then-add-en",
+    "lang": "en",
+    "note": "Live mode runs one real web search (~$0.01). The looked-up dates must be added as {AI: ...} with a source, never as the user's words.",
+    "messages": [
+      "New project: our Munich trip at the end of September. We definitely want to see the Oktoberfest and the Deutsches Museum, and we stay four nights.",
+      "Look up when the Oktoberfest starts and ends this year.",
+      "Okay, add that to the trip plan."
+    ],
+    "mustContain": [
+      "Oktoberfest",
+      "Deutsches Museum",
+      "four nights"
+    ],
+    "mustHaveAINote": true,
+    "minRatio": 0.3
   }
 ]

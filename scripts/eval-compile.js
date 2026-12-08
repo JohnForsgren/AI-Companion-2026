@@ -47,7 +47,9 @@ function score(f, docsText) {
     ...(f.mustBeTentative || []).filter((x) => !/\[tentative\]/i.test(lineOf(x))),
     ...(f.mustNotBeTentative || []).filter((x) => /\[tentative\]/i.test(lineOf(x))),
   ];
-  return { missing, leaked, ratio, orderOk, markWrong, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && ratio >= (f.minRatio || 0.4) };
+  // Content the assistant looked up and the user asked to add must be marked as AI content with a source.
+  const aiNoteOk = !f.mustHaveAINote || (/\{AI:[^}]*\}/.test(docsText) && /https?:\/\//.test(docsText));
+  return { missing, leaked, ratio, orderOk, markWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && aiNoteOk && ratio >= (f.minRatio || 0.4) };
 }
 
 async function runLive(filter, keep) {
@@ -68,7 +70,7 @@ async function runLive(filter, keep) {
     for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
     const s = score(f, docsText);
     results.push({ name: f.name, ...s });
-    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}`);
+    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}${s.aiNoteOk ? '' : '  aiNote=MISSING'}`);
     console.log(docsText.trim());
     if (keep) console.log(`(data: ${dataDir})`);
     else fs.rmSync(dataDir, { recursive: true, force: true });

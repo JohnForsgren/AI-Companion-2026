@@ -42,3 +42,10 @@ test('score: tentative ideas must carry [tentative], decided requirements must n
   const over = good.replace('Login with Google is definitely needed (decided)', 'Login with Google [tentative]');
   assert.deepEqual(score(f, over).markWrong, ['Google']);
 });
+
+test('eval score: mustHaveAINote requires {AI: …} content and a source link', () => {
+  const { score } = require('../scripts/eval-compile');
+  const f = { messages: ['we stay four nights, add the dates'], mustContain: ['four nights'], mustHaveAINote: true, minRatio: 0 };
+  assert.equal(score(f, '# Plan\n\n- We stay four nights').pass, false);
+  assert.equal(score(f, '# Plan\n\n- We stay four nights\n- {AI: Oktoberfest runs 19 Sep to 4 Oct} [source](https://example.org)').pass, true);
+});
