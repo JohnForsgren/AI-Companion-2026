@@ -489,7 +489,10 @@ function clientListItems(md) {
     const m = /^\s*[-*]\s+(\S.*)$/.exec(line);
     if (m && cur) {
       const p = /\s*\[prio:\s*(high|medium|low)\]\s*$/i.exec(m[1]);
-      cur.items.push({ text: m[1].replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, ''), prio: p ? p[1].toLowerCase() : null });
+      const text = m[1].replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, '');
+      // nth: which of several items with the same text in this section (e.g. "Budget" under two parents).
+      const nth = cur.items.filter((x) => x.text.trim() === text.trim()).length;
+      cur.items.push({ text, nth, prio: p ? p[1].toLowerCase() : null });
     }
   }
   return groups.filter((g) => g.items.length);
@@ -523,7 +526,7 @@ function renderCards() {
         if (it.prio === p) b.classList.add('on');
         b.onclick = async () => {
           try {
-            await api(`/api/projects/${state.projectId}/docs/${state.docId}/priority`, { method: 'POST', body: { section: g.section, text: it.text, prio: it.prio === p ? null : p } });
+            await api(`/api/projects/${state.projectId}/docs/${state.docId}/priority`, { method: 'POST', body: { section: g.section, text: it.text, nth: it.nth, prio: it.prio === p ? null : p } });
             await showDoc();
           } catch (e) { banner(e.message, 'error'); }
         };

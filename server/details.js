@@ -41,7 +41,7 @@ const ABBREV = { test: (t) => ABBREV_WORD.test(t) || INITIAL.test(t) };
 function splitSentences(text) {
   const out = [];
   let start = 0;
-  const re = /[.!?…]+(?=\s)|\n+/g;
+  const re = /[.!?…]+["'”’»)\]]*(?=\s)|\n+/g; // also ." .” .) before the next sentence
   let m;
   while ((m = re.exec(text))) {
     const end = m.index + m[0].length;
@@ -103,7 +103,9 @@ function missingDetails(details, docText) {
   const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const nameIn = (w) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(nameStem(w))}\\p{L}{0,3}(?![\\p{L}])`, 'u').test(lower);
   // "In 2024 150 people" may be read as one number with a space separator: present if each part is.
-  const numberIn = (v) => nums.has(normNumber(v)) || digitsAlone(normNumber(v)) || (/[\s\u00a0\u202f]/.test(v) && v.split(/[\s\u00a0\u202f]+/).every((part) => digitsAlone(normNumber(part))));
+  // A time said with a dot ("kl 12.30") and written with a colon ("12:30") or the other way round.
+  const timeIn = (v) => { const t = /^(\d{1,2})[.:](\d{2})$/.exec(String(v).trim()); return Boolean(t) && new RegExp(`(?<!\\d)${t[1]}[.:]${t[2]}(?!\\d)`).test(docText); };
+  const numberIn = (v) => timeIn(v) || nums.has(normNumber(v)) || digitsAlone(normNumber(v)) || (/[\s\u00a0\u202f]/.test(v) && v.split(/[\s\u00a0\u202f]+/).every((part) => digitsAlone(normNumber(part))));
   return details.filter((d) => (d.kind === 'number' ? !numberIn(d.value) : !d.value.split(' ').every(nameIn)));
 }
 

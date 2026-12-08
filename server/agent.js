@@ -746,10 +746,10 @@ function createAgent({ storage, llm, config }) {
   }
 
   /** Card view: set the priority of one list item (locked, history kept like any save). */
-  async function setPriority(projectId, docId, { section, text, prio }) {
+  async function setPriority(projectId, docId, { section, text, prio, nth = 0 }) {
     return withLock(`${projectId}/${docId}`, async () => {
       const { content } = await storage.getDoc(projectId, docId);
-      await storage.saveDoc(projectId, docId, setItemPriority(content, section, text, prio || null));
+      await storage.saveDoc(projectId, docId, setItemPriority(content, section, text, prio || null, Number(nth) || 0));
       return { ok: true };
     });
   }

@@ -173,11 +173,19 @@ function listItems(markdown) {
   return parseDoc(markdown).sections
     .map((s) => ({
       section: s.heading,
-      items: s.body.split('\n').map((l, i) => ({ l, i })).filter(({ l }) => /^\s*[-*]\s+\S/.test(l)).map(({ l }, index) => {
-        const raw = l.replace(/^\s*[-*]\s+/, '');
-        const m = PRIO_RE.exec(raw);
-        return { index, text: raw.replace(PRIO_RE, ''), prio: m ? m[1].toLowerCase() : null };
-      }),
+      items: (() => {
+        const lines = s.body.split('\n');
+        const fence = fenceMask(lines); // "- x" inside a code block is not a card
+        const seen = new Map();
+        return lines.filter((l, i) => !fence[i] && /^\s*[-*]\s+\S/.test(l)).map((l, index) => {
+          const raw = l.replace(/^\s*[-*]\s+/, '');
+          const m = PRIO_RE.exec(raw);
+          const text = raw.replace(PRIO_RE, '');
+          const nth = seen.get(text.trim()) || 0; // which of several same-text items (nested lists repeat)
+          seen.set(text.trim(), nth + 1);
+          return { index, nth, text, prio: m ? m[1].toLowerCase() : null };
+        });
+      })(),
     }))
     .filter((g) => g.items.length);
 }
@@ -186,14 +194,17 @@ function listItems(markdown) {
  * Set (or clear with prio=null) the priority marker of one list item. The item is identified by section
  * heading + its text (not just the index), so a concurrent edit can't make us mark the wrong item.
  */
-function setItemPriority(markdown, section, itemText, prio) {
+function setItemPriority(markdown, section, itemText, prio, nth = 0) {
   if (prio !== null && !['high', 'medium', 'low'].includes(prio)) throw Object.assign(new Error('prio must be high, medium, low or null'), { status: 400 });
   const doc = parseDoc(markdown);
   const idx = findSection(doc, section);
   if (idx === -1) throw Object.assign(new Error(`Section not found: ${section}`), { status: 404 });
   const lines = doc.sections[idx].body.split('\n');
   const want = String(itemText).trim();
-  const li = lines.findIndex((l) => /^\s*[-*]\s+/.test(l) && l.replace(/^\s*[-*]\s+/, '').replace(PRIO_RE, '').trim() === want);
+  const fence = fenceMask(lines);
+  // The nth item with this text (0 = first): same-text items under different parents are told apart.
+  const matches = lines.map((l, i) => i).filter((i) => !fence[i] && /^\s*[-*]\s+/.test(lines[i]) && lines[i].replace(/^\s*[-*]\s+/, '').replace(PRIO_RE, '').trim() === want);
+  const li = matches.length ? matches[Math.min(Math.max(0, nth), matches.length - 1)] : -1;
   if (li === -1) throw Object.assign(new Error('That item was not found (the document may have changed). Reload and try again.'), { status: 409 });
   const base = lines[li].replace(PRIO_RE, '');
   lines[li] = prio ? `${base} [prio: ${prio}]` : base;

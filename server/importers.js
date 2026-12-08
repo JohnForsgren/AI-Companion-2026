@@ -106,15 +106,21 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
     for (const rm of p.matchAll(/<w:r[ >][\s\S]*?<\/w:r>/g)) {
       const r = rm[0];
       let t = '';
-      for (const piece of r.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>|<w:cr\/>|<w:noBreakHyphen\/>|<w:softHyphen\/>/g)) {
-        if (piece[0] === '<w:tab/>') t += '\t';
+      for (const piece of r.matchAll(/<w:t(?: [^>]*)?>([\s\S]*?)<\/w:t>|<w:tab\/>|<w:br\b[^>]*\/>|<w:cr\/>|<w:noBreakHyphen\/>|<w:softHyphen\/>|<w:(footnote|endnote)Reference\b[^>]*w:id="(-?\d+)"[^>]*\/>/g)) {
+        if (piece[2]) t += `[^${piece[2] === 'endnote' ? 'e' : ''}${piece[3]}]`; // note marker; the text follows at the end
+        else if (piece[0] === '<w:tab/>') t += '\t';
         else if (piece[0].startsWith('<w:br') || piece[0] === '<w:cr/>') t += '\n'; // line and page breaks
         else if (piece[0] === '<w:noBreakHyphen/>') t += '-';
         else if (piece[0] === '<w:softHyphen/>') t += '';
         else t += decodeXml(piece[1]);
       }
       const bold = /<w:b\/>|<w:b w:val="(true|1)"\/>/.test(r);
-      text += bold && t.trim() && !/^Heading|^Title/i.test(style) ? `**${t}**` : t;
+      // Word often puts the space next to a bold word inside the bold run; "**word **" isn't emphasis in
+      // Markdown (the asterisks would show), so the spaces go outside the markers.
+      if (bold && t.trim() && !/^Heading|^Title/i.test(style)) {
+        const [, lead, core, trail] = /^(\s*)([\s\S]*?)(\s*)$/.exec(t);
+        text += `${lead}**${core}**${trail}`;
+      } else text += t;
     }
     text = text.replace(/\*\*\*\*/g, '');
     if (!text.trim()) { out.push('', ...boxLines); continue; }
@@ -125,11 +131,15 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
       const numId = (/<w:numId w:val="(\d+)"/.exec(p) || [])[1];
       const ilvl = (/<w:ilvl w:val="(\d+)"/.exec(p) || [])[1] || '0';
       const key = `${numId}:${ilvl}`;
+      const lvl = Math.min(8, Number(ilvl) || 0);
+      // A higher-level item restarts the numbering of the levels below it (Kitchen 1, 2 / Garden 1).
+      for (const k of [...counters.keys()]) if (k.startsWith(`${numId}:`) && Number(k.split(':')[1]) > lvl) counters.delete(k);
+      const indent = '   '.repeat(lvl); // nested items keep their level (3 spaces fit under "1. " and "- ")
       if (numId && numbered.get(key)) {
         const n = (counters.get(key) || 0) + 1;
         counters.set(key, n);
-        out.push(`${n}. ${text.trim()}`);
-      } else out.push(`- ${text.trim()}`);
+        out.push(`${indent}${n}. ${text.trim()}`);
+      } else out.push(`${indent}- ${text.trim()}`);
     }
     else out.push(text);
     out.push(...boxLines);
@@ -139,7 +149,7 @@ function docxXmlToMarkdown(xml, numberingXml = '') {
   let prev = '';
   for (const line of out.filter((l, i) => l || (out[i - 1] && out[i - 1] !== ''))) {
     if (!line) continue;
-    const item = (l) => /^(- |\d+\. )/.test(l);
+    const item = (l) => /^\s*(- |\d+\. )/.test(l);
     md += md ? (item(line) && item(prev) ? '\n' : '\n\n') : '';
     md += line;
     prev = line;
@@ -163,6 +173,19 @@ function importFile(filename, buf) {
     if (!xml) throw Object.assign(new Error('This .docx has no document content'), { status: 400 });
     const numbering = unzipEntry(buf, 'word/numbering.xml');
     md = docxXmlToMarkdown(xml.toString('utf8'), numbering ? numbering.toString('utf8') : '');
+    // Footnotes and endnotes live in their own parts: never drop them (markers [^n] / [^en] in the text).
+    const notes = [];
+    for (const [part, tag, prefix] of [['word/footnotes.xml', 'footnote', ''], ['word/endnotes.xml', 'endnote', 'e']]) {
+      const x = unzipEntry(buf, part);
+      if (!x) continue;
+      for (const m of x.toString('utf8').matchAll(new RegExp(`<w:${tag}\\b([^>]*)>([\\s\\S]*?)<\\/w:${tag}>`, 'g'))) {
+        const id = (/w:id="(-?\d+)"/.exec(m[1]) || [])[1];
+        if (id === undefined || /w:type="(separator|continuationSeparator|continuationNotice)"/.test(m[1])) continue;
+        const body = docxXmlToMarkdown(`<w:body>${m[2]}</w:body>`).trim();
+        if (body) notes.push(`[^${prefix}${id}]: ${body.replace(/\n+/g, ' ')}`);
+      }
+    }
+    if (notes.length) md = `${md.trimEnd()}\n\n${notes.join('\n')}\n`;
   } else {
     throw Object.assign(new Error(`Can't import .${ext || '?'} files yet. Supported: .md, .txt, .docx`), { status: 415 });
   }

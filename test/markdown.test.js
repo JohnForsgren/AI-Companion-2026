@@ -75,8 +75,8 @@ const IDEAS = '# Germany trip\n\n## Places\n\n- Miniatur Wunderland\n- Oktoberfe
 
 test('listItems groups list items by section and reads priority markers', () => {
   assert.deepEqual(listItems(IDEAS), [
-    { section: 'Places', items: [{ index: 0, text: 'Miniatur Wunderland', prio: null }, { index: 1, text: 'Oktoberfest', prio: 'low' }] },
-    { section: 'Food', items: [{ index: 0, text: 'Currywurst', prio: null }] },
+    { section: 'Places', items: [{ index: 0, nth: 0, text: 'Miniatur Wunderland', prio: null }, { index: 1, nth: 0, text: 'Oktoberfest', prio: 'low' }] },
+    { section: 'Food', items: [{ index: 0, nth: 0, text: 'Currywurst', prio: null }] },
   ]);
 });
 
