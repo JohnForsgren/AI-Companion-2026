@@ -1303,6 +1303,16 @@ function wire() {
   $('micBtn').addEventListener('pointerdown', (e) => { if (e.button === 0 && !$('micBtn').disabled) { e.preventDefault(); press(); } });
   $('micBtn').addEventListener('pointerup', (e) => { e.preventDefault(); release(); });
   $('micBtn').addEventListener('pointerleave', () => { if (holding) release(); });
+  // A cancelled touch (incoming call, system gesture, the browser taking over the touch) is not "I'm done":
+  // keep the recording, paused, so the user decides (Resume or Done). VISION §2.1: sending is explicit.
+  $('micBtn').addEventListener('pointercancel', () => {
+    pressed = false;
+    clearTimeout(holdTimer);
+    if (!holding) return;
+    holding = false;
+    if (rec.mr && !rec.paused) togglePause();
+    $('recStatus').textContent = 'Paused (touch interrupted). Resume or Done';
+  });
   $('micBtn').addEventListener('contextmenu', (e) => e.preventDefault()); // long-press menu on phones
   let spaceDown = false;
   const typing = () => ['TEXTAREA', 'INPUT', 'SELECT'].includes(document.activeElement?.tagName) || document.querySelector('dialog[open]');

@@ -76,7 +76,7 @@ const fake = async (url, init) => {
   return ok({ choices: [{ message: { content: JSON.stringify(content) } }] });
 };
 
-const config = loadConfig({ OPENAI_API_KEY: 'sk-mock', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'aic-mock-')), APP_TOKEN: '' });
+const config = loadConfig({ OPENAI_API_KEY: 'sk-mock', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'aic-mock-')), APP_TOKEN: '', OPENAI_TTS_MODEL: 'gpt-4o-mini-tts' }); // the mock fakes /audio/speech (fetch), not the Realtime WebSocket
 const storage = new LocalStorage(config.dataDir);
 const llm = createOpenAI(config.openai, fake);
 const port = Number(process.argv[2] || 8799);
