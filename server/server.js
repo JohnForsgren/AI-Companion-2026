@@ -48,10 +48,23 @@ function readBody(req, limit) {
 async function readJsonBody(req) {
   const buf = await readBody(req, MAX_JSON_BYTES);
   if (!buf.length) return {};
+  let v;
   try {
-    return JSON.parse(buf.toString('utf8'));
+    v = JSON.parse(buf.toString('utf8'));
   } catch {
     throw Object.assign(new Error('Invalid JSON body'), { status: 400 });
+  }
+  // Every route expects an object; `null`, arrays or numbers are client errors, not 500 TypeErrors.
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw Object.assign(new Error('JSON body must be an object'), { status: 400 });
+  return v;
+}
+
+// decodeURIComponent throws URIError on a malformed escape ("%E0%A4%A"); that is a bad request.
+function decodePart(s) {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw Object.assign(new Error('Malformed URL'), { status: 400 });
   }
 }
 
@@ -221,7 +234,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
           return send(res, 200, await agent.saveDocManual(pid, docId, body));
         }
         if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: await storage.listHistory(pid, docId) });
-        if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodeURIComponent(parts[6])) });
+        if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodePart(parts[6])) });
         if (parts[5] === 'export-gdoc' && m === 'POST') {
           if (typeof storage.exportGoogleDoc !== 'function') return send(res, 400, { error: 'Export as Google Doc needs Google Drive storage (Settings → Where documents are saved).' });
           return send(res, 200, await storage.exportGoogleDoc(pid, docId));
@@ -243,7 +256,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
   }
 
   function serveStatic(req, res, url) {
-    let rel = decodeURIComponent(url.pathname);
+    let rel = decodePart(url.pathname);
     if (rel === '/' || rel === '') rel = '/index.html';
     const file = path.normalize(path.join(publicDir, rel));
     if (!file.startsWith(publicDir + path.sep)) {
