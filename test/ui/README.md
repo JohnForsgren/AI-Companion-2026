@@ -17,6 +17,8 @@ Not part of `npm test`. Run them where Python Playwright + Chromium exist (the c
     python3 test/ui/lookup_check.py            # web lookup: sources under the reply, Shown panel, 'Add to project as AI note' ({AI: …} only)
     python3 test/ui/unsure_check.py            # 'Check unsure facts': suggestions with sources, accepted one added as {AI: checked: …}
     python3 test/ui/phone_layout_check.py      # phone: page fits the screen, mic stays at the bottom, newest reply visible (+ desktop)
+    python3 test/ui/task_tick_edge_check.py    # ticking: CRLF / lone CR / numbered items, quick taps, double tap, editor opened mid-save
+    python3 test/ui/markdown_inline_check.py   # code spans literal, link URLs never rewritten by markers
 
 `recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).
 

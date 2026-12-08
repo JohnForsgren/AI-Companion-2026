@@ -44,15 +44,20 @@ async function api(path, { method = 'GET', body, headers = {}, raw = false } = {
 // ---------- Markdown (small, safe renderer) ----------
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function inline(s) {
-  return esc(s)
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+  // Code spans and links are finished first and parked behind placeholders, so the later markers (*, {AI: …},
+  // [tentative], …) can never rewrite a code span or reach into an href attribute.
+  const kept = [];
+  const park = (html) => `\u0000${kept.push(html) - 1}\u0001`;
+  const unpark = (x) => x.replace(/\u0000(\d+)\u0001/g, (_, k) => unpark(kept[k]));
+  return unpark(esc(String(s).replace(/[\u0000\u0001]/g, '\uFFFD'))
+    .replace(/`([^`]+)`/g, (_, c) => park(`<code>${c}</code>`))
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => `${park(`<a href="${u}" target="_blank" rel="noopener noreferrer">`)}${t}${park('</a>')}`)
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\{(AI:[^{}]*)\}/g, '<span class="ai" title="Written by the AI, not by you">{$1}</span>')
     .replace(/\[(unsure:[^\]]*)\]/gi, '<span class="unsure" title="Needs checking">[$1]</span>')
     .replace(/\[tentative\]/gi, '<span class="tentative" title="An idea you have not decided on yet">tentative</span>')
-    .replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, (_, p) => ` <span class="prio-badge ${p.toLowerCase()}">${p.toLowerCase()}</span>`);
+    .replace(/\s*\[prio:\s*(high|medium|low)\]\s*$/i, (_, p) => ` <span class="prio-badge ${p.toLowerCase()}">${p.toLowerCase()}</span>`));
 }
 // Blocks the documents actually contain: headings, nested lists, checkboxes (meeting action items),
 // tables, block quotes, code blocks and rules. Everything goes through esc()/inline(), never raw HTML.
@@ -382,7 +387,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  if (!state.projectId || !state.docId) { delete view.dataset.doc; view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   // Responses can arrive out of order (slow network, quick switching): only the latest request may render.
   const ticket = (showDoc.ticket = (showDoc.ticket || 0) + 1);
   const want = `${state.projectId}/${state.docId}`;
@@ -392,6 +397,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     view.innerHTML = renderMarkdown(content);
     view.dataset.raw = content;
     view.dataset.rev = rev || '';
+    view.dataset.doc = want;
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
     $('tidyBtn').hidden = false;
@@ -404,6 +410,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     }
   } catch (e) {
     if (ticket !== showDoc.ticket) return;
+    delete view.dataset.doc;
     view.innerHTML = `<p class="muted">Could not load document: ${esc(e.message)}</p>`;
   }
 }
@@ -1393,22 +1400,41 @@ function wire() {
   $('backToCurrentBtn').onclick = () => showDoc();
   // Tick / untick a checkbox (meeting action items) right in the document view: flips that one line and
   // saves through the normal manual-save path (per-doc lock, version history, 409 if the doc changed).
-  $('docView').addEventListener('click', async (e) => {
+  // Taps are saved one after another (a quick second tap waits for the first save instead of hitting a false
+  // "changed meanwhile"); a tap on an item that is already being saved (double tap) is ignored.
+  let tickChain = Promise.resolve();
+  const ticking = new Set();
+  $('docView').addEventListener('click', (e) => {
     const li = e.target.closest('li.task[data-line]');
-    if (!li || !$('versionBar').hidden || !state.projectId || !state.docId || li.dataset.busy) return;
     const view = $('docView');
-    const lines = (view.dataset.raw || '').split('\n');
+    if (!li || !$('versionBar').hidden || !$('docEditor').hidden || !view.dataset.doc) return;
+    const doc = view.dataset.doc; // the document this view shows (state may already point at another one)
     const n = Number(li.dataset.line);
-    const m = /^(\s*[-*+]\s+\[)( |x|X)(\].*)$/.exec(lines[n] || '');
-    if (!m) return;
-    lines[n] = `${m[1]}${m[2] === ' ' ? 'x' : ' '}${m[3]}`;
-    li.dataset.busy = '1';
-    try {
-      await api(`/api/projects/${state.projectId}/docs/${state.docId}`, { method: 'PUT', body: { content: lines.join('\n'), baseRev: view.dataset.rev || undefined } });
-    } catch (err) {
-      banner(/changed|409/i.test(err.message) ? 'The document changed meanwhile; it is reloaded now, tap again.' : `Could not save the tick: ${err.message}`, 'error');
-    }
-    await showDoc(undefined, { force: true });
+    const key = `${doc}#${n}`;
+    // Same line split as renderMarkdown (CRLF, lone CR, LF), keeping each line ending as it was.
+    const lineOf = (raw) => raw.split(/(\r\n|\r|\n)/)[2 * n];
+    const tapped = lineOf(view.dataset.raw || '');
+    if (ticking.has(key) || tapped === undefined) return;
+    ticking.add(key);
+    tickChain = tickChain.then(async () => {
+      // The view may have been reloaded by an earlier tick: only flip if it is still the same doc and line.
+      if (view.dataset.doc !== doc || !$('versionBar').hidden || !$('docEditor').hidden) return;
+      const parts = (view.dataset.raw || '').split(/(\r\n|\r|\n)/);
+      const m = /^(\s*(?:[-*+]|\d+[.)])\s+\[)( |x|X)(\].*)$/.exec(parts[2 * n] || '');
+      if (!m || parts[2 * n] !== tapped) {
+        if (m) banner('The document changed meanwhile; it is reloaded now, tap again.', 'error');
+        return;
+      }
+      parts[2 * n] = `${m[1]}${m[2] === ' ' ? 'x' : ' '}${m[3]}`;
+      const [pid, docId] = doc.split('/');
+      try {
+        await api(`/api/projects/${pid}/docs/${docId}`, { method: 'PUT', body: { content: parts.join(''), baseRev: view.dataset.rev || undefined } });
+      } catch (err) {
+        banner(/changed|409/i.test(err.message) ? 'The document changed meanwhile; it is reloaded now, tap again.' : `Could not save the tick: ${err.message}`, 'error');
+      }
+      // Not forced: an editor opened meanwhile keeps its text (its save then gets the usual 409 check).
+      if (state.projectId === pid && state.docId === docId) await showDoc();
+    }).catch(() => {}).finally(() => ticking.delete(key));
   });
   $('saveEditBtn').onclick = async () => {
     try {
