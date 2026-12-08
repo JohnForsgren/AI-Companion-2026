@@ -243,6 +243,15 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
         }
         if (parts[5] === 'history' && parts.length === 6 && m === 'GET') return send(res, 200, { versions: await storage.listHistory(pid, docId) });
         if (parts[5] === 'history' && parts.length === 7 && m === 'GET') return send(res, 200, { version: parts[6], content: await storage.getVersion(pid, docId, decodePart(parts[6])) });
+        if (parts.length === 6 && parts[5] === 'export' && m === 'GET') {
+          // One document as a Word file (the project export above covers all documents).
+          const doc = await storage.getDoc(pid, docId);
+          const title = String((doc.meta && doc.meta.title) || doc.title || 'document');
+          const name = `${title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim() || 'document'}.docx`;
+          const docx = markdownToDocx(doc.content, { title });
+          res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Length': docx.length, 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'Cache-Control': 'no-store' });
+          return res.end(docx);
+        }
         if (parts[5] === 'export-gdoc' && m === 'POST') {
           if (typeof storage.exportGoogleDoc !== 'function') return send(res, 400, { error: 'Export as Google Doc needs Google Drive storage (Settings → Where documents are saved).' });
           return send(res, 200, await storage.exportGoogleDoc(pid, docId));

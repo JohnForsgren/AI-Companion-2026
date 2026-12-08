@@ -19,6 +19,13 @@ async def main():
         doc = zipfile.ZipFile(io.BytesIO(data)).read("word/document.xml").decode()
         ok = d.suggested_filename.endswith(".docx") and "word/document.xml" in names and "Jessica" in doc and not errs
         print("file:", d.suggested_filename, "| parts:", len(names), "| has Jessica:", "Jessica" in doc, "| errors:", errs)
+        # The doc toolbar's "Word" button downloads just the open document.
+        await page.keyboard.press("Escape"); await page.wait_for_timeout(300)
+        if await page.locator("#wordBtn").is_hidden(): await page.click("#toggleScreen"); await page.wait_for_timeout(300)
+        async with page.expect_download() as dl2:
+            await page.click("#wordBtn")
+        d2 = await dl2.value
+        print("single doc file:", d2.suggested_filename); ok &= d2.suggested_filename.endswith(".docx") and not d2.suggested_filename.startswith("Fantasy Story")
         print("RESULT:", "PASS" if ok else "FAIL")
         await b.close()
 asyncio.run(main())

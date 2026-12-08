@@ -127,3 +127,24 @@ test('docx export: Markdown tables become Word tables (header bold, escaped pipe
   assert.ok(md.includes('| Item | Owner |  |\n| --- | --- | --- |\n| Offer **now** | Anna |  |\n| Room \\| hall | Ben | extra |'), md);
   assert.ok(md.includes('After.'));
 });
+
+test('GET /api/projects/:id/docs/:docId/export sends that one document as a Word file named after it', async (t) => {
+  const fs = require('fs'); const os = require('os'); const path = require('path'); const http = require('http');
+  const { createApp } = require('../server/server');
+  const { loadConfig } = require('../server/config');
+  const { LocalStorage } = require('../server/storage/local');
+  const config = loadConfig({ OPENAI_API_KEY: 'sk-test', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'aic-docx1-')), APP_TOKEN: '' });
+  const storage = new LocalStorage(config.dataDir);
+  const p = await storage.createProject({ name: 'Salt Road' });
+  await storage.createDoc(p.id, { title: 'Overview', content: '# Overview\n\nOther doc.\n' });
+  const d = await storage.createDoc(p.id, { title: 'Karaktärer/"Main"', content: '# Karaktärer\n\n## Jessica\n- From York\n' });
+  const server = http.createServer(createApp({ config, storage, llm: { configured: () => true }, agent: {} }));
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  t.after(() => server.close());
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/api/projects/${p.id}/docs/${d.id}/export`);
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-disposition'), /filename\*=UTF-8''Karakt%C3%A4rerMain\.docx/);
+  const md = importFile('x.docx', Buffer.from(await res.arrayBuffer())).markdown;
+  assert.match(md, /## Jessica/);
+  assert.doesNotMatch(md, /Other doc/);
+});

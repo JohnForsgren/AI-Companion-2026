@@ -387,7 +387,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { delete view.dataset.doc; view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  if (!state.projectId || !state.docId) { delete view.dataset.doc; view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('wordBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   // Responses can arrive out of order (slow network, quick switching): only the latest request may render.
   const ticket = (showDoc.ticket = (showDoc.ticket || 0) + 1);
   const want = `${state.projectId}/${state.docId}`;
@@ -403,6 +403,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     $('tidyBtn').hidden = false;
     $('unsureBtn').hidden = !state.web || !/\[unsure:[^\]]*\]/i.test(content.replace(/\[unsure:[^\]]*\]\s*\{AI: checked:/gi, ''));
     $('gdocBtn').hidden = !state.driveConnected;
+    $('wordBtn').hidden = false;
     applyCardsMode();
     if (flashHeading) {
       const h = view.querySelector(`[data-heading="${CSS.escape(String(flashHeading).toLowerCase())}"]`);
@@ -642,7 +643,7 @@ async function showTodos() {
   } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
 }
 
-async function downloadExport(withTranscripts, format = 'md') {
+async function downloadExport(withTranscripts, format = 'md', docId = '') {
   if (!state.projectId) return;
   try {
     const h = {};
@@ -650,7 +651,7 @@ async function downloadExport(withTranscripts, format = 'md') {
     const q = new URLSearchParams();
     if (withTranscripts) q.set('transcripts', '1');
     if (format === 'docx') q.set('format', 'docx');
-    const res = await fetch(`/api/projects/${state.projectId}/export${q.toString() ? `?${q}` : ''}`, { headers: h });
+    const res = await fetch(`/api/projects/${state.projectId}${docId ? `/docs/${docId}` : ''}/export${q.toString() ? `?${q}` : ''}`, { headers: h });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
     const name = decodeURIComponent((/filename\*=UTF-8''([^;]+)/.exec(res.headers.get('Content-Disposition') || '') || [, 'project.md'])[1]);
     const a = document.createElement('a');
@@ -1532,6 +1533,7 @@ function wire() {
   $('exportBtn').onclick = () => downloadExport(false);
   $('exportTxBtn').onclick = () => downloadExport(true);
   $('exportDocxBtn').onclick = () => downloadExport(false, 'docx');
+  $('wordBtn').onclick = () => state.docId && downloadExport(false, 'docx', state.docId);
   $('importBtn').onclick = () => $('importInput').click();
   $('importInput').onchange = async (e) => {
     const files = [...e.target.files];
