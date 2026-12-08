@@ -111,4 +111,31 @@ async function relatedSections(storage, projectId, text, { excludeDocIds = [], m
   return out;
 }
 
-module.exports = { searchAll, exportProject, relatedSections };
+/**
+ * Open to-dos: every unticked checkbox ("- [ ] …", "1. [ ] …") in a project's documents (or all projects),
+ * with its document and section, outside code blocks. No AI call. Meeting action items land here.
+ */
+async function openTodos(storage, { projectId, limit = 200 } = {}) {
+  const items = [];
+  for (const p of await storage.listProjects()) {
+    if (projectId && p.id !== projectId) continue;
+    for (const d of p.docs) {
+      const { content } = await storage.getDoc(p.id, d.id);
+      let section = '';
+      let fence = false;
+      for (const line of String(content).split(/\r\n|\r|\n/)) {
+        if (/^\s*(```|~~~)/.test(line)) { fence = !fence; continue; }
+        if (fence) continue;
+        if (/^#{2,3}\s+/.test(line)) section = line.replace(/^#+\s+/, '').trim();
+        const m = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.*)$/.exec(line);
+        if (m && m[1].trim()) {
+          items.push({ projectId: p.id, project: p.name, docId: d.id, document: d.title, section, text: m[1].trim() });
+          if (items.length >= limit) return items;
+        }
+      }
+    }
+  }
+  return items;
+}
+
+module.exports = { searchAll, exportProject, relatedSections, openTodos };

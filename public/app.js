@@ -624,6 +624,24 @@ async function runSearch(e) {
   } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
 }
 
+// Open to-dos: unticked checkboxes across this project (or all projects), grouped hits like Search.
+async function showTodos() {
+  const box = $('searchResults');
+  const scope = !$('searchAllProjects').checked && state.projectId ? `?projectId=${encodeURIComponent(state.projectId)}` : '';
+  box.innerHTML = '<p class="muted">Collecting open to-dos…</p>';
+  try {
+    const { items } = await api(`/api/todos${scope}`);
+    box.innerHTML = items.length ? `<p class="muted small">${items.length} open to-do${items.length === 1 ? '' : 's'}. Tap one to open it; tick it there when done.</p>` : '<p class="muted">No open to-dos (unticked checkboxes) here.</p>';
+    for (const t of items) {
+      const el = document.createElement('div');
+      el.className = 'hit';
+      el.innerHTML = `<small>${esc(t.project)} › ${esc(t.document)}${t.section ? ` › ${esc(t.section)}` : ''}</small>☐ ${inline(t.text)}`;
+      el.onclick = () => openDoc(t.projectId, t.docId, t.section || undefined);
+      box.appendChild(el);
+    }
+  } catch (err) { box.innerHTML = `<p class="muted">${esc(err.message)}</p>`; }
+}
+
 async function downloadExport(withTranscripts, format = 'md') {
   if (!state.projectId) return;
   try {
@@ -1510,6 +1528,7 @@ function wire() {
   $('prioSort').onchange = renderCards;
   $('searchForm').onsubmit = runSearch;
   $('searchAllProjects').onchange = () => runSearch();
+  $('todosBtn').onclick = () => { $('searchInput').value = ''; showTodos(); };
   $('exportBtn').onclick = () => downloadExport(false);
   $('exportTxBtn').onclick = () => downloadExport(true);
   $('exportDocxBtn').onclick = () => downloadExport(false, 'docx');

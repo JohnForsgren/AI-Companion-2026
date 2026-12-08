@@ -12,7 +12,7 @@ const { createAgent, docRev } = require('./agent');
 const { DriveStorage } = require('./storage/drive');
 const { createGoogleAuth } = require('./google/auth');
 const { importFile } = require('./importers');
-const { searchAll, exportProject } = require('./search');
+const { searchAll, exportProject, openTodos } = require('./search');
 const { markdownToDocx } = require('./docx-export');
 
 const MIME = {
@@ -258,6 +258,7 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
     if (parts[1] === 'search' && m === 'GET') {
       return send(res, 200, { hits: await searchAll(storage, url.searchParams.get('q'), { projectId: url.searchParams.get('projectId') || undefined }) });
     }
+    if (parts[1] === 'todos' && m === 'GET') return send(res, 200, { items: await openTodos(storage, { projectId: url.searchParams.get('projectId') || undefined }) });
     if (parts[1] === 'transcripts' && m === 'GET') return send(res, 200, { entries: await storage.listTranscripts(null, Number(url.searchParams.get('limit')) || 200) });
 
     return send(res, 404, { error: 'Not found' });
