@@ -32,6 +32,25 @@ function nameStem(w) {
   return s;
 }
 
+// Words after which a period does not end the sentence (English + Swedish), and single initials ("J.").
+const ABBREV = /(?:^|[\s(])(?:dr|mr|mrs|ms|st|prof|nr|no|kl|ca|t\.ex|bl\.a|e\.g|i\.e|vs|etc|jr|sr|[\p{Lu}])\.$/iu;
+
+/** Sentences, split at . ! ? … followed by whitespace (not inside "2.5", not after "Dr."), and at newlines. */
+function splitSentences(text) {
+  const out = [];
+  let start = 0;
+  const re = /[.!?…]+(?=\s)|\n+/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const end = m.index + m[0].length;
+    if (m[0][0] === '.' && m[0].length === 1 && ABBREV.test(text.slice(Math.max(start, m.index - 12), end))) continue;
+    out.push(text.slice(start, end));
+    start = end;
+  }
+  out.push(text.slice(start));
+  return out.filter((x) => x.trim());
+}
+
 /**
  * Key details of a message: numbers with ≥ 2 digits (single digits are often written out as words by the
  * compile step, which is fine) and capitalised words that are not at the start of a sentence (names,
@@ -39,7 +58,7 @@ function nameStem(w) {
  */
 function keyDetails(text, { max = 40 } = {}) {
   const src = stripPartMarker(text);
-  const sentences = src.match(/[^.!?…\n]+[.!?…]*/g) || [src];
+  const sentences = splitSentences(src);
   const out = [];
   const seen = new Set();
   const push = (d, key) => { if (!seen.has(key)) { seen.add(key); out.push(d); } };

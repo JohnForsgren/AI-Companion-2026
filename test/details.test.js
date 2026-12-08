@@ -137,3 +137,9 @@ test('names must be their own word (Eva is not in "evaluation"), inflections sti
   assert.deepEqual(md(kd('We met Eva and Max yesterday.'), 'Evas bok. Max was there.'), []);
   assert.deepEqual(md(kd('In 2024 150 people came.'), 'In 2024, 150 people came.'), []);
 });
+
+test('sentence splitting keeps decimals and abbreviations together, so their numbers and names are checked', () => {
+  const { keyDetails: kd } = require('../server/details');
+  assert.deepEqual(kd('It costs 2.5 million. We called Dr. Lindqvist about it.').map((x) => x.value), ['2.5', 'Lindqvist']);
+  assert.deepEqual(kd('Hon bor i York, t.ex. nära Minster. Sedan kom Maud.').map((x) => x.value), ['York', 'Minster', 'Maud']);
+});
