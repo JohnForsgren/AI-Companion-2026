@@ -20,7 +20,13 @@
     "mustNotContain": [
       "Leeds"
     ],
-    "minRatio": 0.45
+    "minRatio": 0.45,
+    "mustNotBeTentative": [
+      "thirty"
+    ],
+    "mustBeUnsure": [
+      "thirty"
+    ]
   },
   {
     "name": "app-marketing-sv",

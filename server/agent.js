@@ -366,20 +366,28 @@ function createAgent({ storage, llm, config }) {
     for (let i = 0; i < parts.length; i++) {
       const partText = parts.length > 1 ? `[Part ${i + 1} of ${parts.length} of one long message; earlier parts are already in the document]\n${parts[i]}` : parts[i];
       const touched = [];
-      for (const t of targets) {
+      // Different documents compile in parallel (each under its own lock), so a message for three documents
+      // takes about as long as one; results are applied in target order so replies and undo stay stable.
+      const outcomes = await Promise.all(targets.map(async (t) => {
         try {
           // Read → compile → write must not interleave with another message editing the same doc.
           const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean);
-          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles));
-          result.edits.push(...r.applied);
-          // Undo = restore the version saved before this message's FIRST change to the doc.
-          result.undo = result.undo || {};
-          if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
-          if (r.notes) notes.push(r.notes);
-          touched.push({ docId: t, edited: r.applied.length > 0 });
+          return { t, r: await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles)) };
         } catch (e) {
-          result.errors.push(`Could not update ${t}${parts.length > 1 ? ` (part ${i + 1})` : ''}: ${e.message}`);
+          return { t, e };
         }
+      }));
+      for (const { t, r, e } of outcomes) {
+        if (e) {
+          result.errors.push(`Could not update ${t}${parts.length > 1 ? ` (part ${i + 1})` : ''}: ${e.message}`);
+          continue;
+        }
+        result.edits.push(...r.applied);
+        // Undo = restore the version saved before this message's FIRST change to the doc.
+        result.undo = result.undo || {};
+        if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
+        if (r.notes) notes.push(r.notes);
+        touched.push({ docId: t, edited: r.applied.length > 0 });
       }
       if (touched.length) await guardDetails(fresh, touched, parts[i], result);
     }

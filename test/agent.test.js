@@ -848,3 +848,28 @@ test('todos intent lists unticked checkboxes on screen without an answer call or
   const none = createAgent({ storage: tmpStorage(), llm: mockLLM({ router: { project: { action: 'none' }, intent: 'todos' }, answer: { reply: 'Which project do you mean?' } }), config });
   assert.ok((await none.handleMessage({ text: "what's still open?", sessionId: 's2' })).reply);
 });
+
+test('a message for several documents compiles them in parallel; edits stay in target order; one failure keeps the others', async () => {
+  const storage = tmpStorage();
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const llm = mockLLM({
+    router: { project: { action: 'create', name: 'DesignJoy' }, intent: 'capture', targets: [{ newDocTitle: 'Marketing' }, { newDocTitle: 'Features' }, { newDocTitle: 'Pricing' }], sectionHints: [] },
+    compile: async (user) => {
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      const doc = /DOCUMENT: (\w+)/.exec(user)[1];
+      await new Promise((r) => setTimeout(r, doc === 'Marketing' ? 60 : 10)); // first target finishes last
+      inFlight--;
+      if (doc === 'Pricing') throw new Error('boom');
+      return { edits: [{ op: 'append', heading: doc, content: `- about ${doc}` }], docSummary: doc, notes: '' };
+    },
+    ack: { reply: 'ok' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'TikTok ads; exports as PDF; price ten euros', sessionId: 's-par' });
+  assert.equal(maxInFlight, 3);
+  assert.deepEqual(r.edits.map((e) => e.docTitle), ['Marketing', 'Features']);
+  assert.equal(r.errors.length, 1);
+  assert.match(r.errors[0], /boom/);
+});
