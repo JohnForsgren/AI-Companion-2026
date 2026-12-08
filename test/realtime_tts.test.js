@@ -128,3 +128,34 @@ test('/api/speak labels WAV (Realtime voice) as audio/wav and MP3 as audio/mpeg'
   out = Buffer.from([0xff, 0xfb, 1]);
   assert.equal((await speak()).headers.get('content-type'), 'audio/mpeg');
 });
+
+test('Realtime voice: the deadline is for silence, not the whole reply (a long reply that keeps streaming finishes)', async () => {
+  // A 4000-character reply is minutes of audio; OpenAI streams it over a while. As long as audio keeps
+  // arriving, a fixed total deadline must not throw away a reply that is still coming in.
+  const srv = await startFakeWsServer((msg, send) => {
+    if (msg.type !== 'response.create') return;
+    let n = 0;
+    const iv = setInterval(() => {
+      if (n < 8) { send({ type: 'response.output_audio.delta', delta: Buffer.from([n, 0]).toString('base64') }); n += 1; return; }
+      clearInterval(iv);
+      send({ type: 'response.done', response: { status: 'completed' } });
+    }, 80);
+  });
+  try {
+    const wav = await createOpenAI({ apiKey: 'sk-x', baseUrl: srv.baseUrl, ttsModel: REALTIME_TTS_MODEL, realtimeTimeoutMs: 300 }, noFetch).speak('Hi');
+    assert.equal(wav.length, 44 + 16);
+  } finally { await srv.close(); }
+});
+
+test('Realtime voice: an /audio/speech-only voice (nova, fable, onyx) is replaced by a Realtime voice', async () => {
+  // The Realtime API rejects these voices with an error event, which would make every spoken reply fail
+  // after the automatic switch on 2027-01-06 for anyone with OPENAI_TTS_VOICE=nova.
+  const srv = await startFakeWsServer(speaker());
+  try {
+    for (const v of ['nova', 'fable', 'onyx']) {
+      await createOpenAI({ apiKey: 'sk-x', baseUrl: srv.baseUrl, ttsModel: REALTIME_TTS_MODEL, ttsVoice: v }, noFetch).speak('Hi');
+    }
+    const voices = srv.seen.messages.filter((m) => m.type === 'session.update').map((m) => m.session.audio.output.voice);
+    assert.deepEqual(voices, ['alloy', 'alloy', 'alloy']);
+  } finally { await srv.close(); }
+});

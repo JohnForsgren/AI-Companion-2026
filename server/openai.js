@@ -24,6 +24,8 @@ const LEGACY_TTS_MODEL = 'gpt-4o-mini-tts';
 const REALTIME_TTS_MODEL = 'gpt-realtime-2.1-mini';
 const TTS_SHUTDOWN = Date.UTC(2027, 0, 6); // gpt-4o-mini-tts / tts-1 shutdown (OpenAI deprecations page)
 const isRealtimeModel = (m) => /realtime/i.test(String(m || ''));
+// Voices the Realtime API accepts (fable, nova and onyx exist only for /audio/speech).
+const REALTIME_VOICES = new Set(['alloy', 'ash', 'ballad', 'coral', 'echo', 'sage', 'shimmer', 'verse', 'marin', 'cedar']);
 
 /** Wrap raw 16-bit little-endian mono PCM in a WAV header (browsers play WAV natively). */
 function pcmToWav(pcm, rate = 24000) {
@@ -222,19 +224,28 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
     if (typeof WS !== 'function') return Promise.reject(new OpenAIError('Spoken replies need Node.js 22 or newer (built-in WebSocket) for the Realtime voice. The device voice still works (Settings → Voice).', 0));
     const url = `${cfg.baseUrl.replace(/^http/, 'ws')}/realtime?model=${encodeURIComponent(model)}`;
     const ms = cfg.realtimeTimeoutMs || 60000;
-    const voice = cfg.ttsVoice || 'alloy';
+    // /audio/speech voices the Realtime API rejects (an error event would fail every spoken reply after the
+    // automatic switch): speak with the default voice instead.
+    const voice = REALTIME_VOICES.has(String(cfg.ttsVoice || '').toLowerCase()) ? String(cfg.ttsVoice).toLowerCase() : 'alloy';
     return new Promise((resolve, reject) => {
       const chunks = [];
       let done = false;
       let ws;
+      let timer;
       const finish = (err, value) => {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        clearTimeout(cap);
         try { ws && ws.close(); } catch { /* already closed */ }
         if (err) reject(err); else resolve(value);
       };
-      const timer = setTimeout(() => finish(new OpenAIError(`OpenAI's voice didn't answer within ${Math.round(ms / 1000)} s.`, 504)), ms);
+      // The deadline is for silence: a long reply streams audio for a while and must not be cut off while
+      // it is still arriving. Every event from OpenAI restarts it; a hard cap still ends a runaway stream.
+      const secs = Math.max(1, Math.round(ms / 1000));
+      const arm = () => { clearTimeout(timer); timer = setTimeout(() => finish(new OpenAIError(`OpenAI's voice didn't answer within ${secs} s.`, 504)), ms); };
+      const cap = setTimeout(() => finish(new OpenAIError(`OpenAI's voice took longer than ${Math.round((ms * 10) / 1000)} s.`, 504)), ms * 10);
+      arm();
       try {
         ws = new WS(url, { headers: auth });
       } catch (e) {
@@ -255,6 +266,8 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
         sendJSON({ type: 'response.create' });
       });
       ws.addEventListener('message', (ev) => {
+        if (done) return;
+        arm();
         let msg;
         try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch { return; }
         if (msg.type === 'response.output_audio.delta' || msg.type === 'response.audio.delta') {

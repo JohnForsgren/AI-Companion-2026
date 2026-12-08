@@ -1511,7 +1511,12 @@ function applyPhoneScreenDefault() {
 // query, so a share is recognised by these parameters). A share only fills the
 // text box (sending stays explicit, so the user can pick the project first); "Record" starts recording
 // right away, as a tap would (tap again to pause, Done to send).
+let launchActionDone = false;
 function handleLaunchAction(qp) {
+  // Once per page load: init() runs again when an offline start reaches the server later, and a
+  // shortcut must not start a recording by itself then (or a share be pasted twice).
+  if (launchActionDone) return;
+  launchActionDone = true;
   const action = qp.get('action');
   const isShare = ['title', 'text', 'url'].some((k) => qp.has(k));
   const shared = isShare ? [qp.get('title'), qp.get('text'), qp.get('url')].map((x) => String(x || '').trim()).filter(Boolean) : [];
@@ -1554,7 +1559,11 @@ async function init(first = true) {
     // Items queued in an earlier offline session (the app was closed meanwhile) go out now.
     if (first) setTimeout(flushOutbox, 0);
   } catch (e) {
-    if (e.offline) banner('Offline: what you record or type is kept on this device and sent automatically when the server is reachable again.', 'warn');
+    if (e.offline) {
+      banner('Offline: what you record or type is kept on this device and sent automatically when the server is reachable again.', 'warn');
+      // Recording and typing work offline (outbox): a shortcut or share opened now is handled now.
+      if (first) handleLaunchAction(new URLSearchParams(location.search));
+    }
     else if (/token/i.test(e.message)) { banner('This server needs an access token. Open ⚙ Settings.', 'error'); if (first) $('openSettings').click(); }
     else banner(`Cannot reach the server: ${e.message}`, 'error');
   }
