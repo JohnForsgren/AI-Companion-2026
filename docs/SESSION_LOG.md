@@ -66,3 +66,10 @@
 - Four fresh-subagent reviews (prompts, this run's TTS/launch code, docx writer, renderer + tick): 17 real findings, each proven by a failing test or browser check, all fixed.
 - Late: Open to-dos (Search tab, `/api/todos`, MCP `list_open_todos`, voice intent `todos`), per-document Word button; a 5th review (to-dos) fixed 2 bugs.
 - Tests: npm test 232/232 (a 6th review fixed the `todos` intent: no-project case, one-line keys, >200 items, replace rule); all browser checks pass; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).
+
+## 2026-12-08 22:31– scheduled run (unattended; first run with the real OpenAI key)
+- check-openai --all: all OK. Compile eval live 9/12 → 13/13 (fixture numerals, tentative on own line, unsure ≠ tentative, new 2300-word long-monologue fixture, ratio 0.84).
+- New real-key tools: `scripts/e2e-voice.js` (TTS → transcribe → message → speak through the HTTP server), `scripts/eval-router.js` (22 routing cases, 22/22 after the findRef fix), `scripts/eval-answers.js` (8 answer cases, 8/8). Token usage tracking (`llm.usage()`).
+- Faster replies: parallel compile across docs + reply written during the compile (10.4 s → ~7 s). Live progress line in the pending bubble (`/api/progress/:id`).
+- Spoken replies: "›" no longer read as "greater than".
+- Tests: npm test 252/252; browser checks progress_check, flow, queue_status, lost_response, concurrent_send pass.
