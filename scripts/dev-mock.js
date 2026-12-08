@@ -21,6 +21,9 @@ const fake = async (url, init) => {
     return ok({ text: `Fake transcription part ${transcribeCalls}.` });
   }
   if (url.endsWith('/responses')) {
+    if (String(JSON.parse(init.body).instructions || '').includes('You check facts')) {
+      return ok({ output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '1. Leeds, West Yorkshire (mock) | https://example.org/leeds', annotations: [{ type: 'url_citation', start_index: 0, end_index: 5, url: 'https://example.org/leeds', title: 'Leeds facts' }] }] }] });
+    }
     // Web lookup (OpenAI web_search tool), shape as in the OpenAI guide.
     return ok({ output: [
       { type: 'web_search_call', status: 'completed', action: { type: 'search', query: 'mock lookup', sources: [{ type: 'url', url: 'https://example.org/background' }] } },

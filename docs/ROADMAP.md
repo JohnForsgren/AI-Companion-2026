@@ -77,6 +77,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] "Look up… / search online / kolla upp…" → router intent `lookup` → OpenAI built-in web search (Responses API), short spoken answer + details and numbered sources in the Shown panel, clickable sources under the reply
 - [x] Never compiled into the user's documents; "Add to project as AI note" → "Research" document, every line in `{AI: …}`, with question, date and sources
 - [x] Settings: `WEB_SEARCH=off`, `OPENAI_SEARCH_MODEL` (default gpt-6.2-astra), `WEB_SEARCH_COUNTRY`
+- [x] "Check unsure facts" (VISION §2.3): looks up the document's `[unsure: …]` markers, suggests corrections with sources; accepted ones are added as `{AI: checked: …}` next to the marker
 - [ ] Live check with the owner's key (model access, citation quality, cost per lookup)
 - [ ] Optional: the MCP plugin gets a `look_up` tool too (Claude Desktop already has its own web search, so low priority)
 

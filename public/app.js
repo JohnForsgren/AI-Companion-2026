@@ -343,7 +343,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
   $('versionBar').hidden = true;
   view.hidden = false;
   loadHistory();
-  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
+  if (!state.projectId || !state.docId) { view.innerHTML = '<p class="muted">No document yet. Start talking.</p>'; $('unsureBtn').hidden = true; $('editDocBtn').hidden = true; $('cardsBtn').hidden = true; $('tidyBtn').hidden = true; $('gdocBtn').hidden = true; $('cardsView').hidden = true; $('cardsBar').hidden = true; view.hidden = false; return; }
   try {
     const { content, rev } = await api(`/api/projects/${state.projectId}/docs/${state.docId}`);
     view.innerHTML = renderMarkdown(content);
@@ -352,6 +352,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
     $('tidyBtn').hidden = false;
+    $('unsureBtn').hidden = !/\[unsure:[^\]]*\]/i.test(content.replace(/\[unsure:[^\]]*\]\s*\{AI: checked:/gi, ''));
     $('gdocBtn').hidden = !state.driveConnected;
     applyCardsMode();
     if (flashHeading) {
@@ -400,6 +401,51 @@ function showTab(name) {
   document.querySelectorAll('.tab-body').forEach((b) => { b.hidden = b.dataset.body !== name; });
   if (name === 'transcripts') renderTranscripts();
   if (name === 'search') setTimeout(() => $('searchInput').focus(), 0);
+}
+
+// ---------- Check unsure facts (VISION §2.3: corrections allowed, but visibly marked) ----------
+async function checkUnsureFacts() {
+  const pid = state.projectId;
+  const docId = state.docId;
+  if (!pid || !docId) return;
+  const box = $('shownView');
+  $('unsureBtn').disabled = true;
+  box.innerHTML = '<p class="muted">Looking up the facts you marked as unsure…</p>';
+  showTab('shown');
+  $('screen').classList.remove('hidden');
+  try {
+    const r = await api(`/api/projects/${pid}/docs/${docId}/check-unsure`, { method: 'POST' });
+    box.innerHTML = '<h1>Unsure facts</h1><p class="muted small">Suggestions from a web search. Nothing changes until you press Add; it is then added next to the marker as an AI note with its source.</p>';
+    if (!r.items.length) box.insertAdjacentHTML('beforeend', '<p>No unsure facts left in this document.</p>');
+    for (const it of r.items) {
+      const el = document.createElement('div');
+      el.className = 'audit-item';
+      el.innerHTML = `<div class="quote">${inline(it.line)}</div>`;
+      if (!it.suggestion) {
+        el.insertAdjacentHTML('beforeend', '<div class="muted small">Not found: the sources did not settle this one.</div>');
+      } else {
+        el.insertAdjacentHTML('beforeend', `<div><b>${esc(it.suggestion)}</b>${it.url ? ` · <a href="${esc(it.url)}" target="_blank" rel="noopener noreferrer">${esc(it.title || it.url)}</a>` : ''}</div>`);
+        const add = document.createElement('button');
+        add.className = 'btn small primary';
+        add.textContent = 'Add as AI note';
+        add.onclick = async () => {
+          add.disabled = true;
+          try {
+            await api(`/api/projects/${pid}/docs/${docId}/accept-unsure`, { method: 'POST', body: it });
+            add.replaceWith('Added ✓');
+            el.classList.add('done');
+            if (state.projectId === pid && state.docId === docId) await showDoc(null, { force: false });
+          } catch (e) { add.disabled = false; banner(`Could not add: ${e.message}`, 'error'); }
+        };
+        el.append(add);
+      }
+      box.append(el);
+    }
+  } catch (e) {
+    box.innerHTML = `<p class="muted">Could not check: ${esc(e.message)}</p>`;
+  } finally {
+    $('unsureBtn').disabled = false;
+  }
 }
 
 // ---------- Card view (prioritise list items) ----------
@@ -1213,6 +1259,7 @@ function wire() {
     } catch (e) { banner(`Copy failed: ${e.message}`, 'error'); }
   };
   $('auditBtn').onclick = runAudit;
+  $('unsureBtn').onclick = checkUnsureFacts;
   $('tidyBtn').onclick = async () => {
     if (!state.projectId || !state.docId) return;
     if (!confirm('Reorganize this document? Same content, better structure. It is only saved if nothing gets lost, and you can undo it from History.')) return;
