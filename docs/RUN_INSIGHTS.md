@@ -33,3 +33,4 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 ## Results log (continue here)
 | Date | Run | Result |
 |---|---|---|
+| 2026-12-08 07:52 | Task switch | Old task (2 folders) turned off by the owner; new task "AI Companion: build session every 5h (AI Companion folder only)" takes over from 12:31. The 07:31 run (old task) finishes normally. |
