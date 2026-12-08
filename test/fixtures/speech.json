@@ -215,5 +215,32 @@
     ],
     "mustHaveAINote": true,
     "minRatio": 0.3
+  },
+  {
+    "name": "personal-reflection-sv",
+    "lang": "sv",
+    "messages": [
+      "Okej, eh, jag vill bara tänka högt lite om det här med Sara och mig. Alltså, vi bråkar nästan alltid på söndagskvällar, typ när veckan ska planeras, och jag tror det handlar om att jag känner mig stressad inför måndagen, inte om henne egentligen. Hon sa förra veckan att hon vill att vi går en kurs i parterapi, eh, eller nej vänta, det var inte parterapi, det var en kommunikationskurs på Folkuniversitetet, åtta tillfällen.",
+      "Och en sak till som jag kom på: vi skulle kunna ha en fast promenad på lördagsmorgonen, bara vi två, utan telefoner. Det har funkat förut, när vi bodde i Uppsala. Jag är inte säker på om jag vill flytta tillbaka dit, det är mer en känsla än ett beslut."
+    ],
+    "mustContain": [
+      "Sara",
+      "söndagskväll",
+      "måndag",
+      "kommunikationskurs",
+      "Folkuniversitetet",
+      "åtta tillfällen",
+      "promenad",
+      "lördagsmorgon",
+      "telefoner",
+      "Uppsala"
+    ],
+    "mustNotContain": [
+      "parterapi"
+    ],
+    "mustBeTentative": [
+      "flytta tillbaka"
+    ],
+    "minRatio": 0.45
   }
 ]
