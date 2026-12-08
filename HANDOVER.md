@@ -35,7 +35,8 @@ _Last updated: 2026-12-08 ~00:40, extra night run (in progress)._
 - Settings → Voice: OpenAI or device voice; automatic device-voice fallback when TTS fails.
 - Windows: atomic writes retry EPERM/EBUSY (antivirus/OneDrive locks).
 - Drive 403s: rate limits retried; quota/permission/sign-in errors in plain language (shown next to the reply).
-- Tests: `npm test` → 102/102. Browser checks (test/ui, 9 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
+- Also (2026-12-08 night, late): cross-project voice move (Inbox → project, undo covers both), keyword "second look" for answers (`relatedSections`), each compile call knows the other target docs, idempotent `/api/message` (clientMsgId; resends after a lost response aren't compiled twice), queued messages keep their context (meeting mode/project), purpose templates for project instructions (router sees instructions), `OPENAI_ROUTER_MODEL`, Google Doc export (Drive mode), compile/tidy keep changes made elsewhere, detail guard ignores project/doc names. Open small item: PWA PNG icons (192/512 + apple-touch-icon) for reliable phone install.
+- Tests: `npm test` → 123/123. Browser checks (test/ui, 12 scripts) all pass as of 2026-12-08 ~01:00. Browser checks: test/ui (4 scripts). Browser checks: `test/ui/` (see its README; run them in the cloud workspace, which has Playwright).
 - **Never run against the real OpenAI API yet.** Check whether `.env` now has a key (`grep -c OPENAI_API_KEY=sk .env`, never print the value). If it does and `ALLOW_AGENT_API_CALLS=true`, step 1 below gets much more valuable: start with `node scripts/check-openai.js` (models, JSON mode, transcription fields), then the eval.
 
 ## Suggested next goals (guidance, not limits: the scope is the whole vision; see AGENTS.md "Scope")

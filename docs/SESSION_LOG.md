@@ -28,3 +28,10 @@
 - (cont.) Voice "move" intent: verbatim section move between docs (moveSections), destination written first, both undoable; README usage list updated. 84/84 tests.
 - (cont.) Drive: 30 s TTL cache for the project listing (the router lists projects on every message); unknown ids force a real reload. 85/85 tests.
 - (cont.) Fixed a tap/hold race in hold-to-talk (a quick tap during a slow first microphone start could turn into a "hold" and auto-send later), found by the full browser regression run. Forced-sleep script added (scripts/windows/sleep-schedule.ps1). All browser checks pass. End of session 1 (~23:50); the next run is 02:31.
+
+## 2026-12-08 00:12–~01:00 extra night run (scheduled, unattended), cut off by the usage limit
+- Built and committed (all tested, pushed, synced): detail guard (numbers/names must reach the docs; one repair call; "add the original sentences"), 4 harder eval fixtures (+ mustOrder, [tentative] scoring), `[tentative]` marker for undecided ideas, meetings compiled in parts, bounded router project list, plain-language Drive 403s, Windows rename retry, offline outbox + idempotent messages (clientMsgId) + queued context, device-voice TTS fallback, editor conflict protection (rev/409), orphan-doc healing, compile/tidy keep external changes, transcription hint from section headings, OpenAI optional-field fallback + scripts/check-openai.js, Google Doc export (Drive), purpose templates, OPENAI_ROUTER_MODEL, cross-project move (Inbox → project), keyword "second look" for answers, multi-doc compile hint, phone layout fixes, tests clean their temp dirs.
+- Tests: npm test 123/123; browser checks (test/ui, 12 scripts) all pass.
+- Not done (cut off): PWA PNG icons (192/512/apple-touch; rendered but not committed), final handover, `claude-wake.sh done` (entry expired on its own at 02:20), schedule-status refresh.
+- The 02:31 run never reached the laptop (no device session, no commits): the usage limit was still exhausted. See ChatJoy_Image_Generator/tools/RPA-Desktop-Resumer/CLAUDE-CONTINUATION.md (results log, 2026-12-08).
+
