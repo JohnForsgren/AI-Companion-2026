@@ -233,6 +233,7 @@ test('transcription hint: current project headings first (names), then titles, o
   const storage = new LocalStorage(dir);
   const other = storage.createProject({ name: 'DesignJoy' });
   storage.createDoc(other.id, { title: 'Marketing' });
+  await new Promise((r) => setTimeout(r, 15)); // distinct updatedAt: projects are listed newest first
   const p = storage.createProject({ name: 'The Salt Road' });
   storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- x\n\n## Maud Hale\n\n- y\n' });
   storage.createDoc(p.id, { title: 'Meeting notes', content: '# Meeting notes\n\n## 2026-12-07 23:24 · Ørestad offsite\n\nz\n' });

@@ -677,7 +677,56 @@ function createAgent({ storage, llm, config }) {
     return withLock(`${projectId}/${docId}`, () => storage.restoreVersion(projectId, docId, version));
   }
 
-  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion };
+  /**
+   * VISION §2.3: facts the user was unsure about can be corrected, but visibly. Finds the document's
+   * [unsure: …] markers, looks them up on the web (one search call for up to 8), and returns suggestions.
+   * Nothing is changed here; acceptUnsure() adds an accepted suggestion as {AI: …} next to the marker.
+   */
+  async function checkUnsure(projectId, docId) {
+    const oa = config.openai || {};
+    if (oa.webSearch === false || typeof llm.webSearch !== 'function') throw Object.assign(new Error('Web lookups are turned off (WEB_SEARCH=off in .env).'), { status: 400 });
+    const { content } = await storage.getDoc(projectId, docId);
+    const items = [];
+    for (const line of content.split('\n')) {
+      if (!/\[unsure:[^\]]*\]/i.test(line) || /\{AI: checked:/.test(line)) continue;
+      items.push(line.trim());
+      if (items.length >= 8) break;
+    }
+    if (!items.length) return { items: [] };
+    const r = await llm.webSearch({ instructions: prompts.CHECK_UNSURE, input: items.map((l, i) => `${i + 1}. ${l}`).join('\n'), model: oa.searchModel, country: oa.searchCountry });
+    const answers = new Map();
+    for (const raw of String(r.text || '').split('\n')) {
+      const m = /^\s*(\d+)[.)]\s*(.+?)\s*(?:\|\s*(\S+))?\s*$/.exec(raw);
+      if (m) answers.set(Number(m[1]), { suggestion: m[2].trim(), url: m[3] && /^https?:\/\//.test(m[3]) ? m[3] : null });
+    }
+    return {
+      items: items.map((line, i) => {
+        const a = answers.get(i + 1) || { suggestion: 'not found', url: null };
+        const found = !/^not found$/i.test(a.suggestion);
+        const cited = a.url ? (r.citations || []).find((c) => c.url === a.url) : null;
+        return { line, suggestion: found ? a.suggestion : null, url: found ? a.url : null, title: cited ? cited.title : a.url };
+      }),
+      sources: r.citations || [],
+    };
+  }
+
+  /** Add an accepted suggestion right after the [unsure: …] marker on that exact line (marker kept). */
+  async function acceptUnsure(projectId, docId, { line, suggestion, url }) {
+    if (!String(line || '').trim() || !String(suggestion || '').trim()) throw Object.assign(new Error('line and suggestion are required'), { status: 400 });
+    const clean = String(suggestion).replace(/[{}\r\n]+/g, ' ').trim().slice(0, 300);
+    const link = url && /^https?:\/\/\S+$/.test(url) ? ` [source](${url})` : '';
+    return withLock(`${projectId}/${docId}`, async () => {
+      const { content } = await storage.getDoc(projectId, docId);
+      const lines = content.split('\n');
+      const i = lines.findIndex((l) => l.trim() === String(line).trim());
+      if (i === -1) throw Object.assign(new Error('That line changed in the meantime. Check the document again.'), { status: 409 });
+      lines[i] = lines[i].replace(/(\[unsure:[^\]]*\])/i, `$1 {AI: checked: ${clean}}${link}`);
+      const saved = await storage.saveDoc(projectId, docId, lines.join('\n'));
+      return { ok: true, undoVersion: (saved && saved.savedVersion) || null };
+    });
+  }
+
+  return { handleMessage, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion, checkUnsure, acceptUnsure };
 }
 
 module.exports = { createAgent, splitIntoParts, coverage, docRev };

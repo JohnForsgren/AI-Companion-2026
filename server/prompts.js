@@ -134,4 +134,11 @@ Rules:
 - If the project context below makes the result relevant to the user's project, add one or two sentences on what it means for it, clearly as your suggestion. Do not rewrite or summarize the user's documents.
 - No sales language, no filler.`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP };
+const CHECK_UNSURE = `You check facts the user was unsure about in their project notes. Each numbered item is a line from their document with an [unsure: …] marker saying what is uncertain. Use the web search tool.
+
+For EACH item write exactly one line, in the same order, in the language of the item:
+<number>. <the correct fact, short and concrete, e.g. "Rock en Seine, Paris, 2024"> | <the URL that supports it>
+If the sources don't settle it, write: <number>. not found | -
+Nothing else: no introduction, no notes.`;
+
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };

@@ -327,7 +327,8 @@ test('Google tokens: shared with another process (MCP); reconnects are seen, nev
   const tokenFile = path.join(dir, 'google-tokens.json');
   const g = createFakeGoogle();
   const opts = { clientId: 'cid', clientSecret: 'secret', redirectUri: 'http://localhost:8787/auth/google/callback', tokenFile };
-  const write = (t) => { fs.writeFileSync(tokenFile, JSON.stringify(t)); const later = new Date(Date.now() + 5000); fs.utimesSync(tokenFile, later, later); };
+  let tick = 0; // each write gets a distinct mtime, like real writes seconds apart
+  const write = (t) => { fs.writeFileSync(tokenFile, JSON.stringify(t)); const later = new Date(Date.now() + 5000 + 1000 * ++tick); fs.utimesSync(tokenFile, later, later); };
 
   // 1) The other process (B) has a cached token; the user reconnects in the web app → B uses the new one.
   write({ refresh_token: 'rt-old', access_token: 'at-old', expires_at: Date.now() + 3600e3 });
@@ -340,7 +341,7 @@ test('Google tokens: shared with another process (MCP); reconnects are seen, nev
   write({ refresh_token: 'revoked', access_token: 'x', expires_at: 0 });
   const C = createGoogleAuth(opts, async (url, init) => {
     if (String(init.body).includes('refresh_token=revoked')) {
-      const t = new Date(Date.now() + 10000);
+      const t = new Date(Date.now() + 60000);
       fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: 'rt-fresh', access_token: 'at-fresh', expires_at: Date.now() + 3600e3 }));
       fs.utimesSync(tokenFile, t, t);
     }

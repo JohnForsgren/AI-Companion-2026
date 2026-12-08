@@ -210,6 +210,8 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
           return send(res, 201, await storage.createDoc(pid, body));
         }
         const docId = parts[4];
+        if (parts.length === 6 && parts[5] === 'check-unsure' && m === 'POST') return send(res, 200, await agent.checkUnsure(pid, docId));
+        if (parts.length === 6 && parts[5] === 'accept-unsure' && m === 'POST') return send(res, 200, await agent.acceptUnsure(pid, docId, await readJsonBody(req)));
         if (parts.length === 5 && m === 'GET') {
           const doc = await storage.getDoc(pid, docId);
           return send(res, 200, { ...doc, rev: docRev(doc.content) });

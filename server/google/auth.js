@@ -25,7 +25,7 @@ function createGoogleAuth({ clientId, clientSecret, redirectUri, tokenFile }, fe
   // in-memory copy is only trusted while the file hasn't changed on disk.
   function load() {
     let mtime = -2;
-    try { mtime = fs.statSync(tokenFile).mtimeMs; } catch { /* no file yet */ }
+    try { const st = fs.statSync(tokenFile); mtime = `${st.mtimeMs}:${st.size}`; } catch { /* no file yet */ }
     if (cache && mtime === cacheMtime) return cache;
     try {
       cache = JSON.parse(fs.readFileSync(tokenFile, 'utf8'));
@@ -42,7 +42,7 @@ function createGoogleAuth({ clientId, clientSecret, redirectUri, tokenFile }, fe
     writeFileAtomic(tokenFile, JSON.stringify(tokens, null, 2));
     try { fs.chmodSync(tokenFile, 0o600); } catch { /* Windows: best effort */ }
     cache = tokens;
-    try { cacheMtime = fs.statSync(tokenFile).mtimeMs; } catch { cacheMtime = -1; }
+    try { const st = fs.statSync(tokenFile); cacheMtime = `${st.mtimeMs}:${st.size}`; } catch { cacheMtime = -1; }
   }
 
   function authUrl() {

@@ -779,3 +779,30 @@ test('meeting: a deadline changed later in a long meeting is kept; a string inst
   assert.match(doc2, /- \[ \] Tell the team/);
   assert.match(r2.reply, /1 decision\(s\), 1 action item\(s\), 0 open/);
 });
+
+test('check unsure facts: one web search for the [unsure] lines; an accepted suggestion is added as {AI: checked: …} next to the marker', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Trip' });
+  const d = storage.createDoc(p.id, { title: 'Memories', content: '# Memories\n\n## Festivals\n\n- We saw Arctic Monkeys at a festival in Paris [unsure: 2023 or 2024?]\n- Rain all weekend\n- The hotel was near Gare du Nord [unsure: or Gare de l\'Est?]\n' });
+  const llm = mockLLM({});
+  const calls = [];
+  llm.webSearch = async (a) => { calls.push(a); return { text: '1. Rock en Seine, Paris, August 2023 | https://example.org/res\n2. not found | -', citations: [{ url: 'https://example.org/res', title: 'Rock en Seine 2023' }] }; };
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.checkUnsure(p.id, d.id);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].input, /^1\. - We saw Arctic Monkeys[^\n]*\n2\. - The hotel/);
+  assert.equal(r.items.length, 2);
+  assert.deepEqual(r.items[0], { line: '- We saw Arctic Monkeys at a festival in Paris [unsure: 2023 or 2024?]', suggestion: 'Rock en Seine, Paris, August 2023', url: 'https://example.org/res', title: 'Rock en Seine 2023' });
+  assert.equal(r.items[1].suggestion, null);
+  assert.equal(storage.getDoc(p.id, d.id).content.includes('{AI'), false, 'checking changes nothing');
+
+  const a = await agent.acceptUnsure(p.id, d.id, r.items[0]);
+  assert.ok(a.ok);
+  const md = storage.getDoc(p.id, d.id).content;
+  assert.match(md, /\[unsure: 2023 or 2024\?\] \{AI: checked: Rock en Seine, Paris, August 2023\} \[source\]\(https:\/\/example\.org\/res\)/);
+  assert.match(md, /- Rain all weekend/);
+  // already checked lines are not looked up again; a changed line is refused
+  await agent.checkUnsure(p.id, d.id);
+  assert.match(calls[1].input, /^1\. - The hotel/);
+  await assert.rejects(agent.acceptUnsure(p.id, d.id, { line: '- something else [unsure: x]', suggestion: 'y' }), (e) => e.status === 409);
+});
