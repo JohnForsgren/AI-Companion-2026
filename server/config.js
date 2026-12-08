@@ -16,8 +16,11 @@ function parseDotEnv(text) {
     if (eq === -1) continue;
     const key = line.slice(0, eq).trim();
     let value = line.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"') && value.length > 1) || (value.startsWith("'") && value.endsWith("'") && value.length > 1)) {
-      value = value.slice(1, -1);
+    const q = value[0];
+    const close = q === '"' || q === "'" ? value.indexOf(q, 1) : -1;
+    if (close > 0 && /^(\s+#.*)?\s*$/.test(value.slice(close + 1))) {
+      // Quoted, optionally followed by a comment: WEB_SEARCH="off"  # costs money → off
+      value = value.slice(1, close);
     } else {
       // Unquoted: " # comment" after the value is a comment (dotenv convention), so
       // "WEB_SEARCH=off  # costs money" means off. A '#' without a space before it stays (e.g. in a URL).

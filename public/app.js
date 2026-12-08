@@ -762,7 +762,7 @@ async function updateQueueStatus() {
   el.onclick = kept ? () => flushOutbox() : null;
 }
 
-function sendMessage(text, source = 'text', msgId = null, ctx = null) {
+function sendMessage(text, source = 'text', msgId = null, ctx = null, { fromOutbox = false } = {}) {
   text = String(text || '').trim();
   if (!text) return Promise.resolve(false);
   // Context of the original message (on resends) or the current one.
@@ -774,7 +774,7 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null) {
   updateQueueStatus();
   state.busy = true;
   setBusy(true);
-  const run = sendChain.then(() => deliverMessage(text, source, pendingId, c, pending));
+  const run = sendChain.then(() => deliverMessage(text, source, pendingId, c, pending, fromOutbox));
   sendChain = run.catch(() => {});
   return run.finally(() => {
     sendsWaiting -= 1;
@@ -789,10 +789,11 @@ function sendMessage(text, source = 'text', msgId = null, ctx = null) {
 }
 
 /** Returns true when the server accepted the message. */
-async function deliverMessage(text, source, pendingId, c, pending) {
+async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = false) {
   // Order matters ("no wait, scrap that" must come after what it corrects): while older messages wait in
   // the offline outbox, a new one joins the queue behind them instead of overtaking them.
-  if (!outbox.flushing && pendingId && (await outboxHasItems(pendingId))) {
+  // (Also during a flush: only the outbox's own items go ahead, in order; anything new waits behind them.)
+  if (!fromOutbox && pendingId && (await outboxHasItems(pendingId))) {
     pendingTexts.queue(pendingId);
     pending.classList.remove('pending');
     pending.dataset.outboxText = pendingId;
@@ -1080,7 +1081,7 @@ async function finishRecording() {
 }
 
 /** Transcribe all segments of a stored recording (cached per segment), then send the joined text. */
-async function processRecording(recId) {
+async function processRecording(recId, { fromOutbox = false } = {}) {
   const pending = addMessage('user', 'Transcribing…', { pending: true });
   $('micBtn').disabled = true;
   try {
@@ -1114,7 +1115,7 @@ async function processRecording(recId) {
     } else {
       // The server logs the transcript before any LLM call, so the audio can go now.
       await audioDb.remove(recId);
-      await sendMessage(full, 'voice', null, meta.ctx || null); // as it was recorded (project, meeting mode)
+      await sendMessage(full, 'voice', null, meta.ctx || null, { fromOutbox }); // as it was recorded (project, meeting mode)
     }
   } catch (e) {
     pending.classList.remove('pending');
@@ -1226,19 +1227,26 @@ async function flushOutbox() {
     clearInterval(outbox.timer);
     document.body.classList.remove('offline');
     if (wasOffline) await init(!state.initDone);
-    const recs = (await audioDb.listRecs().catch(() => [])).filter((r) => r.state === 'queued').sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
-    const texts = pendingTexts.all().filter((x) => x.queued);
+    // Re-read the queue after every item: a message made DURING the flush queues up behind the items
+    // still waiting (see deliverMessage) and must be sent in this same flush, after them.
+    const tried = new Set(); // never the same item twice in one flush (no loop on a persistent error)
     let sent = 0;
-    for (const r of recs) {
+    for (;;) {
+      const r = (await audioDb.listRecs().catch(() => [])).filter((x) => x.state === 'queued' && !tried.has(x.recId)).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0];
+      if (!r) break;
+      tried.add(r.recId);
       document.querySelectorAll(`[data-outbox-rec="${r.recId}"]`).forEach((el) => el.remove());
-      await processRecording(r.recId);
+      await processRecording(r.recId, { fromOutbox: true });
       if (outbox.offline) return; // lost the connection again; the rest stays queued
       sent += 1;
     }
-    for (const t of texts) {
+    for (;;) {
+      const t = pendingTexts.all().find((x) => x.queued && !tried.has(x.id));
+      if (!t) break;
+      tried.add(t.id);
       document.querySelectorAll(`[data-outbox-text="${t.id}"]`).forEach((el) => el.remove());
       pendingTexts.remove(t.id);
-      await sendMessage(t.text, t.source, t.id, t.ctx || null);
+      await sendMessage(t.text, t.source, t.id, t.ctx || null, { fromOutbox: true });
       if (outbox.offline) return;
       sent += 1;
     }

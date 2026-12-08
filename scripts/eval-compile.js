@@ -42,7 +42,8 @@ function hasFact(text, fact) {
 }
 
 /** Text the scorer may look at: no eval separators, no agent-made date/time stamps (meeting headings). */
-const scoringText = (docsText) => String(docsText).replace(/^<!--.*-->$/gm, '').replace(/\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/g, '');
+// (Stamps only in headings, e.g. "## 2026-12-14 10:30 · Team meeting": a date the user dictated stays.)
+const scoringText = (docsText) => String(docsText).replace(/^<!--.*-->$/gm, '').replace(/^(#+ .*?)\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2})?/gm, '$1');
 
 /** Content words only: no headings, {AI: …} notes, links/URLs or app markers ([prio: …], [tentative]). */
 const contentText = (text) =>
