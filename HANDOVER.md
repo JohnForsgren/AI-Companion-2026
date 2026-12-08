@@ -57,7 +57,9 @@ _Last updated: 2026-12-08 ~23:30, end of the 22:31 run (first real-key run)._
 - Answers read small projects whole; not-loaded docs listed with headings.
 - Spoken replies: "›" no longer read as "greater than" (Realtime voice verified verbatim).
 - **Settings → OpenAI use this month (estimate)** (`server/usage.js`, `/api/usage`, data/usage.json; PRICE_<MODEL> overrides).
-- Run spend ≈ $0.6 (see RUN_INSIGHTS). `npm test` 259/259; browser checks progress/usage/flow/queue/lost_response/concurrent/phone_layout pass.
+- Final e2e (23:40): both fixtures PASS; per message 6.6–9 s, but 12.5 s for a message that creates a new project. Small over-marking seen: "she's, like, twenty-six" → [unsure: around 26] (filler "like" read as doubt); watch in real use.
+- Meeting headings use the phone's time zone (sent with each message).
+- Run spend ≈ $0.65 (see RUN_INSIGHTS). `agent-transfer.tmp`/`agent-transfer2.tmp` in the owner's folder are gitignored leftovers (can't be deleted unattended). `npm test` 259/259; browser checks progress/usage/flow/queue/lost_response/concurrent/phone_layout pass.
 
 ## Owner update 2026-12-08 21:20 (read before the goals below)
 - **A real OpenAI key is being added to `.env` now** (hard limit $10/month on the key; `ALLOW_AGENT_API_CALLS=true`). Check with `grep -c '^OPENAI_API_KEY=sk' .env` (never print it). Budget: about $1 per run.
