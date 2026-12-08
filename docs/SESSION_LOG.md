@@ -64,4 +64,5 @@
 - Document view: nested lists, checkboxes (tap to tick, saved safely), tables, quotes, code, rules. Compile ticks a to-do when the user says it's done.
 - Eval: `mustBeUnsure` + `unsure-facts-sv`; `check-openai.js --search/--all`.
 - Four fresh-subagent reviews (prompts, this run's TTS/launch code, docx writer, renderer + tick): 17 real findings, each proven by a failing test or browser check, all fixed.
-- Tests: npm test 221/221; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).
+- Late: Open to-dos (Search tab, `/api/todos`, MCP `list_open_todos`, voice intent `todos`), per-document Word button; a 5th review (to-dos) fixed 2 bugs.
+- Tests: npm test 227/227; all 33 browser checks pass; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).

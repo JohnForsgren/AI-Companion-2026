@@ -71,6 +71,7 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [ ] Images on cards (Topic Explorer style) when a card refers to a place or thing (needs an image source decision)
 
 ## Meeting mode (owner-endorsed use case), added 2026-12-07
+- [x] Action items as checkboxes: tap to tick in the document view, "X is done" ticks by voice (compile rule), "what's still open?" (intent `todos`) and Search → Open to-dos list every unticked item
 - [x] "Meeting mode" toggle: a recorded group discussion becomes a dated section in "Meeting notes": the full discussion compiled (not summarized), decisions, action items (who/what/due as checkboxes), open questions. No router call when a project is chosen; otherwise a "Meetings" project
 - [x] Long meetings compiled in ~1200-word parts and merged (decisions/action items de-duplicated), same-minute meetings kept apart
 - [ ] Speaker labels: only the deprecated gpt-4o-transcribe-diarize offers them (until 2027-02-26); revisit if a newer model adds diarization
