@@ -321,3 +321,45 @@ test('a document file missing from project.json is re-attached (once), not left 
   await fresh.getProject(p.id);
   assert.ok(g.calls.length - calls <= 0, 'healing runs once per project, not on every read');
 });
+
+test('Google tokens: shared with another process (MCP); reconnects are seen, never wiped by a stale refresh; one refresh at a time', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aic-auth-'));
+  const tokenFile = path.join(dir, 'google-tokens.json');
+  const g = createFakeGoogle();
+  const opts = { clientId: 'cid', clientSecret: 'secret', redirectUri: 'http://localhost:8787/auth/google/callback', tokenFile };
+  const write = (t) => { fs.writeFileSync(tokenFile, JSON.stringify(t)); const later = new Date(Date.now() + 5000); fs.utimesSync(tokenFile, later, later); };
+
+  // 1) The other process (B) has a cached token; the user reconnects in the web app → B uses the new one.
+  write({ refresh_token: 'rt-old', access_token: 'at-old', expires_at: Date.now() + 3600e3 });
+  const B = createGoogleAuth(opts, g.fetchImpl);
+  assert.equal(await B.accessToken(), 'at-old');
+  write({ refresh_token: 'rt-new', access_token: 'at-new', expires_at: Date.now() + 3600e3 });
+  assert.equal(await B.accessToken(), 'at-new');
+
+  // 2) A refresh with a revoked token fails while the user reconnects meanwhile: the new tokens survive.
+  write({ refresh_token: 'revoked', access_token: 'x', expires_at: 0 });
+  const C = createGoogleAuth(opts, async (url, init) => {
+    if (String(init.body).includes('refresh_token=revoked')) {
+      const t = new Date(Date.now() + 10000);
+      fs.writeFileSync(tokenFile, JSON.stringify({ refresh_token: 'rt-fresh', access_token: 'at-fresh', expires_at: Date.now() + 3600e3 }));
+      fs.utimesSync(tokenFile, t, t);
+    }
+    return g.fetchImpl(url, init);
+  });
+  assert.equal(await C.accessToken(), 'at-fresh');
+  assert.equal(JSON.parse(fs.readFileSync(tokenFile, 'utf8')).refresh_token, 'rt-fresh');
+  assert.equal(C.connected(), true);
+
+  // 3) Expired token, three parallel requests → one refresh call.
+  write({ refresh_token: 'rt-1', access_token: 'old', expires_at: 0 });
+  const D = createGoogleAuth(opts, g.fetchImpl);
+  const before = g.calls.filter((c) => c.startsWith('POST /token')).length;
+  const toks = await Promise.all([D.accessToken(), D.accessToken(), D.accessToken()]);
+  assert.equal(new Set(toks).size, 1);
+  assert.equal(g.calls.filter((c) => c.startsWith('POST /token')).length - before, 1);
+  // A truly revoked token (nobody reconnected) still disconnects cleanly.
+  write({ refresh_token: 'revoked', access_token: 'x', expires_at: 0 });
+  const E = createGoogleAuth(opts, g.fetchImpl);
+  await assert.rejects(E.accessToken(), /revoked/);
+  assert.equal(E.connected(), false);
+});

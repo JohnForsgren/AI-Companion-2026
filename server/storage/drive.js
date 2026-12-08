@@ -76,10 +76,10 @@ class DriveStorage {
     this.withLock = createLocks(); // serialize writes per project (project.json is read-modify-write)
   }
 
-  async _call(url, init = {}, attempt = 0) {
-    const token = await this.auth.accessToken();
+  async _call(url, init = {}, attempt = 0, forceToken = false) {
+    const token = await this.auth.accessToken({ force: forceToken });
     const res = await this.fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
-    if (res.status === 401 && attempt === 0) return this._call(url, init, 1); // token refreshed in between
+    if (res.status === 401 && attempt === 0) return this._call(url, init, 1, true); // token rejected: get a fresh one
     let body = null;
     if (res.status === 403) body = await res.text().catch(() => '');
     const rateLimited = res.status === 429 || (res.status === 403 && RATE_LIMIT_REASONS.has(driveErrorReason(body)));
