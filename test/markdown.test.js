@@ -101,3 +101,41 @@ test('moveSections moves sections verbatim and merges into an existing heading',
   assert.equal(r.from, '# Overview\n\n## Vision\n\nTalk anywhere.\n');
   assert.equal(r.to, '# Marketing\n\n## Marketing\n\n- TikTok later\n\n- Instagram\n- Boomers\n');
 });
+
+// ---- Fenced code blocks (strict review 2026-12-08): an unbalanced fence must never hide headings ----
+const { fenceMask } = require('../server/markdown');
+const LONG_B = 'B '.repeat(150).trim();
+
+test('parseDoc: an unclosed fence does not swallow the following sections', () => {
+  const md = `# Doc\n\n## A\n\nExample:\n\`\`\`js\nconst x = 1;\n\n## B\n\n${LONG_B}\n\n## C\n\ncharlie`;
+  assert.deepStrictEqual(parseDoc(md).sections.map((s) => s.heading), ['A', 'B', 'C']);
+});
+
+test('parseDoc: one-line ```code``` is inline code, a ~~~ line inside a ``` block does not close it', () => {
+  const md1 = '# D\n\n## Setup\n\n```npm install```\n\n## Run\n\nnpm start';
+  assert.deepStrictEqual(parseDoc(md1).sections.map((s) => s.heading), ['Setup', 'Run']);
+  const md2 = '# D\n\n## Code\n\n```md\n~~~\n## Not a heading\n~~~\n```\n\n## After\n\nx';
+  assert.deepStrictEqual(parseDoc(md2).sections.map((s) => s.heading), ['Code', 'After']);
+  assert.match(parseDoc(md2).sections[0].body, /## Not a heading/);
+});
+
+test('parseDoc: a closing fence must be at least as long as the opening one', () => {
+  const md = '# D\n\n## X\n\n````\n```\n## inside\n```\n````\n\n## Y\n\ny';
+  assert.deepStrictEqual(parseDoc(md).sections.map((s) => s.heading), ['X', 'Y']);
+});
+
+test('applyEdit: an edit that opens a fence and never closes it cannot wipe later sections', () => {
+  let md = `# Doc\n\n## A\n\nalpha\n\n## B\n\n${LONG_B}\n\n## C\n\n\`\`\`\ncode in C\n\`\`\`\n\ncharlie`;
+  md = applyEdit(md, { op: 'append', heading: 'A', content: 'Example:\n```js\nconst x = 1;' }).markdown;
+  assert.deepStrictEqual(parseDoc(md).sections.map((s) => s.heading), ['A', 'B', 'C']);
+  const r = applyEdit(md, { op: 'replace', heading: 'A', content: 'x'.repeat(425) });
+  assert.deepStrictEqual(parseDoc(r.markdown).sections.map((s) => s.heading), ['A', 'B', 'C']);
+  assert.match(r.markdown, /code in C/);
+  assert.ok(r.markdown.includes(LONG_B));
+});
+
+test('fenceMask marks only closed fences and reports an unclosed one', () => {
+  const m = fenceMask(['a', '```', 'b', '```', '~~~', 'c']);
+  assert.deepStrictEqual([...m], [false, true, true, true, false, false]);
+  assert.deepStrictEqual(m.unclosed, { ch: '~', len: 3, start: 4 });
+});

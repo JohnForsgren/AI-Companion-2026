@@ -18,26 +18,53 @@ function normalizeHeading(h) {
     .replace(/\s+/g, ' ');
 }
 
+/**
+ * Which lines are inside a *closed* fenced code block (delimiters included).
+ * CommonMark-style: a fence opens with ``` or ~~~ (3+), a backtick fence's info string has no backtick
+ * (so ```npm i``` on one line is inline code, not a fence), and it closes only on a line that is just
+ * the same character repeated at least as often. A fence never closed is ignored: an unbalanced fence
+ * (from a model edit, a manual edit or an import) must never hide the headings after it, or a later
+ * section replace would silently swallow those sections.
+ */
+function fenceMask(lines) {
+  const mask = new Array(lines.length).fill(false);
+  let open = null; // { ch, len, start }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!open) {
+      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length, start: i };
+      continue;
+    }
+    const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(line);
+    if (c && c[1][0] === open.ch && c[1].length >= open.len) {
+      for (let j = open.start; j <= i; j++) mask[j] = true;
+      open = null;
+    }
+  }
+  mask.unclosed = open; // { ch, len, start } of a fence that never closed, or null
+  return mask;
+}
+
 function parseDoc(md) {
   const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const inFence = fenceMask(lines);
   let title = '';
   const preamble = [];
   const sections = [];
   let current = null;
-  let inFence = false;
-  for (const line of lines) {
-    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
-    if (!inFence && !title && !current && /^#\s+/.test(line)) {
+  lines.forEach((line, i) => {
+    if (!inFence[i] && !title && !current && /^#\s+/.test(line)) {
       title = line.replace(/^#\s+/, '').trim();
-      continue;
+      return;
     }
-    if (!inFence && /^##\s+/.test(line)) {
+    if (!inFence[i] && /^##\s+/.test(line)) {
       current = { heading: line.replace(/^##\s+/, '').trim(), lines: [] };
       sections.push(current);
-      continue;
+      return;
     }
     (current ? current.lines : preamble).push(line);
-  }
+  });
   return {
     title,
     preamble: trimBlank(preamble).join('\n'),
@@ -82,7 +109,11 @@ function findSection(doc, heading) {
 function applyEdit(markdown, edit) {
   const doc = parseDoc(markdown);
   const heading = String(edit.heading || '').replace(/^#+\s*/, '').trim() || 'Notes';
-  const content = String(edit.content || '').trim();
+  let content = String(edit.content || '').trim();
+  // A model (or MCP client) that opens a code block and forgets to close it would otherwise pair with
+  // the next fence further down the document and hide every heading in between: close it here.
+  const open = fenceMask(content.split('\n')).unclosed;
+  if (open) content += `\n${open.ch.repeat(open.len)}`;
   let op = edit.op || 'append';
   let downgraded = false;
   let idx = findSection(doc, heading);
@@ -187,4 +218,4 @@ function moveSections(fromMd, toMd, headings) {
   return { from: serializeDoc(src), to, moved };
 }
 
-module.exports = { parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading, listItems, setItemPriority, moveSections };
+module.exports = { fenceMask, parseDoc, serializeDoc, applyEdit, outline, contextView, normalizeHeading, listItems, setItemPriority, moveSections };
