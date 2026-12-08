@@ -42,6 +42,6 @@ Do you want the Picker? (yes/no; if yes, add `GOOGLE_API_KEY=` to `.env` when yo
 Answer:
 
 ## Q6: Web lookups during the conversation (built 2026-12-08, per your request)
-Say "look up…", "search online…" or "kolla upp…" and the agent answers with clickable sources (OpenAI's built-in web search, same API key, about $0.01 per lookup plus tokens). Nothing goes into your documents unless you press "Add to project as AI note". It is **on by default**; add `WEB_SEARCH=off` to `.env` to turn it off. Optional: `WEB_SEARCH_COUNTRY=SE` for local results.
+Say "look up…", "search online…" or "kolla upp…" and the agent answers with clickable sources (OpenAI's built-in web search, same API key, about $0.01 per lookup plus tokens). Nothing goes into your documents unless you press "Add to project as AI note". It is **on by default**; switch it off per device in Settings ("Allow web lookups"), or for everything with `WEB_SEARCH=off` in `.env`. Optional: `WEB_SEARCH_COUNTRY=SE` for local results.
 Anything to change (off by default, ask before each lookup, other provider)?
 Answer:

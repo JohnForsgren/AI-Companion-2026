@@ -820,3 +820,14 @@ test('voice: "check the unsure facts" runs the check on the target document and 
   assert.match(r.reply, /found 1 suggestion/);
   assert.ok(!storage.getDoc(p.id, d.id).content.includes('{AI'));
 });
+
+test('web lookups switched off on the device (Settings): no search call, a clear reply', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Trip' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'lookup', targets: [] } });
+  let searched = 0;
+  llm.webSearch = async () => { searched++; return { text: 'x', citations: [] }; };
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'look up the weather', sessionId: 's-web', projectId: p.id, web: false });
+  assert.equal(searched, 0);
+  assert.match(r.reply, /switched off in Settings/);
+});

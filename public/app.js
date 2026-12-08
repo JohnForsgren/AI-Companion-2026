@@ -13,6 +13,7 @@ const state = {
   docId: store.get('docId', ''),
   token: store.get('token', ''),
   review: store.get('review', false),
+  web: store.get('web', true),
   speak: store.get('speak', false),
   voiceSource: store.get('voiceSource', 'openai'), // 'openai' | 'device'
   meeting: store.get('meeting', false),
@@ -352,7 +353,7 @@ async function showDoc(flashHeading, { force = false } = {}) {
     $('editDocBtn').hidden = false;
     $('cardsBtn').hidden = false;
     $('tidyBtn').hidden = false;
-    $('unsureBtn').hidden = !/\[unsure:[^\]]*\]/i.test(content.replace(/\[unsure:[^\]]*\]\s*\{AI: checked:/gi, ''));
+    $('unsureBtn').hidden = !state.web || !/\[unsure:[^\]]*\]/i.test(content.replace(/\[unsure:[^\]]*\]\s*\{AI: checked:/gi, ''));
     $('gdocBtn').hidden = !state.driveConnected;
     applyCardsMode();
     if (flashHeading) {
@@ -756,7 +757,7 @@ async function deliverMessage(text, source, pendingId, c, pending) {
   try {
     const result = await api('/api/message', {
       method: 'POST',
-      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode },
+      body: { text, source, clientMsgId: pendingId, sessionId: state.sessionId, projectId: c.projectId, docId: c.docId, mode: c.mode, web: state.web },
     });
     pendingTexts.remove(pendingId);
     pending.classList.remove('pending');
@@ -1350,10 +1351,12 @@ function wire() {
       banner('Project settings saved.');
     } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
   });
-  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); };
+  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('webInput').checked = state.web; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); };
   $('settings').addEventListener('close', async () => {
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
     state.review = $('reviewInput').checked; store.set('review', state.review);
+    state.web = $('webInput').checked; store.set('web', state.web);
+    if (state.docId && $('docEditor').hidden) await showDoc(null).catch(() => {}); // show/hide 'Check unsure facts'
     state.speak = $('speakInput').checked; store.set('speak', state.speak);
     state.voiceSource = $('voiceSourceInput').value === 'device' ? 'device' : 'openai'; store.set('voiceSource', state.voiceSource);
     if (!state.speak) stopSpeaking();

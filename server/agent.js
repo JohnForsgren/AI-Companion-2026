@@ -446,7 +446,7 @@ function createAgent({ storage, llm, config }) {
     result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
   }
 
-  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode }) {
+  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true }) {
     text = String(text || '').trim();
     if (!text) throw Object.assign(new Error('Empty message'), { status: 400 });
     if (!sessionId) throw Object.assign(new Error('sessionId required'), { status: 400 });
@@ -496,6 +496,8 @@ function createAgent({ storage, llm, config }) {
       const docTitle = firstTarget ? project.docs.find((d) => d.id === firstTarget.docId).title : null;
       result.focusHeading = (decision.sectionHints || [])[0] || null;
       result.reply = project ? `Opened ${docTitle ? `${docTitle} in ` : ''}${project.name}.` : "I couldn't find that project.";
+    } else if ((intent === 'lookup' || intent === 'check_unsure') && web === false) {
+      result.reply = 'Web lookups are switched off in Settings on this device, so I can only answer from your documents.';
     } else if (intent === 'check_unsure' && project) {
       const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
       const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : null;
