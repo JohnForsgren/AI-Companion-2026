@@ -35,3 +35,8 @@ Answer:
 ## Q4: Models (updated 2026-12-07)
 `gpt-5-mini` shuts down on 2026-12-11, so the app now defaults to **gpt-6.1-terra** (chat/compile) and **gpt-transcribe** (speech), OpenAI's recommended replacements. Nothing to do unless your key can't use them; then the app shows which `.env` setting to change.
 Answer:
+
+## Q5: Opening existing Google Docs in the app (only matters once Drive is connected, Q3)
+The app can only see files it created (`drive.file`). To bring in an existing Google Doc, Google's "Picker" lets you choose individual files, and the app gets access to exactly those. It needs one more value from the same Google Cloud project: an **API key** (APIs & Services → Credentials → Create credentials → API key, restricted to the "Google Picker API", which you'd enable in the Library). Until then you can download the doc as .docx/.md and use **Import** in the app, which already works.
+Do you want the Picker? (yes/no; if yes, add `GOOGLE_API_KEY=` to `.env` when you do Q3)
+Answer:
