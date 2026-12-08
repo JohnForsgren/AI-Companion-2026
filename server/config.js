@@ -65,7 +65,8 @@ function loadConfig(overrides = {}) {
       // Optional ISO-639-1 hint(s), comma-separated, e.g. "sv,en". Empty = auto-detect.
       transcribeLanguage: env.OPENAI_TRANSCRIBE_LANGUAGE || '',
       // Spoken replies (optional, off by default in the app's settings).
-      ttsModel: env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts',
+      // Empty = automatic: gpt-4o-mini-tts until its shutdown (2027-01-06), then gpt-realtime-2.1-mini (Realtime API).
+      ttsModel: env.OPENAI_TTS_MODEL || '',
       ttsVoice: env.OPENAI_TTS_VOICE || 'alloy',
     },
     // 'local' (default) or 'drive' (Google Drive, drive.file scope; needs GOOGLE_CLIENT_ID/SECRET).

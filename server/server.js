@@ -185,7 +185,8 @@ function createApp({ config, storage, llm, agent, google, localStorage }) {
     if (parts[1] === 'speak' && m === 'POST') {
       const body = await readJsonBody(req);
       const audio = await llm.speak(body.text);
-      res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
+      const type = audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg';
+      res.writeHead(200, { 'Content-Type': type, 'Content-Length': audio.length, 'Cache-Control': 'no-store' });
       return res.end(audio);
     }
 

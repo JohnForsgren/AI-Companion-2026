@@ -40,7 +40,7 @@ test('model_not_found on a web search names the search model and OPENAI_SEARCH_M
 
 test('model_not_found on text-to-speech names the TTS model, not the transcription model', async () => {
   const f = async () => json(404, { error: { message: 'The model `gpt-4o-mini-tts` does not exist', code: 'model_not_found' } });
-  await assert.rejects(createOpenAI(cfg, f).speak('hello'), (e) => {
+  await assert.rejects(createOpenAI({ ...cfg, ttsModel: 'gpt-4o-mini-tts' }, f).speak('hello'), (e) => {
     assert.match(e.message, /gpt-4o-mini-tts/);
     assert.doesNotMatch(e.message, /gpt-transcribe/);
     return true;

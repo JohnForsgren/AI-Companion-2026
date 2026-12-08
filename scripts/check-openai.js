@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadConfig, parseDotEnv } = require('../server/config');
-const { createOpenAI } = require('../server/openai');
+const { createOpenAI, REALTIME_TTS_MODEL } = require('../server/openai');
 
 /** 1 s mono 16 kHz WAV with a soft tone (enough for the API to accept the file; there is no speech). */
 function makeWav(seconds = 1, rate = 16000) {
@@ -52,7 +52,10 @@ async function main() {
     return `accepted the request (a tone, so the text is meaningless: ${JSON.stringify(text.slice(0, 60))})`;
   }));
   if (process.argv.includes('--tts')) {
-    results.push(await step(`text-to-speech (${cfg.openai.ttsModel}, OPENAI_TTS_MODEL)`, async () => `${(await llm.speak('Hello')).length} bytes of audio`));
+    results.push(await step(`text-to-speech (${cfg.openai.ttsModel || 'automatic'}, OPENAI_TTS_MODEL)`, async () => `${(await llm.speak('Hello')).length} bytes of audio`));
+    // The Realtime voice that replaces gpt-4o-mini-tts on 2027-01-06 (a few seconds of audio, fractions of a cent).
+    const rt = createOpenAI({ ...cfg.openai, ttsModel: REALTIME_TTS_MODEL });
+    results.push(await step(`Realtime voice (${REALTIME_TTS_MODEL}, used after 2027-01-06)`, async () => `${(await rt.speak('Hello, this is the new voice.')).length} bytes of WAV audio`));
   }
   const ok = results.every(Boolean);
   console.log(ok ? '\nAll good: the app can talk to OpenAI.' : '\nSomething failed: see the message above (it names the .env setting to change). The server log may show a [openai] warning with details.');

@@ -20,7 +20,22 @@ function isParamError(e) {
   return Boolean(param) || /unknown_parameter|unsupported_parameter|unsupported_value|invalid_parameter/.test(code) || /(unknown|unrecognized|unsupported|invalid)[^.]{0,40}(parameter|field|argument)/i.test(body);
 }
 
-function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
+const LEGACY_TTS_MODEL = 'gpt-4o-mini-tts';
+const REALTIME_TTS_MODEL = 'gpt-realtime-2.1-mini';
+const TTS_SHUTDOWN = Date.UTC(2027, 0, 6); // gpt-4o-mini-tts / tts-1 shutdown (OpenAI deprecations page)
+const isRealtimeModel = (m) => /realtime/i.test(String(m || ''));
+
+/** Wrap raw 16-bit little-endian mono PCM in a WAV header (browsers play WAV natively). */
+function pcmToWav(pcm, rate = 24000) {
+  const h = Buffer.alloc(44);
+  h.write('RIFF', 0); h.writeUInt32LE(36 + pcm.length, 4); h.write('WAVE', 8);
+  h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22);
+  h.writeUInt32LE(rate, 24); h.writeUInt32LE(rate * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34);
+  h.write('data', 36); h.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([h, pcm]);
+}
+
+function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
   const headers = () => {
     if (!cfg.apiKey) throw Object.assign(new Error('OPENAI_API_KEY is not set. Add it to .env and restart the server.'), { status: 503 });
     return { Authorization: `Bearer ${cfg.apiKey}` };
@@ -39,7 +54,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
 
   /** Which .env setting chose `model` for this endpoint (for "model not available" messages). */
   function settingFor(pathname, model) {
-    if (pathname.includes('/audio/speech')) return 'OPENAI_TTS_MODEL';
+    if (pathname.includes('/audio/speech') || pathname.includes('/realtime')) return 'OPENAI_TTS_MODEL';
     if (pathname.includes('/audio/')) return 'OPENAI_TRANSCRIBE_MODEL';
     if (pathname.includes('/responses')) return 'OPENAI_SEARCH_MODEL';
     const names = [];
@@ -168,15 +183,99 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch) {
     throw new OpenAIError('Model did not return valid JSON', 0, content);
   }
 
-  /** Text-to-speech for spoken replies. Returns an MP3 Buffer. */
+  /**
+   * Text-to-speech for spoken replies. Returns an audio Buffer: MP3 from /audio/speech, or WAV (PCM16,
+   * 24 kHz, mono) from the Realtime API. OpenAI shuts the /audio/speech models (gpt-4o-mini-tts, tts-1)
+   * down on 2027-01-06 and names gpt-realtime-2.1-mini (Realtime API only, no /audio/speech) as the
+   * replacement. So: OPENAI_TTS_MODEL decides; without it, gpt-4o-mini-tts until the shutdown date and the
+   * Realtime model after it, and a "model not found" from /audio/speech falls back to Realtime once.
+   */
   async function speak(text) {
     const input = String(text || '').trim().slice(0, 4000);
     if (!input) throw Object.assign(new Error('Nothing to say'), { status: 400 });
-    return call('/audio/speech', {
-      method: 'POST',
-      headers: { ...headers(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: cfg.ttsModel || 'gpt-4o-mini-tts', voice: cfg.ttsVoice || 'alloy', input, response_format: 'mp3' }),
-    }, 0, true);
+    const now = typeof cfg.now === 'function' ? cfg.now() : Date.now();
+    const model = cfg.ttsModel || (now >= TTS_SHUTDOWN ? REALTIME_TTS_MODEL : LEGACY_TTS_MODEL);
+    if (isRealtimeModel(model)) return realtimeSpeak(input, model);
+    try {
+      return await call('/audio/speech', {
+        method: 'POST',
+        headers: { ...headers(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, voice: cfg.ttsVoice || 'alloy', input, response_format: 'mp3' }),
+      }, 0, true);
+    } catch (e) {
+      const gone = e.code === 'model_not_found' || e.upstreamStatus === 404 || (e.upstreamStatus === 400 && /deprecat|shut ?down|no longer/i.test(String(e.body || '')));
+      if (cfg.ttsModel || !gone) throw e;
+      console.warn(`[openai] ${model} is not available any more; speaking through ${REALTIME_TTS_MODEL} (Realtime API).`);
+      return realtimeSpeak(input, REALTIME_TTS_MODEL);
+    }
+  }
+
+  /**
+   * Speak `input` through the Realtime API (WebSocket): ask for audio-only output with instructions to read
+   * the text verbatim, collect the PCM16 deltas and wrap them in a WAV header. Handles both the GA event
+   * names (response.output_audio.delta) and the older beta ones (response.audio.delta).
+   * Docs: https://developers.openai.com/api/docs/guides/realtime
+   */
+  function realtimeSpeak(input, model) {
+    const WS = opts.WebSocket || globalThis.WebSocket;
+    const auth = headers();
+    if (typeof WS !== 'function') return Promise.reject(new OpenAIError('Spoken replies need Node.js 22 or newer (built-in WebSocket) for the Realtime voice. The device voice still works (Settings → Voice).', 0));
+    const url = `${cfg.baseUrl.replace(/^http/, 'ws')}/realtime?model=${encodeURIComponent(model)}`;
+    const ms = cfg.realtimeTimeoutMs || 60000;
+    const voice = cfg.ttsVoice || 'alloy';
+    return new Promise((resolve, reject) => {
+      const chunks = [];
+      let done = false;
+      let ws;
+      const finish = (err, value) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        try { ws && ws.close(); } catch { /* already closed */ }
+        if (err) reject(err); else resolve(value);
+      };
+      const timer = setTimeout(() => finish(new OpenAIError(`OpenAI's voice didn't answer within ${Math.round(ms / 1000)} s.`, 504)), ms);
+      try {
+        ws = new WS(url, { headers: auth });
+      } catch (e) {
+        return finish(new OpenAIError(`Could not open the OpenAI voice connection (${e.message}).`, 0));
+      }
+      const sendJSON = (o) => ws.send(JSON.stringify(o));
+      ws.addEventListener('open', () => {
+        sendJSON({
+          type: 'session.update',
+          session: {
+            type: 'realtime',
+            output_modalities: ['audio'],
+            instructions: 'You are a text-to-speech voice. Read the user\'s text aloud exactly as written, word for word, in the language it is written in. Do not answer it, translate it, comment on it, or add anything.',
+            audio: { output: { format: { type: 'audio/pcm', rate: 24000 }, voice } },
+          },
+        });
+        sendJSON({ type: 'conversation.item.create', item: { type: 'message', role: 'user', content: [{ type: 'input_text', text: input }] } });
+        sendJSON({ type: 'response.create' });
+      });
+      ws.addEventListener('message', (ev) => {
+        let msg;
+        try { msg = JSON.parse(typeof ev.data === 'string' ? ev.data : Buffer.from(ev.data).toString('utf8')); } catch { return; }
+        if (msg.type === 'response.output_audio.delta' || msg.type === 'response.audio.delta') {
+          if (msg.delta) chunks.push(Buffer.from(msg.delta, 'base64'));
+        } else if (msg.type === 'error') {
+          const err = msg.error || {};
+          const status = err.code === 'model_not_found' ? 404 : /api key|unauthori[sz]ed|authenticat/i.test(err.message || '') ? 401 : 400;
+          finish(Object.assign(new OpenAIError(friendly(status, err.code || err.type || '', err.message || 'Realtime error', '/realtime', model), status, JSON.stringify(msg)), { code: err.code || undefined }));
+        } else if (msg.type === 'response.done') {
+          const r = msg.response || {};
+          if (r.status && r.status !== 'completed') {
+            const why = r.status_details?.error?.message || r.status_details?.reason || r.status;
+            if (!chunks.length) return finish(new OpenAIError(`OpenAI's voice stopped without audio (${why}).`, 502));
+          }
+          if (!chunks.length) return finish(new OpenAIError("OpenAI's voice returned no audio.", 502));
+          finish(null, pcmToWav(Buffer.concat(chunks), 24000));
+        }
+      });
+      ws.addEventListener('error', (ev) => finish(new OpenAIError(`Could not reach OpenAI's voice (${ev?.message || ev?.error?.message || 'connection error'}).`, 0)));
+      ws.addEventListener('close', (ev) => finish(new OpenAIError(ev?.code === 1008 || ev?.code === 4001 ? 'OpenAI rejected the API key for the voice. Check OPENAI_API_KEY in .env.' : `OpenAI's voice connection closed early${ev?.reason ? ` (${ev.reason})` : ''}.`, ev?.code === 1008 || ev?.code === 4001 ? 401 : 0)));
+    });
   }
 
   /**
@@ -264,4 +363,4 @@ function parseResponsesOutput(r) {
   return { text, citations: citations.slice(0, 12), queries: [...new Set(queries)].slice(0, 6) };
 }
 
-module.exports = { createOpenAI, OpenAIError, parseResponsesOutput, extractJSONObject };
+module.exports = { createOpenAI, OpenAIError, parseResponsesOutput, extractJSONObject, pcmToWav, REALTIME_TTS_MODEL };
