@@ -40,3 +40,8 @@ Answer:
 The app can only see files it created (`drive.file`). To bring in an existing Google Doc, Google's "Picker" lets you choose individual files, and the app gets access to exactly those. It needs one more value from the same Google Cloud project: an **API key** (APIs & Services → Credentials → Create credentials → API key, restricted to the "Google Picker API", which you'd enable in the Library). Until then you can download the doc as .docx/.md and use **Import** in the app, which already works.
 Do you want the Picker? (yes/no; if yes, add `GOOGLE_API_KEY=` to `.env` when you do Q3)
 Answer:
+
+## Q6: Web lookups during the conversation (built 2026-12-08, per your request)
+Say "look up…", "search online…" or "kolla upp…" and the agent answers with clickable sources (OpenAI's built-in web search, same API key, about $0.01 per lookup plus tokens). Nothing goes into your documents unless you press "Add to project as AI note". It is **on by default**; add `WEB_SEARCH=off` to `.env` to turn it off. Optional: `WEB_SEARCH_COUNTRY=SE` for local results.
+Anything to change (off by default, ask before each lookup, other provider)?
+Answer:
