@@ -61,3 +61,61 @@ test('GET /api/projects/:id/export?format=docx sends a Word file named after the
   assert.match(md, /## Characters/);
   assert.match(md, /- From York/);
 });
+
+// --- review findings ---
+function docXml(buf) {
+  for (let o = 0; o < buf.length - 30;) {
+    if (buf.readUInt32LE(o) !== 0x04034b50) break;
+    const size = buf.readUInt32LE(o + 18); const nlen = buf.readUInt16LE(o + 26);
+    const name = buf.subarray(o + 30, o + 30 + nlen).toString();
+    if (name === 'word/document.xml') return zlib.inflateRawSync(buf.subarray(o + 30 + nlen, o + 30 + nlen + size)).toString();
+    o += 30 + nlen + size;
+  }
+  return '';
+}
+
+test('docx export: a loose numbered list (blank lines / continuation paragraphs between items) keeps counting 1, 2, 3', () => {
+  const md = importFile('x.docx', markdownToDocx('1. One\n\n2. Two\n\n   More about two.\n\n3. Three\n')).markdown;
+  for (const s of ['1. One', '2. Two', '3. Three']) assert.ok(md.includes(s), `missing ${s} in:\n${md}`);
+});
+
+test('docx export: an indented code block inside a numbered item does not restart the numbering', () => {
+  const md = importFile('x.docx', markdownToDocx('1. Open a terminal and run:\n\n   ```\n   npm start\n   ```\n\n2. Open the address\n')).markdown;
+  assert.ok(md.includes('2. Open the address'), md);
+});
+
+test('docx export: a numbered list that starts at another number keeps that number (startOverride)', () => {
+  const buf = markdownToDocx('Intro.\n\n4. Four\n5. Five\n\nText.\n\n1. Fresh\n\n99999999999999999999. Huge\n');
+  let numbering = '';
+  for (let o = 0; o < buf.length - 30;) {
+    const size = buf.readUInt32LE(o + 18); const nlen = buf.readUInt16LE(o + 26);
+    if (buf.subarray(o + 30, o + 30 + nlen).toString() === 'word/numbering.xml') numbering = zlib.inflateRawSync(buf.subarray(o + 30 + nlen, o + 30 + nlen + size)).toString();
+    o += 30 + nlen + size;
+  }
+  const starts = [...numbering.matchAll(/<w:startOverride w:val="([^"]+)"\/>/g)].map((m) => m[1]);
+  assert.deepEqual(starts, ['4', '1', '32767']);
+});
+
+test('docx export: nested numbered lists under different bullets each restart', () => {
+  const xml = docXml(markdownToDocx('- A\n  1. x\n  2. y\n- B\n  1. z\n'));
+  const ids = [...xml.matchAll(/<w:numId w:val="(\d+)"\/>/g)].map((m) => m[1]).filter((n) => n !== '1');
+  assert.equal(ids.length, 3);
+  assert.notEqual(ids[2], ids[0], 'the list under B must be its own numbering instance');
+});
+
+test('docx export: run properties follow the schema order (rFonts before b/i before color), or Word reports the file as corrupt', () => {
+  const xml = docXml(markdownToDocx('**use `npm test` now** and *see `x`*'));
+  for (const [, pr] of xml.matchAll(/<w:rPr>(.*?)<\/w:rPr>/g)) {
+    const order = [...pr.matchAll(/<w:(\w+)/g)].map((m) => ['rFonts', 'b', 'i', 'color'].indexOf(m[1]));
+    assert.deepEqual(order, [...order].sort((a, b) => a - b), pr);
+  }
+  assert.match(xml, /<w:rFonts[^>]*\/><w:b\/>/);
+});
+
+test('docx export: many unclosed [ / {AI: / [unsure: openers on one long paragraph stay fast (no quadratic scan)', () => {
+  for (const s of ['['.repeat(200000), '{AI:'.repeat(50000), '[unsure:'.repeat(25000), '[a]('.repeat(50000)]) {
+    const t = Date.now();
+    markdownToDocx(s);
+    assert.ok(Date.now() - t < 2000, `${s.slice(0, 8)}… took ${Date.now() - t} ms`);
+  }
+});

@@ -21,7 +21,8 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 
 function run(text, { b, i, code, color } = {}) {
   if (!text) return '';
-  const pr = `${b ? '<w:b/>' : ''}${i ? '<w:i/>' : ''}${code ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}`;
+  // CT_RPr is a sequence: rFonts, b, i, …, color. Out-of-order children make Word call the file corrupt.
+  const pr = `${code ? '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:cs="Consolas"/>' : ''}${b ? '<w:b/>' : ''}${i ? '<w:i/>' : ''}${color ? `<w:color w:val="${color}"/>` : ''}`;
   return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 }
 
@@ -29,7 +30,9 @@ function run(text, { b, i, code, color } = {}) {
 function inline(text, base = {}) {
   let out = '';
   // Order matters: markers first (they may contain * or links), then code, links, bold, italic.
-  const re = /(\{AI:[^}]*\})|(\[unsure:[^\]]*\])|(\[(?:tentative|prio:[^\]]*)\])|(`[^`]+`)|(\[([^\]]+)\]\(([^)\s]+)\))|(\*\*([^*]+)\*\*|__([^_]+)__)|(\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*)_(?![\p{L}\p{N}]))/gu;
+  // Bracketed parts are length-bounded: an opener with no closer ("[" or "{AI:" left open) would otherwise
+  // scan to the end of the paragraph from every opener, which is quadratic on long pasted text.
+  const re = /(\{AI:[^}]{0,2000}\})|(\[unsure:[^\]]{0,2000}\])|(\[(?:tentative|prio:[^\]]{0,200})\])|(`[^`]{1,2000}`)|(\[([^\]]{1,1000})\]\(([^)\s]{1,2000})\))|(\*\*([^*]+)\*\*|__([^_]+)__)|(\*([^*\s][^*]*)\*|(?<![\p{L}\p{N}])_([^_\s][^_]*)_(?![\p{L}\p{N}]))/gu;
   let last = 0;
   let m;
   while ((m = re.exec(text))) {
@@ -55,35 +58,52 @@ const para = (runs, { style, numId, ilvl = 0, indent } = {}) => {
 function body(markdown) {
   const lines = String(markdown).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   const out = [];
-  const numbered = []; // numIds of the numbered lists, each restarting at 1
-  let listNum = 0; // current numbered list's numId (0 = none)
+  const numbered = []; // { id, lvl, start } per numbered list: its own numbering instance and start number
+  // Current numbered list: numId (0 = none), the level it started at and the number its next item should have.
+  // Blank lines and indented continuation paragraphs don't end it ("loose" lists: 1. … blank … 2. …).
+  let listNum = 0;
+  let listLvl = 0;
+  let listNext = 0;
+  let afterBlank = false;
+  const endList = () => { listNum = 0; };
   let inCode = false;
   let para_ = [];
   const flush = () => { if (para_.length) { out.push(para(inline(para_.join(' ')))); para_ = []; } };
   for (const raw of lines) {
     const line = raw.replace(/\s+$/, '');
-    if (/^\s*(```|~~~)/.test(line)) { flush(); inCode = !inCode; continue; }
+    if (/^\s*(```|~~~)/.test(line)) { flush(); if (!/^\s{2,}/.test(line)) endList(); inCode = !inCode; continue; } // an indented fence belongs to a list item
     if (inCode) { out.push(para(run(raw || ' ', { code: true }), { style: 'Code' })); continue; }
     if (/^<!--.*-->$/.test(line.trim())) continue; // export stamps / app comments
     let m;
-    if (!line.trim()) { flush(); listNum = 0; continue; }
-    if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); listNum = 0; out.push(para(inline(m[2]), { style: m[1].length === 1 ? 'Title' : `Heading${Math.min(m[1].length - 1, 4)}` })); continue; }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); out.push(para('', { style: 'Rule' })); continue; }
+    if (!line.trim()) { flush(); afterBlank = true; continue; }
+    const blankBefore = afterBlank;
+    afterBlank = false;
+    if ((m = /^(#{1,6})\s+(.*)$/.exec(line))) { flush(); endList(); out.push(para(inline(m[2]), { style: m[1].length === 1 ? 'Title' : `Heading${Math.min(m[1].length - 1, 4)}` })); continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { flush(); endList(); out.push(para('', { style: 'Rule' })); continue; }
     if ((m = /^(\s*)[-*+]\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line))) {
       flush();
+      const lvl = Math.min(8, Math.floor(m[1].replace(/\t/g, '  ').length / 2));
+      if (listNum && lvl <= listLvl) endList(); // a bullet at the list's own level or above ends a numbered list
       const box = m[2] === undefined ? '' : m[2] === ' ' ? '☐ ' : '☑ ';
-      out.push(para(run(box) + inline(m[3]), { numId: 1, ilvl: Math.floor(m[1].replace(/\t/g, '  ').length / 2) }));
+      out.push(para(run(box) + inline(m[3]), { numId: 1, ilvl: lvl }));
       continue;
     }
-    if ((m = /^(\s*)\d+[.)]\s+(.*)$/.exec(line))) {
+    if ((m = /^(\s*)(\d+)[.)]\s+(.*)$/.exec(line))) {
       flush();
-      const lvl = Math.floor(m[1].replace(/\t/g, '  ').length / 2);
-      if (!listNum) { listNum = 3 + numbered.length; numbered.push(listNum); }
-      out.push(para(inline(m[2]), { numId: listNum, ilvl: lvl }));
+      const lvl = Math.min(8, Math.floor(m[1].replace(/\t/g, '  ').length / 2));
+      const n = Math.min(Number(m[2]), 32767); // Word's largest start value
+      // Same list: a nested item, the expected next number, or any number before a blank line (Markdown
+      // ignores the digits of later items). A "1." after a blank line, or a number that doesn't follow on,
+      // starts a new list, and every new list starts at its own first number ("4." → 4).
+      const same = listNum && (lvl > listLvl || (lvl === listLvl && (n === listNext || (!blankBefore && n !== 1))));
+      if (!same) { listNum = 3 + numbered.length; listLvl = lvl; numbered.push({ id: listNum, lvl, start: n }); }
+      if (lvl === listLvl) listNext = n + 1;
+      out.push(para(inline(m[3]), { numId: listNum, ilvl: lvl }));
       continue;
     }
-    if ((m = /^>\s?(.*)$/.exec(line))) { flush(); out.push(para(inline(m[1], { i: true }), { style: 'Quote' })); continue; }
+    if ((m = /^>\s?(.*)$/.exec(line))) { flush(); endList(); out.push(para(inline(m[1], { i: true }), { style: 'Quote' })); continue; }
     if (/^\s{2,}\S/.test(raw) && out.length && !para_.length) { out.push(para(inline(line.trim()), { indent: 720 })); continue; } // list continuation
+    if (blankBefore && !para_.length) endList(); // a plain paragraph after a blank line ends the list
     para_.push(line.trim());
   }
   flush();
@@ -96,7 +116,7 @@ function numberingXml(numbered) {
     + `<w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>${lvls('bullet')}</w:abstractNum>`
     + `<w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>${lvls('decimal')}</w:abstractNum>`
     + '<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>'
-    + numbered.map((id) => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>`).join('')
+    + numbered.map(({ id, lvl, start }) => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="${lvl}"><w:startOverride w:val="${start}"/></w:lvlOverride></w:num>`).join('')
     + '</w:numbering>';
 }
 
