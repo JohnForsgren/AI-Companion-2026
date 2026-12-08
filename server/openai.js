@@ -38,6 +38,15 @@ function pcmToWav(pcm, rate = 24000) {
 }
 
 function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
+  // Token usage per model since start (for cost estimates in evals/checks; never sent anywhere).
+  const usageByModel = {};
+  const addUsage = (model, u) => {
+    if (!u || !model) return;
+    const m = (usageByModel[model] ||= { calls: 0, input: 0, output: 0 });
+    m.calls += 1;
+    m.input += Number(u.prompt_tokens ?? u.input_tokens ?? 0) || 0;
+    m.output += Number(u.completion_tokens ?? u.output_tokens ?? 0) || 0;
+  };
   const headers = () => {
     if (!cfg.apiKey) throw Object.assign(new Error('OPENAI_API_KEY is not set. Add it to .env and restart the server.'), { status: 503 });
     return { Authorization: `Bearer ${cfg.apiKey}` };
@@ -179,7 +188,9 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
       const { response_format: _drop, ...rest } = body;
       text = await send(rest);
     }
-    const content = JSON.parse(text).choices?.[0]?.message?.content || '';
+    const json = JSON.parse(text);
+    addUsage(json.model || body.model, json.usage);
+    const content = json.choices?.[0]?.message?.content || '';
     const parsed = extractJSONObject(content);
     if (parsed) return parsed;
     throw new OpenAIError('Model did not return valid JSON', 0, content);
@@ -318,10 +329,13 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
         throw e2;
       }
     }
-    return parseResponsesOutput(JSON.parse(raw));
+    const parsed = JSON.parse(raw);
+    addUsage(parsed.model || body.model, parsed.usage);
+    return parseResponsesOutput(parsed);
   }
 
-  return { transcribe, chatJSON, speak, webSearch, configured: () => Boolean(cfg.apiKey) };
+  const usage = () => JSON.parse(JSON.stringify(usageByModel));
+  return { transcribe, chatJSON, speak, webSearch, usage, configured: () => Boolean(cfg.apiKey) };
 }
 
 /**

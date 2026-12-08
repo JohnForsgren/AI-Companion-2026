@@ -116,7 +116,7 @@
     ],
     "mustContain": [
       "template gallery",
-      "two hundred",
+      "two hundred|200",
       "brand kits",
       "logo",
       "one-click resize",
@@ -162,16 +162,16 @@
       "Wait, I need to correct something from before. The price is not nine euros, it's twelve euros a month, and there's a free tier with thirty minutes of transcription per month. The launch date stays the same."
     ],
     "mustContain": [
-      "fourteenth of March",
-      "twelve euros",
+      "fourteenth of March|14 March|March 14|14th of March|14th March",
+      "twelve euros|€12|12 euros|12 €|EUR 12",
       "free tier",
-      "thirty minutes",
+      "thirty minutes|30 minutes|30 min",
       "software developers",
       "microphone button",
       "sign-up wall"
     ],
     "mustNotContain": [
-      "nine euros"
+      "nine euros|€9|9 euros|9 €|EUR 9"
     ],
     "minRatio": 0.4
   },

@@ -95,6 +95,7 @@ function score(f, rawDocsText) {
 
 async function runLive(filter, keep) {
   const results = [];
+  const total = {};
   for (const f of fixtures.filter((x) => !filter || x.name === filter)) {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `aic-eval-${f.name}-`));
     const config = loadConfig({ DATA_DIR: dataDir });
@@ -107,6 +108,10 @@ async function runLive(filter, keep) {
       const r = await agent.handleMessage({ text, sessionId, projectId, source: 'eval' });
       projectId = r.projectId || projectId;
     }
+    for (const [m, u] of Object.entries(llm.usage())) {
+      const t = (total[m] ||= { calls: 0, input: 0, output: 0 });
+      t.calls += u.calls; t.input += u.input; t.output += u.output;
+    }
     let docsText = '';
     for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
     const s = score(f, docsText);
@@ -118,6 +123,7 @@ async function runLive(filter, keep) {
   }
   const passed = results.filter((r) => r.pass).length;
   console.log(`\n${passed}/${results.length} fixtures passed.`);
+  for (const [m, t] of Object.entries(total)) console.log(`tokens ${m}: ${t.calls} calls, ${t.input} in, ${t.output} out`);
   return passed === results.length;
 }
 

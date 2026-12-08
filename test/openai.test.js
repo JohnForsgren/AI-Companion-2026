@@ -159,3 +159,18 @@ test('webSearch: a rejected optional field → one retry with the minimum; an un
   const unsupported = async () => new Response(JSON.stringify({ error: { message: "Tool 'web_search' is not supported with this model.", param: 'tools', code: 'unsupported_value' } }), { status: 400 });
   await assert.rejects(createOpenAI(cfg, unsupported).webSearch({ instructions: 'I', input: 'x' }), /OPENAI_SEARCH_MODEL/);
 });
+
+test('usage(): token counts per model add up over chat and web-search calls', async () => {
+  const f = seq([
+    { status: 200, body: { model: 'gpt-6.1-terra', usage: { prompt_tokens: 100, completion_tokens: 20 }, choices: [{ message: { content: '{"a":1}' } }] } },
+    { status: 200, body: { model: 'gpt-6.1-terra', usage: { prompt_tokens: 50, completion_tokens: 5 }, choices: [{ message: { content: '{"a":2}' } }] } },
+    { status: 200, body: { model: 'gpt-6.2-astra', usage: { input_tokens: 900, output_tokens: 40 }, output: [] } },
+  ]);
+  const llm = createOpenAI({ ...cfg, searchModel: 'gpt-6.2-astra' }, f);
+  await llm.chatJSON({ system: 's', user: 'u' });
+  await llm.chatJSON({ system: 's', user: 'u' });
+  await llm.webSearch({ instructions: 'i', input: 'q' });
+  assert.deepEqual(llm.usage(), { 'gpt-6.1-terra': { calls: 2, input: 150, output: 25 }, 'gpt-6.2-astra': { calls: 1, input: 900, output: 40 } });
+  llm.usage()['gpt-6.1-terra'].calls = 99; // a copy: callers can't corrupt the counters
+  assert.equal(llm.usage()['gpt-6.1-terra'].calls, 2);
+});
