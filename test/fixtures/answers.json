@@ -1,0 +1,114 @@
+{
+  "note": "Answer eval (scripts/eval-answers.js): questions about the seeded workspace of test/fixtures/routing.json, through the full handleMessage path. Checks that answers come from the documents (mustContain, in reply + on-screen display), never invent (mustNotMatch), and say so when something isn't in the documents. VISION §1 active discussion, §2.6 on-screen answers.",
+  "cases": [
+    {
+      "text": "What were Jessica's main traits again?",
+      "current": "The Salt Road",
+      "mustContain": [
+        "York",
+        "cartographer",
+        "deep water"
+      ],
+      "mustNotMatch": [
+        "Leeds",
+        "left-handed"
+      ]
+    },
+    {
+      "text": "How old is Tom?",
+      "current": "The Salt Road",
+      "mustContain": [
+        "thirty|30"
+      ],
+      "mustContainAny": [
+        "unsure",
+        "not sure",
+        "maybe",
+        "uncertain",
+        "around",
+        "about",
+        "possibly",
+        "settled",
+        "exact",
+        "probably",
+        "perhaps"
+      ]
+    },
+    {
+      "text": "Show me the main features as a short list.",
+      "current": "DesignJoy",
+      "mustContain": [
+        "Brand kits|brand kit",
+        "Exports|export",
+        "Template|templates"
+      ],
+      "mustNotMatch": [
+        "\\bAI\\b",
+        "collaborat",
+        "team comments"
+      ]
+    },
+    {
+      "text": "What's our monthly TikTok budget?",
+      "current": "DesignJoy",
+      "mustContain": [
+        "500"
+      ]
+    },
+    {
+      "text": "Vad hette festivalen vi var på i Paris?",
+      "current": "Reseprojektet",
+      "mustNotMatch": [
+        "Rock en Seine",
+        "Lollapalooza",
+        "Solidays",
+        "We Love Green"
+      ],
+      "mustContainAny": [
+        "inte",
+        "osäker",
+        "framgår",
+        "står",
+        "vet"
+      ]
+    },
+    {
+      "text": "What did I decide about pricing for DesignJoy?",
+      "current": "DesignJoy",
+      "mustNotMatch": [
+        "\\b(?!500\\b)\\d+ ?(€|euros?)",
+        "€ ?(?!500\\b)\\d+",
+        "\\$ ?\\d+"
+      ],
+      "mustContainAny": [
+        "no ",
+        "not ",
+        "haven't",
+        "nothing",
+        "isn't",
+        "don't"
+      ]
+    },
+    {
+      "text": "What's still open for the trip?",
+      "current": "Reseprojektet",
+      "mustContain": [
+        "nattåget"
+      ],
+      "mustNotMatch": [
+        "Fråga Camille"
+      ]
+    },
+    {
+      "text": "Where does the story's magic come from, what did I write about the maps?",
+      "current": "The Salt Road",
+      "mustContain": [
+        "night|natt"
+      ],
+      "mustNotMatch": [
+        "full moon",
+        "fullmåne"
+      ]
+    }
+  ]
+}

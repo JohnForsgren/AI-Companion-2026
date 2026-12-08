@@ -648,7 +648,7 @@ function createAgent({ storage, llm, config }) {
       result.display = items.length ? { title: `Open to-dos · ${where}`, markdown: groups.map((g) => `### ${g.key}\n${g.lines.join('\n')}`).join('\n\n') } : null;
       result.todos = items.map(({ projectId, docId, section }) => ({ projectId, docId, section }));
       result.reply = more ? `More than ${MAX_TODOS} open to-dos in ${where}; the first ${MAX_TODOS} are on screen.`
-        : items.length ? `${items.length} open to-do${items.length === 1 ? '' : 's'} in ${where}; they are on screen.` : `No open to-dos in ${where}.`;
+        : items.length ? `${items.length} open to-do${items.length === 1 ? ' in ' + where + '; it is' : 's in ' + where + '; they are'} on screen.` : `No open to-dos in ${where}.`;
     } else if (intent === 'navigate') {
       // "Open the character sheet" / "switch to DesignJoy": no LLM answer needed, the UI follows focus.
       const firstTarget = project && (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
