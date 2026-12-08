@@ -4,7 +4,7 @@ John: answer inline under "Answer:" whenever you have a minute. Agents check thi
 
 ## Q1: OpenAI API key (needed to try the app for real)
 Put your key in a file named `.env` in the project folder (copy `.env.example`), line `OPENAI_API_KEY=sk-...`. Agents never read or print it.
-After adding the key you can run `node scripts/check-openai.js` once in the project folder: it checks the chat and speech models with your key (costs a fraction of a cent).
+After adding the key you can run `node scripts/check-openai.js` once in the project folder: it checks the chat and speech models with your key (costs a fraction of a cent; `node scripts/check-openai.js --all` also checks spoken replies and web lookups, about 1 cent).
 Also: may unattended agent sessions make a **small number of real OpenAI calls** (well under $1 per session) to test the compile prompts on sample speech? If yes, add `ALLOW_AGENT_API_CALLS=true` to `.env`.
 Answer:
 
