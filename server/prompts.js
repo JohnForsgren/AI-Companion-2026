@@ -82,6 +82,12 @@ const ACK = `You are the conversational voice of a project companion. The user's
 
 Return ONLY a JSON object: { "reply": "<text>" }`;
 
+// Runs IN PARALLEL with the compile step (saves a model round trip on every voice message): it only knows
+// where the message is planned to go, so the code adds the actual document/section names.
+const ACK_EARLY = `You are the conversational voice of a project companion. The user's message is being written into their project documents right now (the planned documents are listed). Return ONLY a JSON object, in the user's language:
+{ "addedTo": "<the words that come before the document names in a confirmation, e.g. 'Added to' or 'Lade till i'>", "remark": "<optional: ONE brief, genuinely helpful follow-up question or remark as a discussion partner (a gap, a contradiction with earlier content, or a natural next thing to think about); empty string if nothing useful>" }
+- Never repeat the content back. Do not lecture. The remark is at most one short sentence.`;
+
 const AUDIT = `You are the COMPLETENESS CHECK of a voice-first project companion. You get the user's raw, verbatim transcripts for one project and the project's current documents. Find what the user SAID that is MISSING from the documents.
 
 Rules:
@@ -145,4 +151,4 @@ For EACH item write exactly one line, in the same order, in the language of the 
 If the sources don't settle it, write: <number>. not found | -
 Nothing else: no introduction, no notes.`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };
+module.exports = { ROUTER, COMPILE, ANSWER, ACK, ACK_EARLY, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };

@@ -20,7 +20,7 @@ function mockLLM(handlers) {
     calls,
     configured: () => true,
     async chatJSON({ system, user }) {
-      const kind = system === prompts.ROUTER ? 'router' : system === prompts.COMPILE ? 'compile' : system === prompts.ACK ? 'ack' : system === prompts.REPAIR ? 'repair' : 'answer';
+      const kind = system === prompts.ROUTER ? 'router' : system === prompts.COMPILE ? 'compile' : system === prompts.ACK ? 'ack' : system === prompts.ACK_EARLY ? 'ackEarly' : system === prompts.REPAIR ? 'repair' : 'answer';
       calls.push({ kind, user });
       const h = handlers[kind];
       if (typeof h === 'function') return h(user, calls);
@@ -901,4 +901,40 @@ test('router near-miss doc and project ids are repaired: content goes to the exi
   assert.equal(r.projectId, p.id);
   assert.deepEqual(storage.listDocs(p.id).map((d) => d.title), ['Resanteckningar']);
   assert.match(storage.getDoc(p.id, 'resanteckningar').content, /Nattåget i juli/);
+});
+
+test('capture reply: written in parallel with the compile when it went cleanly; full ACK when there are notes', async () => {
+  const storage = tmpStorage();
+  const order = [];
+  const llm = mockLLM({
+    router: { project: { action: 'create', name: 'DesignJoy' }, intent: 'capture', targets: [{ newDocTitle: 'Marketing' }], sectionHints: [] },
+    compile: async () => { order.push('compile start'); await new Promise((r) => setTimeout(r, 20)); order.push('compile end'); return { edits: [{ op: 'append', heading: 'TikTok ads', content: '- 500 euros a month' }], docSummary: 'm', notes: '' }; },
+    ackEarly: async () => { order.push('early'); return { addedTo: 'Lade till i:', remark: 'Vilket mål har annonserna?' }; },
+    ack: { reply: 'FULL ACK' },
+  });
+  const agent = createAgent({ storage, llm, config });
+  const r = await agent.handleMessage({ text: 'TikTok-annonser, 500 euro i månaden', sessionId: 's-early' });
+  assert.equal(r.reply, 'Lade till i Marketing › TikTok ads. Vilket mål har annonserna?');
+  assert.ok(order.indexOf('early') < order.indexOf('compile end'), 'reply is written while compiling');
+  assert.ok(!llm.calls.some((c) => c.kind === 'ack'));
+
+  // Unsure points from the compile → the full ACK (it sees them), not the early reply.
+  const llm2 = mockLLM({
+    router: { project: { action: 'create', name: 'DesignJoy' }, intent: 'capture', targets: [{ newDocTitle: 'Marketing' }], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'TikTok ads', content: '- budget [unsure: 500?]' }], docSummary: 'm', notes: 'Budget unclear' },
+    ackEarly: { addedTo: 'Added to', remark: '' },
+    ack: { reply: 'FULL ACK' },
+  });
+  const r2 = await createAgent({ storage: tmpStorage(), llm: llm2, config }).handleMessage({ text: 'budget maybe 500', sessionId: 's-early2' });
+  assert.equal(r2.reply, 'FULL ACK');
+
+  // Early reply failed or empty → full ACK.
+  const llm3 = mockLLM({
+    router: { project: { action: 'create', name: 'X' }, intent: 'capture', targets: [{ newDocTitle: 'Notes' }], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'A', content: 'b' }], docSummary: 'm', notes: '' },
+    ackEarly: new Error('timeout'),
+    ack: { reply: 'FULL ACK' },
+  });
+  const r3 = await createAgent({ storage: tmpStorage(), llm: llm3, config }).handleMessage({ text: 'a b', sessionId: 's-early3' });
+  assert.equal(r3.reply, 'FULL ACK');
 });

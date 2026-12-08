@@ -678,8 +678,26 @@ function createAgent({ storage, llm, config }) {
     } else if (intent === 'lookup') {
       await lookup(project, decision, text, conv, result);
     } else if (intent === 'capture' && project) {
+      // The reply is written while the documents are compiled (one model round trip less to wait for).
+      // It is only used when the compile went cleanly; otherwise the full ACK below sees the real outcome.
+      const planned = (decision.targets || []).map((t) => (t.docId && (project.docs.find((d) => d.id === t.docId) || {}).title) || t.newDocTitle).filter(Boolean);
+      const early = llm.chatJSON({
+        system: prompts.ACK_EARLY,
+        user: `PROJECT: ${project.name}
+PLANNED DOCUMENTS: ${planned.join(', ') || '(a document of this project)'}
+RECENT CONVERSATION:
+${recentTurnsText(conv, 4)}
+USER MESSAGE:
+${text}`,
+      }).catch(() => null);
       await captureInto(project, decision, text, conv, docId, result);
-      try {
+      const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
+      if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
+        const where = [...new Set(result.edits.map((e) => (e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle)))].slice(0, 4).join(', ');
+        const remark = typeof quick.remark === 'string' ? quick.remark.trim() : '';
+        result.reply = `${quick.addedTo.trim().replace(/[:.]$/, '')} ${where}.${remark ? ` ${remark}` : ''}`;
+      } else {
+        try {
         const editsText = result.edits.map((e) => `${e.docTitle} > ${e.heading} (${e.op})`).join('; ') || 'nothing was changed';
         const ack = await llm.chatJSON({
           system: prompts.ACK,
@@ -688,6 +706,7 @@ function createAgent({ storage, llm, config }) {
         result.reply = String(ack.reply || '');
       } catch (e) {
         result.reply = result.edits.length ? `Saved to ${[...new Set(result.edits.map((x) => x.docTitle))].join(', ')}.` : 'Saved your message to the transcript.';
+        }
       }
     } else {
       const r = await answer(project, decision, text, conv, intent === 'capture' ? 'chat' : intent);
