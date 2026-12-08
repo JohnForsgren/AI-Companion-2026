@@ -174,3 +174,10 @@ test('usage(): token counts per model add up over chat and web-search calls', as
   llm.usage()['gpt-6.1-terra'].calls = 99; // a copy: callers can't corrupt the counters
   assert.equal(llm.usage()['gpt-6.1-terra'].calls, 2);
 });
+
+test('speechText: path arrows become pauses, Markdown marks are not read aloud', () => {
+  const { speechText } = require('../server/openai');
+  assert.equal(speechText('Added to Characters › Jessica, Overview → Story. **Note**'), 'Added to Characters, Jessica, Overview, Story. Note');
+  assert.equal(speechText('## Heading\n`code`'), 'Heading\ncode');
+  assert.equal(speechText('5 > 3'), '5 > 3');
+});

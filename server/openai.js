@@ -37,6 +37,20 @@ function pcmToWav(pcm, rate = 24000) {
   return Buffer.concat([h, pcm]);
 }
 
+/**
+ * Text as it should be SPOKEN: replies name places as "Characters › Jessica", which a voice reads as
+ * "Characters greater than Jessica" (heard live with gpt-realtime-2.1-mini), so path arrows become a
+ * pause; Markdown emphasis/heading marks are dropped.
+ */
+function speechText(text) {
+  return String(text || '')
+    .replace(/\s*[›»→]\s*/g, ', ')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/^#+\s*/gm, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
   // Token usage per model since start (for cost estimates in evals/checks; never sent anywhere).
   const usageByModel = {};
@@ -204,7 +218,7 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
    * Realtime model after it, and a "model not found" from /audio/speech falls back to Realtime once.
    */
   async function speak(text) {
-    const input = String(text || '').trim().slice(0, 4000);
+    const input = speechText(text).slice(0, 4000);
     if (!input) throw Object.assign(new Error('Nothing to say'), { status: 400 });
     const now = typeof cfg.now === 'function' ? cfg.now() : Date.now();
     const model = cfg.ttsModel || (now >= TTS_SHUTDOWN ? REALTIME_TTS_MODEL : LEGACY_TTS_MODEL);
@@ -390,4 +404,4 @@ function parseResponsesOutput(r) {
   return { text, citations: citations.slice(0, 12), queries: [...new Set(queries)].slice(0, 6) };
 }
 
-module.exports = { createOpenAI, OpenAIError, parseResponsesOutput, extractJSONObject, pcmToWav, REALTIME_TTS_MODEL };
+module.exports = { speechText, createOpenAI, OpenAIError, parseResponsesOutput, extractJSONObject, pcmToWav, REALTIME_TTS_MODEL };

@@ -741,7 +741,9 @@ function guessLang(text) {
 function speakWithDevice(text) {
   const synth = window.speechSynthesis;
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return false;
-  const u = new SpeechSynthesisUtterance(text);
+  // Same as the server's speechText(): "Characters › Jessica" must not be read as "greater than".
+  const spoken = String(text).replace(/\s*[›»→]\s*/g, ', ').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '');
+  const u = new SpeechSynthesisUtterance(spoken);
   u.lang = guessLang(text);
   const voice = synth.getVoices().find((v) => v.lang && v.lang.toLowerCase().startsWith(u.lang.slice(0, 2).toLowerCase()));
   if (voice) u.voice = voice;
