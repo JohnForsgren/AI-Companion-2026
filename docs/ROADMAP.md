@@ -73,6 +73,13 @@ Each milestone ends at a point where the owner can test the app. "Done" means te
 - [x] Long meetings compiled in ~1200-word parts and merged (decisions/action items de-duplicated), same-minute meetings kept apart
 - [ ] Speaker labels: only the deprecated gpt-4o-transcribe-diarize offers them (until 2027-02-26); revisit if a newer model adds diarization
 
+## Look things up during the conversation (owner request 2026-12-08)
+- [x] "Look up… / search online / kolla upp…" → router intent `lookup` → OpenAI built-in web search (Responses API), short spoken answer + details and numbered sources in the Shown panel, clickable sources under the reply
+- [x] Never compiled into the user's documents; "Add to project as AI note" → "Research" document, every line in `{AI: …}`, with question, date and sources
+- [x] Settings: `WEB_SEARCH=off`, `OPENAI_SEARCH_MODEL` (default gpt-6.2-astra), `WEB_SEARCH_COUNTRY`
+- [ ] Live check with the owner's key (model access, citation quality, cost per lookup)
+- [ ] Optional: the MCP plugin gets a `look_up` tool too (Claude Desktop already has its own web search, so low priority)
+
 ## M4: Reach it from the phone and other devices
 - [x] Offline outbox: recordings and typed messages that never reached the server are queued on the device and sent automatically (in order) when it is reachable again (reconnect, every 15 s, or next app start); server errors keep the manual Retry
 - [x] Prepared: Tailscale Serve guide (docs/PHONE.md) + Windows start script; the app stays on 127.0.0.1

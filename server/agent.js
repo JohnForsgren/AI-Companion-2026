@@ -555,7 +555,7 @@ function createAgent({ storage, llm, config }) {
       const details = cut > 0 ? raw.slice(cut).replace(/^\s*---\s*$/m, '').trim() : raw.slice(spoken.length).trim();
       result.reply = spoken || 'I searched but found nothing I can rely on.';
       result.sources = r.citations || [];
-      result.lookup = { queries: r.queries || [], text: [spoken, details].filter(Boolean).join('\n\n') };
+      result.lookup = { question: text.slice(0, 100), queries: r.queries || [], text: [spoken, details].filter(Boolean).join('\n\n') };
       if (details || result.sources.length) {
         const src = result.sources.map((x, i) => `${i + 1}. [${x.title.replace(/[[\]]/g, '')}](${x.url})`).join('\n');
         result.display = { title: `Looked up: ${text.slice(0, 80)}`, markdown: `${spoken}\n\n${details}${src ? `\n\n**Sources**\n\n${src}` : ''}`.trim() };

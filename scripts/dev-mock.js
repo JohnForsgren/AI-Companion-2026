@@ -20,6 +20,13 @@ const fake = async (url, init) => {
     transcribeCalls += 1;
     return ok({ text: `Fake transcription part ${transcribeCalls}.` });
   }
+  if (url.endsWith('/responses')) {
+    // Web lookup (OpenAI web_search tool), shape as in the OpenAI guide.
+    return ok({ output: [
+      { type: 'web_search_call', status: 'completed', action: { type: 'search', query: 'mock lookup', sources: [{ type: 'url', url: 'https://example.org/background' }] } },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'Leeds is a city in West Yorkshire with about 800,000 people (mock).\n---\n- Fits Jessica\'s working-class background\n- About 2 hours from London by train', annotations: [{ type: 'url_citation', start_index: 0, end_index: 10, url: 'https://example.org/leeds', title: 'Leeds facts' }] }] },
+    ] });
+  }
   const body = JSON.parse(init.body);
   const sys = body.messages[0].content;
   const userMsg = body.messages[1].content.split('NEW MESSAGE').pop().split('USER (').pop();
@@ -45,7 +52,7 @@ const fake = async (url, init) => {
     return ok({ choices: [{ message: { content: JSON.stringify({ edits: [], leftOut: [] }) } }] });
   }
   if (sys.includes('routing step')) {
-    content = wantsShow
+    content = /look up|search online|kolla upp/i.test(userMsg) ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'lookup', targets: [] } : wantsShow
       ? { project: { action: 'use', id: 'fantasy-story' }, intent: 'show', targets: [{ docId: 'characters' }] }
       : { project: { action: 'create', name: 'Fantasy Story', description: 'Mock project' }, intent: 'capture', targets: [{ newDocTitle: 'Characters' }] };
   } else if (sys.includes('COMPILE step')) {

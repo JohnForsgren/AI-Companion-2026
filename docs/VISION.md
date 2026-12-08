@@ -86,3 +86,7 @@ Condensed from the owner's three Drive docs (see AGENTS.md for their IDs). This 
 - Storage v1: Google Drive with app-files-only permission (`drive.file`). Implementation order: local store first behind a storage interface, then a Drive adapter (Milestone 2, as in the owner's own milestone plan).
 - Autonomy: a fresh agent session every ~5 h (usage window) until the reset credit expires (2026-12-10 23:00 CET), continuing from these handover docs.
 - Code: GitHub `JohnForsgren/AI-Companion-2026` (private), deploy key.
+
+## 7. Decisions log (owner, 2026-12-08)
+- **Looking things up during the conversation is in scope**: "it is relevant that the AI agent can look up things during the conversation", using finished solutions rather than writing our own research agent. Dedicated agent swarms / deep research from a full spec stay out of focus (§3). Built as OpenAI's built-in web search (Responses API `web_search` tool): router intent `lookup`, cited answer, never compiled into the user's documents; optional "add as AI note" with `{AI: …}` markers and sources.
+- Agents must not stop a session early: usage isn't visible to them, so they work until cut off (AGENTS.md).

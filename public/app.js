@@ -45,6 +45,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 function inline(s) {
   return esc(s)
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>')
     .replace(/\{(AI:[^{}]*)\}/g, '<span class="ai" title="Written by the AI, not by you">{$1}</span>')
@@ -138,6 +139,7 @@ function addMeta(el, result) {
     meta.append(' · ', b);
   }
   el.appendChild(meta);
+  if (result.sources && result.sources.length) addSources(el, result);
   if (result.possiblyMissing && result.possiblyMissing.length && result.projectId) addMissingNotice(el, result);
   keepLatestVisible(el);
 }
@@ -146,6 +148,70 @@ function addMeta(el, result) {
 function keepLatestVisible(el) {
   const box = $('messages');
   if (box.lastElementChild === el) box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' });
+}
+
+/**
+ * Web lookup: clickable sources under the reply, and "Add to project as AI note". Looked-up content is
+ * never the user's own words, so it goes into a "Research" document wrapped in {AI: …} markers
+ * (VISION §2.3: AI content visibly separated), with the question, the date and the sources.
+ */
+function addSources(el, result) {
+  const box = document.createElement('div');
+  box.className = 'sources';
+  box.append('Sources: ');
+  result.sources.slice(0, 6).forEach((src, i) => {
+    const a = document.createElement('a');
+    a.href = src.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    let host = src.url;
+    try { host = new URL(src.url).hostname.replace(/^www\./, ''); } catch { /* keep url */ }
+    a.textContent = host;
+    a.title = src.title;
+    if (i) box.append(' · ');
+    box.append(a);
+  });
+  if (result.projectId && result.lookup && result.lookup.text) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'link-btn';
+    add.textContent = 'Add to project as AI note';
+    add.title = 'Saved in a "Research" document, marked as AI content with its sources';
+    add.onclick = async () => {
+      add.disabled = true;
+      try {
+        await api(`/api/projects/${result.projectId}/edit`, { method: 'POST', body: lookupNote(result) });
+        add.replaceWith('Added to “Research” ✓');
+        await loadProjects();
+      } catch (e) {
+        add.disabled = false;
+        banner(`Could not add: ${e.message}`, 'error');
+      }
+    };
+    box.append(' ', add);
+  }
+  el.appendChild(box);
+}
+
+function lookupNote(result) {
+  const clean = (t) => String(t).replace(/[{}]/g, '').trim();
+  const lines = [];
+  for (const raw of String(result.lookup.text).split('\n')) {
+    const line = raw.trim();
+    if (!line || /^-{3,}$/.test(line)) continue;
+    const bullet = /^([-*]|\d+[.)])\s+(.*)$/.exec(line);
+    if (/^#+\s/.test(line)) lines.push(`**${clean(line.replace(/^#+\s*/, ''))}**`);
+    else if (bullet) lines.push(`- {AI: ${clean(bullet[2])}}`);
+    else lines.push(`{AI: ${clean(line)}}`);
+  }
+  const src = (result.sources || []).map((x, i) => `${i + 1}. [${String(x.title).replace(/[[\]]/g, '')}](${x.url})`);
+  const day = new Date().toISOString().slice(0, 10);
+  return {
+    newDocTitle: 'Research',
+    op: 'append',
+    heading: `${result.lookup.question || 'Web lookup'} (${day})`.slice(0, 120),
+    content: `${lines.join('\n')}${src.length ? `\n\nSources:\n${src.join('\n')}` : ''}`,
+  };
 }
 
 /**
