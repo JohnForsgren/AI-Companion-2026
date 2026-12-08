@@ -109,7 +109,7 @@ function renderMarkdown(md) {
       let cls = lvl ? `lvl-${lvl}` : '';
       const box = text.match(/^\[( |x|X)\]\s+(.*)$/);
       if (box) { text = box[2]; cls += `${cls ? ' ' : ''}task${box[1] === ' ' ? '' : ' done'}`; }
-      html += `<li${cls ? ` class="${cls}"` : ''}>${box ? `<span class="box" aria-hidden="true">${box[1] === ' ' ? '☐' : '☑'}</span> ` : ''}${inline(text)}</li>`;
+      html += `<li${cls ? ` class="${cls}"` : ''}${box ? ` data-line="${i}" title="Tap to tick or untick"` : ''}>${box ? `<span class="box" aria-hidden="true">${box[1] === ' ' ? '☐' : '☑'}</span> ` : ''}${inline(text)}</li>`;
       continue;
     }
     flushQuote();
@@ -1391,6 +1391,25 @@ function wire() {
   $('historySelect').onchange = (e) => showVersion(e.target.value);
   $('restoreBtn').onclick = restoreVersion;
   $('backToCurrentBtn').onclick = () => showDoc();
+  // Tick / untick a checkbox (meeting action items) right in the document view: flips that one line and
+  // saves through the normal manual-save path (per-doc lock, version history, 409 if the doc changed).
+  $('docView').addEventListener('click', async (e) => {
+    const li = e.target.closest('li.task[data-line]');
+    if (!li || !$('versionBar').hidden || !state.projectId || !state.docId || li.dataset.busy) return;
+    const view = $('docView');
+    const lines = (view.dataset.raw || '').split('\n');
+    const n = Number(li.dataset.line);
+    const m = /^(\s*[-*+]\s+\[)( |x|X)(\].*)$/.exec(lines[n] || '');
+    if (!m) return;
+    lines[n] = `${m[1]}${m[2] === ' ' ? 'x' : ' '}${m[3]}`;
+    li.dataset.busy = '1';
+    try {
+      await api(`/api/projects/${state.projectId}/docs/${state.docId}`, { method: 'PUT', body: { content: lines.join('\n'), baseRev: view.dataset.rev || undefined } });
+    } catch (err) {
+      banner(/changed|409/i.test(err.message) ? 'The document changed meanwhile; it is reloaded now, tap again.' : `Could not save the tick: ${err.message}`, 'error');
+    }
+    await showDoc(undefined, { force: true });
+  });
   $('saveEditBtn').onclick = async () => {
     try {
       const ed = $('docEditText');
