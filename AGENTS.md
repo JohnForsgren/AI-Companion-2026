@@ -23,7 +23,7 @@ The owner's original specs are in Google Drive, in the folder "2026 idea: AI Com
 ## Owner's working style (important)
 - The owner (John) has very little time. He wants the agent to **drive the project itself** and ask only a few high-value questions. Put questions in `docs/QUESTIONS.md` and keep working on something else; never block a whole session on a question.
 - **Do not rush.** He explicitly dislikes agents that "finish" big projects with half-done features. Finish one feature properly (tested, handles errors, documented) rather than scaffolding five.
-- Focus: **voice-to-text + agentic discussion + compiling speech into structured documents**. Not in focus now: web-search agent swarms, fancy UI, non-tech-savvy consumers.
+- Focus: **voice-to-text + agentic discussion + compiling speech into structured documents**. **Owner update 2026-12-08:** the earlier exclusions (web search, UI presentation) are lifted. Anything is in scope if it is *meaningful work towards the owner's original specification* (the Drive docs listed below, condensed in docs/VISION.md). Don't narrow yourself to a small area and then fill the run with symbolic refactoring or cosmetic polish: if you run out of obvious tasks, re-read the original spec and find the next real gap.
 - "Compile" (Swedish *sammanställa*) is not "summarize". The compile step must never cut content, invent ideas or reword away the user's voice. See VISION.md §3.
 
 ## Tech
@@ -51,7 +51,7 @@ The owner's laptop sleeps between runs. Each run has a pre-registered Claude Wak
 - **Use the whole session.** The owner's usage windows are lost if unused. A common failure: an agent does ~10% of the possible work, writes a handover and stops. Don't. Keep building, testing and improving until usage or context actually runs low.
   - **You cannot see your own credit/usage consumption, so never stop because you *feel* you've done enough.** On 2026-12-08 a run stopped at ~38% of its context with plenty of usage left; the owner had to restart it. Rule: keep working until you are actually cut off (usage limit, forced sleep) or your context is above ~85%. Commit + push after every finished piece, so being cut off costs nothing. Write the handover *as you go*, not as a reason to stop.
   - Do the end-of-run steps (`claude-wake.sh done`, `schedule-status.py`) only when you genuinely stop; `done` lets the laptop sleep and ends the device session.
-  - **When blocked** (no API key, owner decisions pending), there is still work: (a) go through VISION.md, ROADMAP.md, HANDOVER.md and QUESTIONS.md and check each item against the actual code, then build or fix what's missing (within scope: no agent swarms); (b) strict reviews of not-yet-reviewed modules with a fresh subagent, each finding proven by a failing test first; (c) research ready-made solutions online (e.g. web search for the discussion agent, MCP servers, OpenAI built-in tools) instead of hand-writing them, and integrate them behind tests; (d) more realistic eval fixtures; (e) phone UX checks with headless screenshots.
+  - **When blocked** (no API key, owner decisions pending), there is still work: (a) go through VISION.md, ROADMAP.md, HANDOVER.md and QUESTIONS.md and check each item against the actual code, then build or fix what's missing; (b) strict reviews of not-yet-reviewed modules with a fresh subagent, each finding proven by a failing test first; (c) research ready-made solutions online (e.g. web search for the discussion agent, MCP servers, OpenAI built-in tools) instead of hand-writing them, and integrate them behind tests; (d) more realistic eval fixtures; (e) phone UX checks with headless screenshots.
 - **Quality, not scaffolding.** Finish what you start: tested, error cases handled, documented, committed. Think like the product owner and a strict reviewer at the same time.
 - Keep HANDOVER.md current as you go (compact), so being cut off by the usage limit loses nothing.
 
@@ -73,6 +73,7 @@ The owner's laptop sleeps between runs. Each run has a pre-registered Claude Wak
 
 ## Hard limits for unattended sessions
 - Don't spend money, buy credits, create paid cloud resources or change billing.
+- **Exception: OpenAI API calls** through the owner's key in `.env` are allowed when `ALLOW_AGENT_API_CALLS=true` (owner, 2026-12-08). The key has a hard $10 monthly limit set by the owner. Keep each run under about **$1** of OpenAI usage: estimate before running anything big (full evals, long audio), log the run's approximate spend in docs/RUN_INSIGHTS.md, and prefer the cheapest call that answers the question. Never print or commit the key.
 - Don't send messages or emails on the owner's behalf, and don't publish anything publicly.
 - Don't enter or ask for passwords. The owner puts the OpenAI key in `.env` himself.
 - Don't change the owner's other projects (e.g. ChatJoy/Framegrid, the RPA tool), and never open credential files you come across (e.g. `.git/claude/aws`, deploy keys of other repos).
