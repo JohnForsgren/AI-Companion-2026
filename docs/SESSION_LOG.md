@@ -65,4 +65,4 @@
 - Eval: `mustBeUnsure` + `unsure-facts-sv`; `check-openai.js --search/--all`.
 - Four fresh-subagent reviews (prompts, this run's TTS/launch code, docx writer, renderer + tick): 17 real findings, each proven by a failing test or browser check, all fixed.
 - Late: Open to-dos (Search tab, `/api/todos`, MCP `list_open_todos`, voice intent `todos`), per-document Word button; a 5th review (to-dos) fixed 2 bugs.
-- Tests: npm test 227/227; all 33 browser checks pass; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).
+- Tests: npm test 232/232 (a 6th review fixed the `todos` intent: no-project case, one-line keys, >200 items, replace rule); all browser checks pass; new browser checks (touch_hold, launch_actions, review_launch_offline, docx_export, markdown_render, markdown_inline, task_tick, task_tick_edge) pass, older render/recording checks re-run and pass. Still no OpenAI key (Q1).
