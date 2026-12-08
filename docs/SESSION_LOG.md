@@ -44,3 +44,4 @@
 - Tests: npm test 135/135; all 14 browser checks pass.
 - Another session (the owner's, apparently) pushed docs/RUN_INSIGHTS.md + AGENTS.md changes during this run; rebased cleanly.
 - Stray file left in the owner's folder (couldn't delete): `test/pwa-test.snippet.js` (a test snippet already merged into test/server.test.js); safe to delete.
+- (cont., after the owner asked to keep going at ~08:10) AGENTS.md: never stop early, what to do when blocked. **Web lookups** via OpenAI's built-in web search (router intent `lookup`, sources, Shown panel, "Add to project as AI note"); COMPILE rule: looked-up content the user asks to add is `{AI: …}`. Review of mcp/auth/meeting/lookup → fixed meeting deadlines, MCP notifications, one-line headings, Google token sharing between processes. 141/141 tests; 15 browser checks pass.
