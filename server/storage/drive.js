@@ -136,9 +136,15 @@ class DriveStorage {
 
   async _root() {
     if (this.rootId) return this.rootId;
-    const found = await this._list(`appProperties has { key='aicRoot' and value='1' }`);
-    this.rootId = found.length ? found[0].id : (await this._createFolder('AI Companion', null, { aicRoot: '1' })).id;
-    return this.rootId;
+    // Single flight: concurrent first calls (the app loads several endpoints at once) must not each
+    // create an "AI Companion" folder on an empty Drive.
+    if (!this.rootPromise) {
+      this.rootPromise = (async () => {
+        const found = await this._list(`appProperties has { key='aicRoot' and value='1' }`);
+        return found.length ? found[0].id : (await this._createFolder('AI Companion', null, { aicRoot: '1' })).id;
+      })().then((id) => { this.rootId = id; return id; }).finally(() => { this.rootPromise = null; });
+    }
+    return this.rootPromise;
   }
 
   /** Load all projects (one list call + one read per project). Cached; call with fresh=true to reload. */
@@ -151,14 +157,16 @@ class DriveStorage {
     const startedAt = Date.now();
     const metas = await this._list(`appProperties has { key='aicKind' and value='project' }`);
     const map = new Map();
+    let unreadable = 0;
     for (const f of metas) {
       try {
         const meta = JSON.parse(await this._readText(f.id, { fresh: true }));
         map.set(meta.id, { meta, metaFileId: f.id, folderId: (f.parents || [])[0] });
       } catch {
-        /* unreadable metadata file: skip rather than break the whole app */
+        unreadable += 1; // unreadable metadata file: skip rather than break the whole app
       }
     }
+    this.unreadableProjects = unreadable;
     // Downloads take a while. A project written by this process meanwhile (a doc created or saved
     // while the listing ran) may have been downloaded in its OLD state: keep our in-memory entry for
     // it, or the next metadata write would drop that doc from project.json.
@@ -247,6 +255,9 @@ class DriveStorage {
     if (!String(name || '').trim()) throw httpError('Project name required', 400);
     this.loadedAt = 0;
     const map = await this._load(true);
+    // A project.json we couldn't read might hold the id we'd pick: two projects with one id would make
+    // one of them vanish from every listing. Better to ask for a retry.
+    if (this.unreadableProjects) throw httpError('Google Drive could not read one of your projects just now, so no new project was created. Try again in a moment; your words are saved in Transcripts.', 503);
     const base = slugify(name);
     let id = base;
     for (let i = 2; map.has(id); i++) id = `${base}-${i}`;
@@ -276,7 +287,9 @@ class DriveStorage {
     return (await this._entry(pid)).meta.docs;
   }
 
-  createDoc(pid, opts) {
+  async createDoc(pid, opts) {
+    // Adopt orphaned doc files first, so a new doc never takes the id of one (it would stay hidden).
+    await this._healOnce(pid);
     return this.withLock(pid, () => this._createDoc(pid, opts));
   }
 
@@ -327,9 +340,19 @@ class DriveStorage {
   }
 
   async getDoc(pid, docId) {
-    const { e, meta } = await this._docMeta(pid, docId);
+    const { meta } = await this._docMeta(pid, docId);
     // Always read fresh: the user may have edited the .md in Drive or on another device.
-    return { meta, content: await this._readDoc(e, meta) };
+    try {
+      return { meta, content: await this._readText(meta.fileId, { fresh: true }) };
+    } catch (err) {
+      if (err.status !== 404) throw err;
+    }
+    // Deleted in Drive: recreate it under the project lock, like saves do, so a read and a save of the
+    // same deleted doc can't each create a file (the save's words would end up in a file nobody reads).
+    return this.withLock(pid, async () => {
+      const { e, meta: m } = await this._docMeta(pid, docId);
+      return { meta: m, content: await this._readDoc(e, m) };
+    });
   }
 
   async _historyFolder(e) {

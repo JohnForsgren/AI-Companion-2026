@@ -7,7 +7,7 @@
 
 const readline = require('readline');
 const { loadConfig } = require('./config');
-const { applyEdit, parseDoc } = require('./markdown');
+const { applyEdit, parseDoc, normalizeHeading } = require('./markdown');
 const { searchAll } = require('./search');
 
 const PROTOCOL_VERSION = '2025-06-18';
@@ -74,7 +74,9 @@ function createMcpHandler({ storage, agent }) {
       case 'read_document': {
         const { content } = await storage.getDoc(args.projectId, args.docId);
         if (!args.section) return text(content);
-        const s = parseDoc(content).sections.find((x) => x.heading.toLowerCase() === String(args.section).toLowerCase().replace(/^#+\s*/, ''));
+        // Same matching as write_to_document (trimmed, case/whitespace-insensitive).
+        const want = normalizeHeading(String(args.section).replace(/^#+\s*/, ''));
+        const s = parseDoc(content).sections.find((x) => normalizeHeading(x.heading) === want);
         return s ? text(`## ${s.heading}\n\n${s.body}`) : text(`No section "${args.section}". Sections: ${parseDoc(content).sections.map((x) => x.heading).join(', ')}`);
       }
       case 'search_documents': {
@@ -88,6 +90,10 @@ function createMcpHandler({ storage, agent }) {
         return text(hits.length ? hits.map((e) => ({ ts: e.ts, source: e.source, text: e.text })) : `No transcripts contain "${args.query}".`);
       }
       case 'write_to_document': {
+        // Required by the input schema: a missing content would turn "replace" into a silent wipe.
+        if (typeof args.content !== 'string' || !args.content.trim()) throw new Error('"content" is required: the text to add or the new section text.');
+        if (typeof args.heading !== 'string' || !args.heading.trim()) throw new Error('"heading" is required: the section to write into.');
+        if (args.op && !['append', 'replace', 'insert_section'].includes(args.op)) throw new Error('"op" must be append, replace or insert_section.');
         let docId = args.docId;
         if (!docId) {
           if (!args.newDocTitle) throw new Error('Give docId, or newDocTitle to create a document.');

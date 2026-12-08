@@ -47,7 +47,7 @@ function fenceMask(lines) {
 }
 
 function parseDoc(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const lines = String(md || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').split('\n');
   const inFence = fenceMask(lines);
   let title = '';
   const preamble = [];
@@ -110,7 +110,7 @@ function applyEdit(markdown, edit) {
   const doc = parseDoc(markdown);
   // One line only: a newline in a heading (model output, MCP clients) would inject extra headings.
   const heading = String(edit.heading || '').replace(/[\r\n]+/g, ' ').replace(/^#+\s*/, '').trim() || 'Notes';
-  let content = String(edit.content || '').trim();
+  let content = String(edit.content || '').replace(/\r\n?/g, '\n').trim(); // CRLF from Windows clients/models
   // A model (or MCP client) that opens a code block and forgets to close it would otherwise pair with
   // the next fence further down the document and hide every heading in between: close it here.
   const open = fenceMask(content.split('\n')).unclosed;
