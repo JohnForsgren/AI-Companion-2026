@@ -15,3 +15,7 @@ test('scoreAnswer: alternatives, any-of, forbidden regexes', () => {
   assert.deepEqual(scoreAnswer(c, 'He is possibly 30. Budget 500 euros.'), []);
   assert.equal(scoreAnswer(c, 'He is 31. Price 12 euros.').length, 3);
 });
+
+test('scoreAnswer: curly apostrophes count as straight ones', () => {
+  assert.deepEqual(scoreAnswer({ mustContainAny: ["can't"] }, 'I can’t see that.'), []);
+});

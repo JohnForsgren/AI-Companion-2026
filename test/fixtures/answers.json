@@ -31,7 +31,10 @@
         "settled",
         "exact",
         "probably",
-        "perhaps"
+        "perhaps",
+        "might",
+        "weren't",
+        "wasn't"
       ]
     },
     {
@@ -86,7 +89,9 @@
         "haven't",
         "nothing",
         "isn't",
-        "don't"
+        "don't",
+        "can't",
+        "cannot"
       ]
     },
     {

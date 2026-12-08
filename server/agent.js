@@ -312,7 +312,10 @@ function createAgent({ storage, llm, config }) {
       // the router picked the wrong document (big projects can't be loaded whole).
       const related = await relatedSections(storage, project.id, text, { excludeDocIds: ids, maxChars: Math.min(8000, Math.floor(maxChars / 4)) }).catch(() => []);
       if (related.length) docsBlock += `\n\nRELATED SECTIONS FROM OTHER DOCUMENTS (found by keyword search):\n${related.map((r) => `=== ${r.document} › ${r.section} ===\n${r.body}`).join('\n\n')}`;
-      docsBlock += `\n\nOther documents in this project: ${project.docs.filter((d) => !ids.includes(d.id)).map((d) => d.title).join(', ') || 'none'}`;
+      // With their section headings, so "it's not in the documents" is only said when no heading fits either
+      // (seen live: "I can't see the Features document" for a question about pricing).
+      const others = project.docs.filter((d) => !ids.includes(d.id)).map((d) => `${d.title}${d.sections && d.sections.length ? ` (sections: ${d.sections.join('; ').slice(0, 300)})` : ''}`);
+      docsBlock += `\n\nOther documents in this project (not loaded): ${others.join(' | ') || 'none'}`;
     }
     // What the user said most recently in this project (any device/session), verbatim: lets the agent
     // answer "where were we?" / "what did I say last time about X?" beyond the compiled documents.

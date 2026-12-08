@@ -953,3 +953,14 @@ test('handleMessage reports progress steps (routing, writing, checking details)'
   const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'more', sessionId: 's-prog2' }, { onProgress: () => { throw new Error('x'); } });
   assert.equal(r.intent, 'capture');
 });
+
+test('answers list the not-loaded documents with their section headings', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const f = storage.createDoc(p.id, { title: 'Features', content: '# Features\n\n## Exports\n\nPDF.\n' });
+  storage.createDoc(p.id, { title: 'Business', content: '# Business\n\n## Pricing\n\n12 euros.\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [{ docId: f.id }], sectionHints: [] }, answer: { reply: 'ok' } });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'what about exports?', sessionId: 's-oth', projectId: p.id });
+  const a = llm.calls.find((c) => c.kind === 'answer');
+  assert.match(a.user, /Other documents in this project \(not loaded\): Business \(sections: Pricing\)/);
+});

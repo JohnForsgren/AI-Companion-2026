@@ -18,7 +18,7 @@ const { seed } = require('./eval-router');
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'answers.json'), 'utf8'));
 
 function scoreAnswer(c, text) {
-  const t = String(text);
+  const t = String(text).replace(/[\u2018\u2019]/g, "'"); // curly apostrophes: "can’t" = "can't"
   const problems = [];
   for (const fact of c.mustContain || []) if (!fact.split('|').some((a) => t.toLowerCase().includes(a.toLowerCase()))) problems.push(`missing "${fact}"`);
   if (c.mustContainAny && !c.mustContainAny.some((a) => t.toLowerCase().includes(a.toLowerCase()))) problems.push(`none of ${JSON.stringify(c.mustContainAny)}`);
