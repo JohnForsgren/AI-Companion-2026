@@ -1506,6 +1506,34 @@ function applyPhoneScreenDefault() {
   $('screen').classList.toggle('hidden', Boolean(hide));
 }
 
+// Launched from a home-screen shortcut (long-press the app icon: "Record" / "Type a note") or from
+// another app's Share menu (Web Share Target: GET /?title=…&text=…&url=…; the spec replaces the action's
+// query, so a share is recognised by these parameters). A share only fills the
+// text box (sending stays explicit, so the user can pick the project first); "Record" starts recording
+// right away, as a tap would (tap again to pause, Done to send).
+function handleLaunchAction(qp) {
+  const action = qp.get('action');
+  const isShare = ['title', 'text', 'url'].some((k) => qp.has(k));
+  const shared = isShare ? [qp.get('title'), qp.get('text'), qp.get('url')].map((x) => String(x || '').trim()).filter(Boolean) : [];
+  if (!action && !isShare) return;
+  history.replaceState(null, '', '/'); // a reload must not record or paste again
+  if (shared.length) {
+    // Some apps put the link inside the text as well: don't paste it twice.
+    const parts = shared.filter((x, i) => !shared.some((y, j) => j !== i && y !== x && y.includes(x)));
+    const t = $('textInput');
+    t.value = (t.value ? `${t.value}\n\n` : '') + [...new Set(parts)].join('\n');
+    autoGrow();
+    t.focus();
+    banner('Shared text is in the message box. Pick the project if needed, then Send.', 'info');
+  } else if (isShare) {
+    banner('Nothing to add from that share (only text and links can be shared here).', 'warn');
+  } else if (action === 'record') {
+    startRecording();
+  } else if (action === 'type') {
+    $('textInput').focus();
+  }
+}
+
 async function init(first = true) {
   try {
     const h = await api('/api/health');
@@ -1521,6 +1549,7 @@ async function init(first = true) {
     } else banner(qp.get('drive') === 'connected' ? 'Google Drive connected.' : '');
     await loadProjects();
     if (first) { checkUnsentRecordings(); offerUnsentTexts(); updateQueueStatus(); applyPhoneScreenDefault(); }
+    if (first) handleLaunchAction(qp);
     state.initDone = true;
     // Items queued in an earlier offline session (the app was closed meanwhile) go out now.
     if (first) setTimeout(flushOutbox, 0);

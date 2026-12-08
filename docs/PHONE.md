@@ -16,6 +16,8 @@ Phones only allow the microphone on **HTTPS** pages. The least-effort free optio
 `--bg` keeps it running across reboots. To stop sharing: `tailscale serve --https=443 off`. Status: `tailscale serve status`.
 
 ## Good to know
+- **Shortcuts (Android, after "Install app" / "Add to Home screen"):** long-press the app icon → **Record** starts recording at once (tap the mic to pause, Done to send), **Type a note** opens the message box.
+- **Share into the app:** in any app (browser, notes, mail) choose Share → **Companion**: the shared title, text and link land in the message box, not sent yet, so you can pick the project or add a sentence first.
 - The **PC must be on and the app running** for the phone to reach it. If the laptop sleeps, the phone gets "can't connect". (Always-on means cloud hosting; ROADMAP M4.)
 - To start the app automatically at login: Windows+R → `shell:startup` → put a shortcut to `scripts\windows\Start AI Companion.cmd` in that folder.
 - **Google Drive:** connect Drive once **from the PC** (the sign-in redirect goes to `localhost`). After that, the phone uses the same connection.
