@@ -649,7 +649,9 @@ test('answers get a second look: related sections from documents the router did 
   const storage = tmpStorage();
   const p = storage.createProject({ name: 'Saga' });
   const chars = storage.createDoc(p.id, { title: 'Characters', content: '# Characters\n\n## Jessica\n\n- Brave\n' });
-  storage.createDoc(p.id, { title: 'World', content: '# World\n\n## Salt economy\n\n- Bridges charge tolls paid in salt\n' });
+  // Too big to be read whole (small projects are; see 'a small project is read whole'), so only the
+  // keyword second look brings the matching section in.
+  storage.createDoc(p.id, { title: 'World', content: `# World\n\n## Salt economy\n\n- Bridges charge tolls paid in salt\n\n## Long history\n\n${'old kings ruled here. '.repeat(1200)}\n` });
   const llm = mockLLM({
     router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [{ docId: chars.id }] },
     answer: (user) => {
@@ -958,9 +960,21 @@ test('answers list the not-loaded documents with their section headings', async 
   const storage = tmpStorage();
   const p = storage.createProject({ name: 'DesignJoy' });
   const f = storage.createDoc(p.id, { title: 'Features', content: '# Features\n\n## Exports\n\nPDF.\n' });
-  storage.createDoc(p.id, { title: 'Business', content: '# Business\n\n## Pricing\n\n12 euros.\n' });
+  storage.createDoc(p.id, { title: 'Business', content: `# Business\n\n## Pricing\n\n12 euros.\n\n## Notes\n\n${'long notes here. '.repeat(1500)}\n` });
   const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [{ docId: f.id }], sectionHints: [] }, answer: { reply: 'ok' } });
   await createAgent({ storage, llm, config }).handleMessage({ text: 'what about exports?', sessionId: 's-oth', projectId: p.id });
   const a = llm.calls.find((c) => c.kind === 'answer');
-  assert.match(a.user, /Other documents in this project \(not loaded\): Business \(sections: Pricing\)/);
+  assert.match(a.user, /Other documents in this project \(not loaded\): Business \(sections: Pricing; Notes\)/);
+});
+
+test('a small project is read whole for answers (the router may have picked the wrong document)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const f = storage.createDoc(p.id, { title: 'Features', content: '# Features\n\n## Exports\n\nPDF.\n' });
+  storage.createDoc(p.id, { title: 'Business', content: '# Business\n\n## Pricing\n\n12 euros a month.\n' });
+  const llm = mockLLM({ router: { project: { action: 'use', id: p.id }, intent: 'question', targets: [{ docId: f.id }], sectionHints: [] }, answer: { reply: 'ok' } });
+  await createAgent({ storage, llm, config }).handleMessage({ text: 'what did I decide about pricing?', sessionId: 's-whole', projectId: p.id });
+  const a = llm.calls.find((c) => c.kind === 'answer');
+  assert.match(a.user, /=== Features ===[\s\S]*=== Business ===\n# Business\n\n## Pricing\n\n12 euros a month\./);
+  assert.match(a.user, /Other documents in this project \(not loaded\): none/);
 });

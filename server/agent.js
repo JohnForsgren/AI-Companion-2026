@@ -307,6 +307,18 @@ function createAgent({ storage, llm, config }) {
         const { meta, content } = await storage.getDoc(project.id, id);
         parts.push(`=== ${meta.title} ===\n${contextView(content, perDoc, decision.sectionHints || []).text}`);
       }
+      // A small project is read whole: answers are read-only, so the only cost of more context is tokens,
+      // and a router that picked the wrong document no longer leads to "that's not in your notes".
+      let used = parts.reduce((n, x) => n + x.length, 0);
+      if (project.docs.length <= 12) {
+        for (const d of project.docs.filter((x) => !ids.includes(x.id))) {
+          const { meta, content } = await storage.getDoc(project.id, d.id);
+          if (used + content.length > Math.floor(maxChars / 2)) continue;
+          parts.push(`=== ${meta.title} ===\n${content}`);
+          used += content.length;
+          ids.push(d.id);
+        }
+      }
       docsBlock = parts.join('\n\n');
       // Second look: sections elsewhere in the project that share key terms with the question, in case
       // the router picked the wrong document (big projects can't be loaded whole).
