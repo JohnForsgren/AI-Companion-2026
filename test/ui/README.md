@@ -13,6 +13,7 @@ Not part of `npm test`. Run them where Python Playwright + Chromium exist (the c
     python3 test/ui/editor_conflict_check.py   # open edit survives a reply; stale save refused (409), text kept
     python3 test/ui/lost_response_check.py     # response lost after the server processed it: resend is deduplicated
     python3 test/ui/outbox_context_check.py    # queued message keeps its context (meeting mode, project)
+    python3 test/ui/concurrent_send_check.py   # message made while another is processing waits its turn; double mic press = one recorder
     python3 test/ui/phone_layout_check.py      # phone: page fits the screen, mic stays at the bottom, newest reply visible (+ desktop)
 
 `recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).

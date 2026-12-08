@@ -337,29 +337,14 @@ function showTab(name) {
 }
 
 // ---------- Card view (prioritise list items) ----------
-// Same rule as server/markdown.js fenceMask: only closed fences count; ```x``` on one line is inline code.
-function fenceMask(lines) {
-  const mask = new Array(lines.length).fill(false);
-  let open = null;
-  for (let i = 0; i < lines.length; i++) {
-    if (!open) {
-      const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(lines[i]);
-      if (m && !(m[1][0] === '`' && m[2].includes('`'))) open = { ch: m[1][0], len: m[1].length, start: i };
-      continue;
-    }
-    const c = /^ {0,3}(`{3,}|~{3,})\s*$/.exec(lines[i]);
-    if (c && c[1][0] === open.ch && c[1].length >= open.len) { mask.fill(true, open.start, i + 1); open = null; }
-  }
-  return mask;
-}
 let cardsMode = false;
 function clientListItems(md) {
   const groups = [];
   let cur = null;
-  const lines = String(md).split('\n');
-  const fence = fenceMask(lines);
-  for (const [i, line] of lines.entries()) {
-    if (fence[i]) continue;
+  let fence = false;
+  for (const line of String(md).split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    if (fence) continue;
     if (/^##\s+/.test(line)) { cur = { section: line.replace(/^##\s+/, '').trim(), items: [] }; groups.push(cur); continue; }
     const m = /^\s*[-*]\s+(\S.*)$/.exec(line);
     if (m && cur) {
