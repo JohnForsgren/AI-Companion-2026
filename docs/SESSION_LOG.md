@@ -73,3 +73,6 @@
 - Faster replies: parallel compile across docs + reply written during the compile (10.4 s → ~7 s). Live progress line in the pending bubble (`/api/progress/:id`).
 - Spoken replies: "›" no longer read as "greater than".
 - Later: answers read small projects whole; spend estimate in Settings (server/usage.js). Tests: npm test 259/259; browser checks progress, usage, flow, queue_status, lost_response, concurrent_send, phone_layout pass. OpenAI spend ≈ $0.6.
+
+## 2026-12-09 19:22–20:30 (owner-started chat session)
+Diagnosed the missed 07:31/17:31 runs (laptop restart → task suspended as device_absent). Built: speculative compile (~2.5 s faster with a doc open), meeting continuation across recordings, partial-section move, opt-in Fast tier, correction-aware detail check, per-step timings, measure-latency script. Live-tested check_unsure, cross-project move, meeting merge. Tests 283/283; compile eval 13/13 (after 2 fixture fixes), router 22/22. OpenAI ≈ $0.35. A scheduled run worked in parallel from 19:39.

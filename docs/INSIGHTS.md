@@ -109,3 +109,9 @@ Same evals, `OPENAI_CHAT_MODEL=gpt-6-luna` (≈ $0.05/$0.25 per M tokens, ~10× 
 - Latency: ~4–5 s per message vs ~7 s with terra (router ~2–2.7 s either way; luna compile ~2 s).
 - **Cost perspective:** with terra a whole hour of talking costs roughly $0.1–0.3 in chat tokens; transcription alone is ~$0.36/hour (gpt-transcribe ≈ $0.006/min). So the chat model is not the main cost; luna would save cents per hour at some loss of compile fidelity.
 - Suggested split (not applied, owner to decide): `OPENAI_ROUTER_MODEL=gpt-6-luna` (fast, 22/22) and keep compile on terra. **For agent testing**, routine eval rounds can run on luna (`OPENAI_CHAT_MODEL=gpt-6-luna node scripts/eval-compile.js`) and only the final check on the default model.
+
+## Latency work (2026-12-09)
+- **Speculative compile** is safe because the speculative result is used only when the compile prompt would have been identical: same project, same single target, single-part message, doc ≤ MAX_DOC_CHARS_IN_CONTEXT (so section hints don't matter), and the doc content unchanged at apply time. Everything else = discarded + normal path. Questions (text ends with "?") and meetings don't speculate.
+- **Corrections were slow** because the detail guard saw the old number ("500") missing and made a REPAIR call. Now skipped when the value was in the doc before this compile AND the sentence has a correction cue. JS `\b` doesn't treat å/ä/ö as letters: use `(?<![\p{L}\p{N}])…(?![\p{L}\p{N}])` with the `u` flag.
+- **Fast tier:** `service_tier: "fast"` (or "priority") is accepted by gpt-6.1-terra on chat completions; the response reports `service_tier: "fast"`. ~30–40 % lower latency on a busy evening.
+- terra used a few reasoning tokens tonight (20–40) where it used 0 on 12-08; `reasoning_effort: none` wasn't faster.

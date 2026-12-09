@@ -50,3 +50,8 @@ Answer:
 Same tests: luna routes and answers as well as terra (22/22, 8/8), is faster (~4–5 s vs ~7 s per message) and ~10× cheaper, but compiles slightly less faithfully (11/13 vs 13/13: kept a corrected number, dropped one remark). Chat tokens cost roughly $0.1–0.3 per hour of talking on terra; transcription is ~$0.36/hour either way. Details: docs/INSIGHTS.md "Light model vs default".
 Options: (a) keep terra everywhere, (b) luna for routing only (`OPENAI_ROUTER_MODEL=gpt-6-luna`), (c) luna everywhere. Until you answer, the app stays on terra and agents use luna for routine test rounds.
 Answer:
+
+## Q8: OpenAI Fast mode for quicker replies? (measured 2026-12-09)
+`OPENAI_SERVICE_TIER=fast` in .env makes the router/compile/answer calls use OpenAI's Fast mode (formerly "priority processing"). On a busy evening: router ~4.5 s instead of ~7.8 s, compile ~5.2 s instead of ~7.1 s. Those tokens are billed at a premium (OpenAI doesn't list one multiplier; the spend estimate in Settings assumes 2×). With terra that is roughly $0.2–0.6 per hour of talking instead of $0.1–0.3. Transcription isn't affected.
+Options: (a) leave it off (default), (b) turn it on, (c) turn it on together with Q7 (b): luna for routing.
+Answer:

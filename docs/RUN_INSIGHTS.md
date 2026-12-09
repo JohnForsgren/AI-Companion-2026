@@ -39,6 +39,9 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 | 2026-12-08 17:31 | Regular run (1-folder task) | **Worked 17:31–~19:00.** Folder not mounted at start again; one device_request_folder_access granted immediately. Existing clone pulled. ~17 pushed commits (Realtime TTS migration, Word export, richer doc view + tick, PWA shortcuts/share target, 4 subagent reviews with 17 fixes). 221/221 tests. ChatJoy folder never requested. |
 | 2026-12-08 22:31 | Regular run (1-folder task), first with the real OpenAI key | **Worked 22:31–~23:45.** Folder not mounted at start; one device_request_folder_access granted immediately. Fresh clone. ~16 pushed commits: real-key verification (all models OK), evals live (compile 13/13, router 22/22, answers 8/8), e2e voice script, 3 real bugs found by live runs and fixed, ~30 % faster replies, progress line, spend estimate in Settings. **OpenAI spend ≈ $0.6** (estimate from token counts). |
 
+| 2026-12-09 07:31 | Regular run | **No work.** The laptop had restarted (owner: probably hardware) and couldn't be reached; the scheduler suspended the task (`device_absent`). |
+| 2026-12-09 17:31 | Regular run | **Never fired** (task still suspended). |
+| 2026-12-09 19:22 | Owner-started chat session | **Worked ~19:22–20:30.** Folder granted immediately. Speculative compile, meeting continuation, partial move, Fast-tier option, correction-aware detail check; 3 untested flows live-tested. 5 commits. **OpenAI ≈ $0.35.** The scheduled task was re-enabled ~19:38 and ran in parallel (one merge conflict, resolved). |
 ### Insights (2026-12-08 12:31 run)
 - The 1-folder task works: the deploy key in the AI Companion folder is enough for git; nothing from the ChatJoy folder is needed. `schedule-status.py` now builds the page from the scheduled task's grid (31 2,7,12,17,22 Berlin) and checks commits in each run's window, so worked/empty runs show up on SCHEDULE.html without the Claude Wake data.
 - Heavy subagent use (6 parallel-ish reviews) fits comfortably in one run window; the forced sleep at +90 min, not usage, ended this run.
@@ -50,3 +53,7 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 ### Insights (2026-12-08 22:31 run)
 - With a real key, live evals found real bugs mocks never could (near-miss doc ids, symbols read aloud, unsure vs tentative). A whole eval round costs cents; TTS-generated audio is the slow part.
 - Background jobs in device_bash die when the call returns; run long jobs in the foreground in <180 s chunks (parallel `& … wait`).
+
+### Insights (2026-12-09)
+- A missed run after a PC restart leaves the task **suspended (`device_absent`)**, not just skipped: later runs don't fire until it's turned back on. Turning it back on fires a run right away, which can overlap with a session that's already working: two agents, one repo. `git pull --rebase` before every commit kept that safe (one conflict, resolved).
+- OpenAI latency varies ~2× between nights for the same calls; compare timings only within one run (alternate A/B).
