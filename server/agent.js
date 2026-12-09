@@ -991,6 +991,10 @@ ${recentTurnsText(conv, 4)}
 USER MESSAGE:
 ${text}`,
       }).catch(() => null);
+      // A question asked along with new content ("what's the pricing again? and there will also be a yearly
+      // plan…") is answered from the documents while they are compiled (no extra wait), then put first.
+      const asks = typeof decision.alsoAsks === 'string' ? decision.alsoAsks.trim() : '';
+      const asked = asks ? answer(project, { ...decision, targets: (decision.targets || []).filter((t) => t.docId) }, `${asks}\n(The rest of this message is being added to the documents right now. Answer only this question, briefly, from what is already there; don't comment on the new content or on whether it is in the documents yet.)`, conv, 'question').catch(() => null) : null;
       const also = await resolveAlso(decision, project);
       if (also.length) await captureMulti(project, decision, also, text, conv, docId, result, step);
       else await captureInto(project, decision, text, conv, docId, result, step, spec);
@@ -999,7 +1003,7 @@ ${text}`,
       const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
       if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
         const where = [...new Set(result.edits.map((e) => `${e.projectName ? `${e.projectName} › ` : ''}${e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle}`))].slice(0, 4).join(', ');
-        const remark = typeof quick.remark === 'string' ? quick.remark.trim() : '';
+        const remark = asks ? '' : typeof quick.remark === 'string' ? quick.remark.trim() : '';
         result.reply = `${quick.addedTo.trim().replace(/[:.]$/, '')} ${where}.${remark ? ` ${remark}` : ''}`;
       } else {
         try {
@@ -1013,6 +1017,12 @@ ${text}`,
       } catch (e) {
         result.reply = result.edits.length ? `Saved to ${[...new Set(result.edits.map((x) => x.docTitle))].join(', ')}.` : 'Saved your message to the transcript.';
         }
+      }
+      const a = asked ? await asked : null;
+      if (a && String(a.reply || '').trim()) {
+        result.reply = `${String(a.reply).trim()} ${result.reply}`.trim();
+        if (a.display && !result.display) result.display = a.display;
+        result.answeredAlso = true;
       }
     } else {
       const lookIn = (decision.targets || []).map((t) => t.docId && project && (project.docs.find((d) => d.id === t.docId) || {}).title).filter(Boolean);

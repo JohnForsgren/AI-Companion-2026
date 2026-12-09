@@ -213,3 +213,34 @@ test('correction cue: English and Swedish, whole words only (å/ä/ö included)'
   for (const t of ['Ändra budgeten till 400', 'vi tar 400 istället för 500', 'det är inte 500', 'Actually 400', 'make that 400']) assert.ok(CORRECTION_CUE.test(t), t);
   for (const t of ['The budget is 500', 'Notable 500 guests', 'vi kör enligt plan', 'Anna confirmed 500']) assert.ok(!CORRECTION_CUE.test(t), t);
 });
+
+test('capture + a question in the same message: the question is answered from the documents (in parallel), the content compiled', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const d = storage.createDoc(p.id, { title: 'Overview', content: '# Overview\n\n## Pricing\n\n- 12 euros a month\n' });
+  let answerSawDocs = false;
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }], sectionHints: ['Pricing'], alsoAsks: "What's the pricing again?" },
+    compile: { edits: [{ op: 'append', heading: 'Pricing', content: '- A yearly plan too' }], docSummary: 'O', notes: '' },
+    ackEarly: { addedTo: 'Added to', remark: 'Should the yearly plan have a discount?' },
+    answer: (u) => { answerSawDocs = /12 euros a month/.test(u) && /What.s the pricing again\?\n\(The rest of this message is being added/.test(u); return { reply: 'It is 12 euros a month.', display: null }; },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: "What's the pricing again? And there will also be a yearly plan.", sessionId: 's', projectId: p.id, docId: d.id });
+  assert.ok(answerSawDocs);
+  assert.equal(r.reply, 'It is 12 euros a month. Added to Overview › Pricing.');
+  assert.match(storage.getDoc(p.id, d.id).content, /yearly plan/);
+});
+
+test('capture + question: a failing answer call still leaves the normal confirmation', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const d = storage.createDoc(p.id, { title: 'Overview', content: '# Overview\n\n## Pricing\n\n- 12 euros\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }], sectionHints: [], alsoAsks: 'price?' },
+    compile: { edits: [{ op: 'append', heading: 'Pricing', content: '- yearly' }], docSummary: 'O', notes: '' },
+    ackEarly: { addedTo: 'Added to', remark: '' },
+    answer: new Error('down'),
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'price? and a yearly plan', sessionId: 's', projectId: p.id, docId: d.id });
+  assert.equal(r.reply, 'Added to Overview › Pricing.');
+});

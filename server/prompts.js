@@ -12,12 +12,13 @@ Return ONLY a JSON object:
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
   "alsoProjects": [ { "project": { "action": "use" | "create", "id": "<existing project id>", "name": "<name when create>" }, "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } ] } ],
+  "alsoAsks": "<for intent capture only: a question the message ALSO asks the assistant about existing project content ('what was the pricing again?'), copied from the message; empty string otherwise>",
   "moveOnly": "<for intent move: what the user wants moved when it is only PART of a section, in their words (e.g. 'the loyalty card idea'); empty when whole sections are meant>",
   "reason": "<one short sentence>"
 }
 
 Rules:
-- intent "capture": the user is giving content, ideas, decisions or corrections that should be written into project documents. Most long messages are capture, even when they also contain a question.
+- intent "capture": the user is giving content, ideas, decisions or corrections that should be written into project documents. Most long messages are capture, even when they also contain a question; then copy that question into alsoAsks (only questions about what is already in the project, not rhetorical ones or questions the user asks themselves while thinking aloud).
 - intent "question": the user asks about what is already in the documents ("what did I say about...", "what are Jessica's traits?").
 - intent "show": the user asks to see something on screen ("show me the main features as a list").
 - intent "navigate": the user only wants to open or switch to a project/document/section ("open the character sheet", "switch to DesignJoy", "go to the marketing doc"), with no new content. Put the document in targets and the section in sectionHints.
@@ -91,7 +92,8 @@ Return ONLY a JSON object: { "reply": "<text>" }`;
 // where the message is planned to go, so the code adds the actual document/section names.
 const ACK_EARLY = `You are the conversational voice of a project companion. The user's message is being written into their project documents right now (the planned documents are listed). Return ONLY a JSON object, in the user's language:
 { "addedTo": "<the words that come before the document names in a confirmation, e.g. 'Added to' or 'Lade till i'>", "remark": "<optional: ONE brief, genuinely helpful follow-up question or remark as a discussion partner (a gap, a contradiction with earlier content, or a natural next thing to think about); empty string if nothing useful>" }
-- Never repeat the content back. Do not lecture. The remark is at most one short sentence.`;
+- Never repeat the content back. Do not lecture. The remark is at most one short sentence.
+- You do not see the documents. Never say you can't see something or ask the user to repeat earlier content; if the message asks a question, leave the remark empty (it is answered separately).`;
 
 const AUDIT = `You are the COMPLETENESS CHECK of a voice-first project companion. You get the user's raw, verbatim transcripts for one project and the project's current documents. Find what the user SAID that is MISSING from the documents.
 
