@@ -325,9 +325,13 @@ function createAgent({ storage, llm, config }) {
     let md = fresh;
     const applied = [];
     for (let e of Array.isArray(result.edits) ? result.edits : []) {
-      if (!e || !String(e.content || '').trim()) continue;
+      // Empty content is skipped, except a replace with allowShrink: the user scrapped all of that section.
+      const scrapSection = e && e.op === 'replace' && e.allowShrink === true && !String(e.content || '').trim();
+      if (!e || (!String(e.content || '').trim() && !scrapSection)) continue;
+      if (scrapSection && before && sectionBody(before, e.heading) !== sectionBody(after, e.heading)) continue; // changed elsewhere meanwhile: keep it
       if (before && e.op === 'replace' && sectionBody(before, e.heading) !== sectionBody(after, e.heading)) e = { ...e, op: 'append' };
       const r = applyEdit(md, e);
+      if (r.applied.op === 'none') continue;
       md = r.markdown;
       applied.push({ docId, docTitle: meta.title, ...r.applied });
     }

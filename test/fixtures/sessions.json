@@ -608,6 +608,271 @@
       "end": {
         "projects": 1
       }
+    },
+    {
+      "name": "long-story-growth",
+      "steps": [
+        {
+          "say": "I'm writing a fantasy novel called The Salt Road. It follows Mira, a salt merchant's daughter, travelling from the coast city of Vell to the mountain monastery of Karth.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "mira",
+            "vell",
+            "karth"
+          ]
+        },
+        {
+          "say": "Mira is seventeen, left-handed, and she's terrible at lying. Her father Oren is sick, which is why she has to make the trip.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "seventeen|17",
+            "left-handed",
+            "oren"
+          ]
+        },
+        {
+          "say": "The world has a rule: salt is magic. Whoever carries salt can't be harmed by the river spirits, so salt is worth more than gold.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "river spirits",
+            "gold"
+          ]
+        },
+        {
+          "say": "Chapter one: Mira leaves Vell at dawn, with twelve sacks of salt on two mules. Her little brother Pell tries to follow her and she sends him home.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "twelve|12",
+            "pell",
+            "mules"
+          ]
+        },
+        {
+          "say": "A second character: Tamsin, a disgraced monk from Karth who joins Mira on the road. She's forty, sarcastic, and she secretly wants the salt for herself.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "tamsin",
+            "forty|40",
+            "sarcastic"
+          ]
+        },
+        {
+          "say": "Chapter two: they cross the Grey Marsh. A river spirit takes one of the mules, so now they have only six sacks left.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "grey marsh",
+            "six|6"
+          ]
+        },
+        {
+          "say": "Wait, correction: in chapter one it's ten sacks, not twelve.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "ten|10"
+          ],
+          "docsLack": [
+            "twelve sacks|12 sacks"
+          ]
+        },
+        {
+          "say": "Worldbuilding: the river spirits are called the Hollow. They look like children made of water and they can only speak in questions.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "hollow",
+            "questions"
+          ]
+        },
+        {
+          "say": "Maybe the Hollow are actually the ghosts of drowned salt workers, I'm not sure about that yet.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "drowned",
+            "tentative"
+          ]
+        },
+        {
+          "say": "Chapter three idea: Tamsin betrays Mira at the bridge of Ost and steals two sacks.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "ost",
+            "betray"
+          ]
+        },
+        {
+          "say": "Mira's main flaw is pride. She never asks for help, and that's what the whole arc is about: learning to ask.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "pride",
+            "asks? for help"
+          ]
+        },
+        {
+          "say": "Oren, the father, used to be a smuggler. Mira doesn't know that yet, it's revealed at the monastery.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "smuggler",
+            "monastery"
+          ]
+        },
+        {
+          "say": "Theme of the book: what we owe our families versus what we owe ourselves.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "owe"
+          ]
+        },
+        {
+          "say": "Chapter four: at Karth, the abbess, Mother Ilse, tells Mira the salt is worthless up here, because there are no rivers in the mountains.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "ilse",
+            "worthless"
+          ]
+        },
+        {
+          "say": "Pell, the brother, is nine. I forgot to say that.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "nine|9"
+          ]
+        },
+        {
+          "say": "Scrap the betrayal at the bridge of Ost. Tamsin stays loyal, but she lies about why she left Karth.",
+          "intent": [
+            "capture"
+          ],
+          "project": "salt road",
+          "docsHave": [
+            "loyal",
+            "lies about why"
+          ],
+          "docsLack": [
+            "betrays Mira|steals two sacks"
+          ]
+        },
+        {
+          "say": "What do we know about Tamsin?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "salt road",
+          "replyHas": [
+            "forty|40",
+            "loyal",
+            "lie"
+          ]
+        },
+        {
+          "say": "How many sacks does Mira start with and how many are left after the marsh?",
+          "intent": [
+            "question"
+          ],
+          "project": "salt road",
+          "replyHas": [
+            "ten|10",
+            "six|6"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
+    },
+    {
+      "name": "abandon-elsewhere",
+      "steps": [
+        {
+          "say": "Fantasy novel, The Salt Road. Characters: Mira, seventeen, a salt merchant's daughter. Tamsin, a disgraced monk from Karth, forty and sarcastic, who joins Mira on the road.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "tamsin",
+            "mira"
+          ]
+        },
+        {
+          "say": "Plot. Chapter one: Mira leaves Vell with ten sacks of salt. Chapter two: they cross the Grey Marsh and lose four sacks. Chapter three: Tamsin betrays Mira at the bridge of Ost and steals two sacks.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "bridge of ost",
+            "grey marsh"
+          ]
+        },
+        {
+          "say": "Tamsin secretly wants the salt for herself, but she also feels guilty about it.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "guilty"
+          ]
+        },
+        {
+          "say": "Scrap the betrayal at the bridge of Ost. Tamsin stays loyal, but she lies about why she left Karth.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "loyal",
+            "lies about why"
+          ],
+          "docsLack": [
+            "betrays Mira|steals two sacks"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
     }
   ]
 }

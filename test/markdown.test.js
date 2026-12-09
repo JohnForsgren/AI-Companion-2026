@@ -139,3 +139,13 @@ test('fenceMask marks only closed fences and reports an unclosed one', () => {
   assert.deepStrictEqual([...m], [false, true, true, true, false, false]);
   assert.deepStrictEqual(m.unclosed, { ch: '~', len: 3, start: 4 });
 });
+
+test('applyEdit: a replace with empty content and allowShrink removes the section; without allowShrink nothing changes', () => {
+  const { applyEdit } = require('../server/markdown');
+  const md = '# Story\n\n## Tamsin\n\nLoyal.\n\n## Chapter three\n\nTamsin betrays Mira at the bridge of Ost.\n\n## Chapter four\n\nKarth.\n';
+  const r = applyEdit(md, { op: 'replace', heading: 'Chapter three', content: '', allowShrink: true });
+  assert.equal(r.applied.op, 'remove');
+  assert.doesNotMatch(r.markdown, /betrays|Chapter three/);
+  assert.match(r.markdown, /## Tamsin\n\nLoyal\.\n\n## Chapter four\n\nKarth\./);
+  assert.equal(applyEdit(md, { op: 'replace', heading: 'No such', content: '', allowShrink: true }).applied.op, 'none');
+});

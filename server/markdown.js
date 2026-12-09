@@ -127,6 +127,16 @@ function applyEdit(markdown, edit) {
     }
   }
 
+  // The user scrapped everything a section said ("scrap the betrayal at the bridge"): a replace with
+  // nothing left and allowShrink removes the section (History/undo keep it). Without allowShrink an empty
+  // replace is never applied (see the shrink guard above and the callers' empty-content check).
+  if (op === 'replace' && !content && edit.allowShrink === true) {
+    if (idx === -1) return { markdown, applied: { op: 'none', heading } };
+    const removed = doc.sections[idx].heading;
+    doc.sections.splice(idx, 1);
+    return { markdown: serializeDoc(doc), applied: { op: 'remove', heading: removed } };
+  }
+
   if (idx === -1) {
     const section = { heading, body: content };
     const afterIdx = edit.after ? findSection(doc, String(edit.after).replace(/[\r\n]+/g, ' ')) : -1;
