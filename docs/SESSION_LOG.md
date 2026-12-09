@@ -82,4 +82,5 @@ Diagnosed the missed 07:31/17:31 runs (laptop restart → task suspended as devi
 - Fixed from live sessions: errands → Inbox; meetings routed; two-project messages (`alsoProjects`); scrapped ideas removed from other sections (empty replace + allowShrink).
 - New: undo by voice (intent `undo`), browser check voice_undo_check.py.
 - Fresh-subagent review: 2 undo bugs fixed (test/review_run3.test.js).
-- Tests: npm test all green (~300); live compile 13/13, router 29/29, sessions 9/9. OpenAI ≈ $0.85.
+- Later: split a document by voice (intent `split`, verbatim section moves) + split tip; undo marks the undone message; second review (3 fixes, test/review_run4.test.js).
+- Tests: npm test 311/311; live compile 13/13, router 31/31, sessions 10/10. OpenAI ≈ $0.95.
