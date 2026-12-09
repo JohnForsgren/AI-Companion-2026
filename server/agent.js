@@ -412,7 +412,7 @@ function createAgent({ storage, llm, config }) {
     }
   }
 
-  async function guardDetailsUnsafe(project, touched, partText, result, { section = null, max = 40, extraText = '', extraNames = [] } = {}) {
+  async function guardDetailsUnsafe(project, touched, partText, result, { section = null, max = 40, extraText = '', extraNames = [], noRepair = false } = {}) {
     // Project and document names are how the user points somewhere ("for the DesignJoy app…", "on the
     // Character sheet…"), not content; they needn't appear in the body and must not trigger a repair.
     const routingWords = new Set(
@@ -441,7 +441,9 @@ function createAgent({ storage, llm, config }) {
     if (!missing.length) return;
     const target = (touched.find((t) => t.edited) || touched[0]).docId;
     let leftOut = [];
-    try {
+    // noRepair (a message for several projects): a repair could only write into this project, maybe the
+    // wrong one, so the missing details are only shown under the reply for the user to place.
+    if (!noRepair) try {
       leftOut = await withLock(`${project.id}/${target}`, async () => {
         const { meta, content } = await storage.getDoc(project.id, target);
         const view = contextView(content, maxChars, []);
@@ -584,7 +586,7 @@ function createAgent({ storage, llm, config }) {
       let extraText = '';
       for (const r of runs.slice(1)) if (r) for (const x of r.touched) extraText += `${(await storage.getDoc(r.project.id, x.docId)).content}\n`;
       step('Checking names and numbers…');
-      await guardDetails(main.project, main.touched, text, result, { extraText, extraNames: also.map((a) => a.project.name) });
+      await guardDetails(main.project, main.touched, text, result, { extraText, extraNames: also.map((a) => a.project.name), noRepair: true });
     }
   }
 

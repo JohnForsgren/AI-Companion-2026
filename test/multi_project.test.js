@@ -82,3 +82,11 @@ test('alsoProjects can create a new project (by name) for the other half', async
   assert.equal(storage.getProject(pod.id).docs[0].title, 'Episodes');
   assert.deepEqual(r.alsoProjects.map((x) => x.projectName), ['Podcast']);
 });
+
+test('a detail missing from every project after a two-project message is shown, never repaired into the main project', async () => {
+  const { storage, nov, novDoc, seen, agent } = setup((d, dd) => ({ alsoProjects: [{ project: { action: 'use', id: d.id }, targets: [{ docId: dd.id }] }] }));
+  const r = await agent.handleMessage({ text: `${MSG} The launch is on 14 March.`, sessionId: 's5', projectId: nov.id });
+  assert.ok((r.possiblyMissing || []).some((m) => /14/.test(m.detail)), 'shown under the reply');
+  assert.doesNotMatch(storage.getDoc(nov.id, novDoc.id).content, /14 March/);
+  assert.equal(seen.repair, 0, 'no repair call');
+});
