@@ -434,14 +434,14 @@
                 "1080"
               ],
               "lack": [
-                "garage"
+                "garage|verkstad"
               ]
             },
             {
               "project": "nattskift",
               "have": [
                 "tom",
-                "garage"
+                "garage|verkstad"
               ],
               "lack": [
                 "1080"
