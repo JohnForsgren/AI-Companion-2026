@@ -176,3 +176,40 @@ test('speculation: a project with a single document needs no open document', asy
   assert.equal(r.speculative, 'used');
   assert.equal(llm.calls.filter((c) => c.kind === 'compile').length, 1);
 });
+
+test('detail check: a corrected value that the compile replaced is not a missing detail (no repair call)', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const d = storage.createDoc(p.id, { title: 'Marketing', content: '# Marketing\n\n## Budget\n\n- Ads: around 500 euros a month.\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }], sectionHints: [] },
+    compile: { edits: [{ op: 'replace', heading: 'Budget', content: '- Ads: around 400 euros a month.', allowShrink: true }], docSummary: 'M', notes: '' },
+    ackEarly: { addedTo: 'Updated' },
+    repair: { edits: [], leftOut: [] },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'Actually make that 400 euros, not 500.', sessionId: 's', projectId: p.id, docId: d.id });
+  assert.ok(!llm.calls.some((c) => c.kind === 'repair'), 'no repair call for the replaced old value');
+  assert.equal(r.possiblyMissing, undefined);
+  assert.match(storage.getDoc(p.id, d.id).content, /400 euros/);
+});
+
+test('detail check: a value that was in the doc and got lost WITHOUT a correction cue is still repaired/flagged', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'DesignJoy' });
+  const d = storage.createDoc(p.id, { title: 'Marketing', content: '# Marketing\n\n## Budget\n\n- Ads: around 500 euros a month.\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }], sectionHints: [] },
+    compile: { edits: [{ op: 'replace', heading: 'Budget', content: '- Ads budget set.', allowShrink: true }], docSummary: 'M', notes: '' },
+    ackEarly: { addedTo: 'Updated' },
+    repair: { edits: [], leftOut: [] },
+  });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'The ads budget is 500 euros, Anna confirmed it.', sessionId: 's', projectId: p.id, docId: d.id });
+  assert.ok(llm.calls.some((c) => c.kind === 'repair'));
+  assert.ok(r.possiblyMissing.some((m) => m.detail === '500'));
+});
+
+test('correction cue: English and Swedish, whole words only (å/ä/ö included)', () => {
+  const { CORRECTION_CUE } = require('../server/agent');
+  for (const t of ['Ändra budgeten till 400', 'vi tar 400 istället för 500', 'det är inte 500', 'Actually 400', 'make that 400']) assert.ok(CORRECTION_CUE.test(t), t);
+  for (const t of ['The budget is 500', 'Notable 500 guests', 'vi kör enligt plan', 'Anna confirmed 500']) assert.ok(!CORRECTION_CUE.test(t), t);
+});

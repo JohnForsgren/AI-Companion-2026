@@ -56,3 +56,12 @@ test('createOpenAI reports every call to onUsage (chat tokens, transcription, sp
   const bad = createOpenAI({ apiKey: 'sk', baseUrl: 'https://x', chatModel: 'gpt-6.1-terra' }, f, { onUsage: () => { throw new Error('x'); } });
   assert.deepEqual(await bad.chatJSON({ system: 's', user: 'u' }), {});
 });
+
+test('estimate: Fast-mode tokens ("<model> (fast)") cost 2x the base price unless PRICE_<MODEL>_FAST overrides', () => {
+  const { estimate } = require('../server/usage');
+  const base = estimate({ 'gpt-6.1-terra': { input: 1e6, output: 1e6 } });
+  const fast = estimate({ 'gpt-6.1-terra (fast)': { input: 1e6, output: 1e6 } });
+  assert.ok(base > 0);
+  assert.equal(fast, Math.round(base * 2 * 10000) / 10000);
+  assert.equal(estimate({ 'gpt-6.1-terra (fast)': { input: 1e6, output: 0 } }, { PRICE_GPT_6_1_TERRA_FAST: '3/9' }), 3);
+});

@@ -18,9 +18,20 @@ const TRANSCRIBE_PER_MINUTE = 0.006;
 const SPEECH_PER_MILLION_CHARS = 15;
 const SEARCH_PER_CALL = 0.01;
 
-const envKey = (model) => `PRICE_${String(model).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
+const envKey = (model) => `PRICE_${String(model).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')}`;
+
+// Fast mode (OPENAI_SERVICE_TIER=fast) is billed at a premium over standard rates; OpenAI doesn't publish one
+// multiplier for all models, so the estimate assumes 2× (errs high). PRICE_<MODEL>_FAST overrides it.
+const FAST_MULTIPLIER = 2;
 
 function priceFor(model, env = {}) {
+  const fast = / \(fast\)$/.exec(String(model));
+  if (fast) {
+    const o = env[envKey(model)];
+    const m = o && /^\s*([\d.]+)\s*\/\s*([\d.]+)\s*$/.exec(o);
+    if (m) return [Number(m[1]), Number(m[2])];
+    return priceFor(String(model).slice(0, fast.index), env).map((x) => x * FAST_MULTIPLIER);
+  }
   const o = env[envKey(model)];
   const m = o && /^\s*([\d.]+)\s*\/\s*([\d.]+)\s*$/.exec(o);
   if (m) return [Number(m[1]), Number(m[2])];

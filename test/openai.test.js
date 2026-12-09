@@ -181,3 +181,25 @@ test('speechText: path arrows become pauses, Markdown marks are not read aloud',
   assert.equal(speechText('## Heading\n`code`'), 'Heading\ncode');
   assert.equal(speechText('5 > 3'), '5 > 3');
 });
+
+test('OPENAI_SERVICE_TIER: sent with chat calls; a model that rejects it gets the call on the standard tier; fast usage logged apart', async () => {
+  const bodies = [];
+  const responses = [
+    { status: 400, body: { error: { message: "Unsupported value: 'service_tier' does not support 'fast' with this model.", type: 'invalid_request_error', param: 'service_tier' } } },
+    { status: 200, body: { model: 'gpt-6.1-terra', service_tier: 'default', usage: { prompt_tokens: 10, completion_tokens: 2 }, choices: [{ message: { content: '{"a":1}' } }] } },
+  ];
+  let i = 0;
+  const f = async (url, init) => { bodies.push(JSON.parse(init.body)); const r = responses[i++]; return new Response(JSON.stringify(r.body), { status: r.status }); };
+  const oa = createOpenAI({ ...cfg, serviceTier: 'fast' }, f);
+  assert.deepEqual(await oa.chatJSON({ system: 's', user: 'u' }), { a: 1 });
+  assert.equal(bodies[0].service_tier, 'fast');
+  assert.equal(bodies[1].service_tier, undefined);
+  assert.ok(bodies[1].response_format, 'JSON mode kept on the retry');
+  const f2 = async () => new Response(JSON.stringify({ model: 'gpt-6.1-terra', service_tier: 'fast', usage: { prompt_tokens: 7, completion_tokens: 1 }, choices: [{ message: { content: '{"b":2}' } }] }), { status: 200 });
+  const oa2 = createOpenAI({ ...cfg, serviceTier: 'fast' }, f2);
+  await oa2.chatJSON({ system: 's', user: 'u' });
+  assert.deepEqual(Object.keys(oa2.usage()), ['gpt-6.1-terra (fast)']);
+  const f3 = async (url, init) => { bodies.push(JSON.parse(init.body)); return new Response(JSON.stringify(ok.body), { status: 200 }); };
+  await createOpenAI(cfg, f3).chatJSON({ system: 's', user: 'u' });
+  assert.equal(bodies[bodies.length - 1].service_tier, undefined, 'standard tier by default');
+});

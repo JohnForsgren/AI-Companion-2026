@@ -3,7 +3,7 @@
 // a seeded project with a document open, once with SPECULATIVE_COMPILE on and once off. Prints the time
 // per message, whether the speculative compile was used, the edits and the token use of each mode.
 // Live only: needs OPENAI_API_KEY and ALLOW_AGENT_API_CALLS=true in .env (~$0.02–0.05 per run on terra).
-// Usage: node scripts/measure-latency.js [--rounds 1] [--only on|off]
+// Usage: node scripts/measure-latency.js [--rounds 1] [--only on|off] [--tier fast]
 
 const fs = require('fs');
 const os = require('os');
@@ -34,9 +34,9 @@ async function seed(storage) {
   return { p, docs };
 }
 
-async function runMode(on) {
+async function runMode(on, tier) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `aic-lat-${on ? 'on' : 'off'}-`));
-  const config = loadConfig({ DATA_DIR: dataDir, SPECULATIVE_COMPILE: on ? 'on' : 'off' });
+  const config = loadConfig({ DATA_DIR: dataDir, SPECULATIVE_COMPILE: on ? 'on' : 'off', ...(tier ? { OPENAI_SERVICE_TIER: tier } : {}) });
   const storage = new LocalStorage(config.dataDir);
   const llm = createOpenAI(config.openai);
   const agent = createAgent({ storage, llm, config });
@@ -46,7 +46,7 @@ async function runMode(on) {
   for (const m of MESSAGES) {
     const t0 = Date.now();
     const r = await agent.handleMessage({ text: m.text, sessionId, projectId: p.id, docId: docs[m.open].id });
-    rows.push({ ms: Date.now() - t0, intent: r.intent, spec: r.speculative || '-', edits: [...new Set(r.edits.map((e) => `${e.docTitle} › ${e.heading}`))].join(', ') || '-', reply: r.reply, errors: r.errors });
+    rows.push({ timings: r.timings, ms: Date.now() - t0, intent: r.intent, spec: r.speculative || '-', edits: [...new Set(r.edits.map((e) => `${e.docTitle} › ${e.heading}`))].join(', ') || '-', reply: r.reply, errors: r.errors });
   }
   const finalDocs = {};
   for (const [k, d] of Object.entries(docs)) finalDocs[k] = (await storage.getDoc(p.id, d.id)).content;
@@ -64,11 +64,12 @@ async function main() {
     process.exit(2);
   }
   const modes = only ? [only === 'on'] : [true, false];
+  const tier = args.includes('--tier') ? args[args.indexOf('--tier') + 1] : '';
   const totals = {};
   for (let round = 0; round < rounds; round++) {
     for (const on of modes) {
-      const label = on ? 'speculation ON' : 'speculation OFF';
-      const r = await runMode(on);
+      const label = `${on ? 'speculation ON' : 'speculation OFF'}${tier ? ` · tier ${tier}` : ''}`;
+      const r = await runMode(on, tier);
       console.log(`\n=== ${label} (round ${round + 1}) ===`);
       r.rows.forEach((x, i) => console.log(`${String(i + 1).padStart(2)}. ${String(x.ms).padStart(6)} ms  ${x.intent.padEnd(8)} spec=${x.spec.padEnd(9)} ${x.edits}${x.errors.length ? `  ERRORS: ${x.errors.join('; ')}` : ''}\n      reply: ${x.reply}`));
       const capture = r.rows.filter((x) => x.intent === 'capture');

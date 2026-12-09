@@ -95,6 +95,9 @@ function coverage(before, after) {
   const kept = b.filter((w) => a.has(w)).length;
   return { distinct: b.length ? kept / b.length : 1, ratio: contentWords(after, { headingsAsContent: true }).length / Math.max(1, contentWords(before).length), missing: b.filter((w) => !a.has(w)).slice(0, 30) };
 }
+// Words that mark a sentence as changing something said before (English + Swedish, as spoken).
+// (Letter lookarounds, not \b: \b treats å/ä/ö as non-letters, so it would never match "ändra".)
+const CORRECTION_CUE = /(?<![\p{L}\p{N}])(?:not|no longer|instead|actually|rather|change|changed|make that|scratch that|correction|wrong|forget|inte|istället|i stället|egentligen|ändra|ändrat|ändrar|snarare|nej|glöm|fel)(?![\p{L}\p{N}])/iu;
 const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
 
 /** Split long text into parts of about maxWords at sentence boundaries (never inside a sentence if avoidable). */
@@ -322,7 +325,7 @@ function createAgent({ storage, llm, config }) {
       if (fresh !== content) result.notes = `${result.notes ? `${result.notes} ` : ''}(The document was changed elsewhere while this was being compiled; both changes were kept.)`;
       undoVersion = (saved && saved.savedVersion) || null;
     }
-    return { applied, notes: result.notes || '', undoVersion, speculated: !!got };
+    return { applied, notes: result.notes || '', undoVersion, speculated: !!got, before: content };
   }
 
   async function answer(project, decision, text, conv, intent) {
@@ -411,6 +414,12 @@ function createAgent({ storage, llm, config }) {
     };
     const docsNow = async () => (await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => scope(d.content)).join('\n');
     let missing = missingDetails(details, await docsNow());
+    // A correction ("make that 400, not 500"): the old value was in the document before this message and
+    // the compile replaced it, as COMPILE rule 4 asks. That is not a dropped detail, so no repair call
+    // (it cost ~2-4 s per correction) and no warning. Only when the sentence reads as a correction, so a
+    // value the compile lost by accident is still caught.
+    const before = touched.filter((t) => t.edited && typeof t.before === 'string').map((t) => scope(t.before)).join('\n');
+    if (before) missing = missing.filter((d) => !(CORRECTION_CUE.test(d.sentence) && !missingDetails([d], before).length));
     if (!missing.length) return;
     const target = (touched.find((t) => t.edited) || touched[0]).docId;
     let leftOut = [];
@@ -495,7 +504,7 @@ function createAgent({ storage, llm, config }) {
         result.undo = result.undo || {};
         if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
         if (r.notes) notes.push(r.notes);
-        touched.push({ docId: t, edited: r.applied.length > 0 });
+        touched.push({ docId: t, edited: r.applied.length > 0, before: r.before });
       }
       if (touched.length) {
         step(parts.length > 1 ? `Checking names and numbers (part ${i + 1} of ${parts.length})…` : 'Checking names and numbers…');
@@ -756,7 +765,11 @@ function createAgent({ storage, llm, config }) {
   async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true, timeZone }, { onProgress } = {}) {
     // What the server is doing right now, for the "Thinking…" line (the phone polls it): a long
     // monologue can take a minute, and silence for that long feels like a hang.
-    const step = (t) => { try { if (typeof onProgress === 'function') onProgress(t); } catch { /* display only */ } };
+    // Each step is also timestamped (ms since the message arrived) into result.timings, so slow steps
+    // show up in measurements (scripts/measure-latency.js) without a profiler.
+    const t0 = Date.now();
+    const marks = [];
+    const step = (t) => { marks.push([t, Date.now() - t0]); try { if (typeof onProgress === 'function') onProgress(t); } catch { /* display only */ } };
     text = String(text || '').trim();
     if (!text) throw Object.assign(new Error('Empty message'), { status: 400 });
     if (!sessionId) throw Object.assign(new Error('sessionId required'), { status: 400 });
@@ -785,6 +798,7 @@ function createAgent({ storage, llm, config }) {
       // No project named: the open project if there is one (as before routing existed for meetings), else "Meetings".
       if (!decision.project || decision.project.action === 'none') decision.project = currentProject ? { action: 'use', id: currentProject.id } : { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
     }
+    marks.push(['(routed)', Date.now() - t0]);
     // Content that belongs to no project goes to an Inbox project, never only into the transcript.
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
@@ -894,6 +908,7 @@ USER MESSAGE:
 ${text}`,
       }).catch(() => null);
       await captureInto(project, decision, text, conv, docId, result, step, spec);
+      marks.push(['(compiled + checked)', Date.now() - t0]);
       if (spec) result.speculative = spec.used ? 'used' : 'discarded';
       const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
       if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
@@ -931,6 +946,8 @@ ${text}`,
       }
     }
 
+    marks.push(['done', Date.now() - t0]);
+    result.timings = marks.map(([label, ms]) => ({ step: label, ms }));
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
     const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
     await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}) });
@@ -1170,4 +1187,4 @@ ${text}`,
   return { handleMessage, route, auditProject, applyUserEdit, setPriority, reorganizeDoc, saveDocManual, restoreDocVersion, checkUnsure, acceptUnsure };
 }
 
-module.exports = { localStamp, findRef, createAgent, splitIntoParts, coverage, docRev };
+module.exports = { CORRECTION_CUE, localStamp, findRef, createAgent, splitIntoParts, coverage, docRev };

@@ -194,6 +194,9 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
         { role: 'user', content: user },
       ],
       response_format: { type: 'json_object' },
+      // OPENAI_SERVICE_TIER=fast: OpenAI's Fast mode (formerly "priority"), faster and steadier at peak
+      // times, billed at a premium. Only for these interactive calls (router, compile, answers).
+      ...(cfg.serviceTier ? { service_tier: cfg.serviceTier } : {}),
     };
     const send = (b) => call('/chat/completions', {
       method: 'POST',
@@ -202,7 +205,15 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
     });
     let text;
     try {
-      text = await send(body);
+      try {
+        text = await send(body);
+      } catch (e) {
+        // A tier the model or account doesn't offer: the same call on the standard tier (never fail for it).
+        if (!body.service_tier || !isParamError(e) || !/service_tier/i.test(String(e.body || ''))) throw e;
+        console.warn(`[openai] ${body.model} rejected service_tier=${body.service_tier}; using the standard tier.`);
+        delete body.service_tier;
+        text = await send(body);
+      }
     } catch (e) {
       // JSON mode not supported by the configured model: the prompts demand JSON anyway, and the parser
       // below extracts the object, so retry once without it.
@@ -212,7 +223,9 @@ function createOpenAI(cfg, fetchImpl = globalThis.fetch, opts = {}) {
       text = await send(rest);
     }
     const json = JSON.parse(text);
-    addUsage(json.model || body.model, json.usage);
+    // Fast-mode tokens cost more: logged under "<model> (fast)" so the spend estimate prices them apart.
+    const fast = /^(fast|priority)$/i.test(String(json.service_tier || ''));
+    addUsage(`${json.model || body.model}${fast ? ' (fast)' : ''}`, json.usage);
     const content = json.choices?.[0]?.message?.content || '';
     const parsed = extractJSONObject(content);
     if (parsed) return parsed;

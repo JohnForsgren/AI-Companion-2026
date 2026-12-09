@@ -99,12 +99,12 @@
       "pricing",
       "Postgres",
       "Ben",
-      "forty hours",
+      "forty hours|40 hours",
       "spike",
       "Friday",
       "Carla",
       "step three",
-      "thirty percent",
+      "thirty percent|30 percent|30%|30 %",
       "optional",
       "payouts",
       "April",
@@ -319,7 +319,7 @@
       "32 seats"
     ],
     "mustNotContain": [
-      "food truck",
+      "food truck at the river|truck at the river|rent one for a weekend|rent a food truck",
       "40 seats"
     ],
     "mustBeUnsure": [

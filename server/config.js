@@ -68,6 +68,9 @@ function loadConfig(overrides = {}) {
       // Empty = automatic: gpt-4o-mini-tts until its shutdown (2027-01-06), then gpt-realtime-2.1-mini (Realtime API).
       ttsModel: env.OPENAI_TTS_MODEL || '',
       ttsVoice: env.OPENAI_TTS_VOICE || 'alloy',
+      // Optional OpenAI service tier for router/compile/answer calls: "fast" (= "priority") is faster and
+      // steadier at peak times but billed at a premium. Empty = standard. See docs/INSIGHTS.md.
+      serviceTier: String(env.OPENAI_SERVICE_TIER || '').trim().toLowerCase(),
     },
     // 'local' (default) or 'drive' (Google Drive, drive.file scope; needs GOOGLE_CLIENT_ID/SECRET).
     storage: (env.STORAGE || 'local').toLowerCase() === 'drive' ? 'drive' : 'local',
