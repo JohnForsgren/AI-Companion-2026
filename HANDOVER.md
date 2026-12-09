@@ -1,6 +1,6 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-09 ~22:55 (transfer DONE: owner now on his home desktop). No scheduled runs remain (owner cancelled 22:31). The owner is moving to his OTHER laptop for real testing (this laptop's mic records near-silence). See "Transfer to the other laptop" first, then "End state"._
+_Last updated: 2026-12-09 ~23:45 (home desktop). Last session before the owner's credit reset; everything committed and pushed. Owner has NOT tested on this computer yet (mic test pending). Read the 2026-12-09 23:05 section, then "End state" → Next goals._
 
 ## 2026-12-09 23:05 session (home desktop, owner away; last session before the credit reset)
 - **New-project messages ~9.3 s → ~5.5 s** (live A/B back to back, `scripts/measure-new-project.js --spec on|off`, 3 messages EN/EN/SV): when NO project is open, the compile into a blank document and the early reply now start together with the router (`startNewSpeculation` in agent.js). Used only if the router creates a brand-new project whose single document is still the `# Title` template and has no standing instructions (checked in `compileInto`); otherwise discarded, so it can cost a call but never write a wrong edit. Tests `test/speculative_new.test.js` (6). Live sessions 9/10 pass (long-story-growth not run: 18 steps don't fit one 3-min shell call). Cost of a discarded speculation: one compile + one ack (~1.5k tokens) when nothing is open and the message goes to an existing project.
