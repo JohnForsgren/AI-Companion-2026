@@ -76,6 +76,9 @@ function loadConfig(overrides = {}) {
       clientSecret: env.GOOGLE_CLIENT_SECRET || '',
       redirectUri: env.GOOGLE_REDIRECT_URI || `http://localhost:${Number(env.PORT || 8787)}/auth/google/callback`,
     },
+    // Start the compile for the open (or only) document while the router runs; used only if the router
+    // agrees. Saves ~2-3 s per voice message, costs one wasted compile call when it doesn't. Default on.
+    speculativeCompile: !/^(off|false|0|no)$/i.test(String(env.SPECULATIVE_COMPILE || 'on').trim()),
     // Documents larger than this are sent to the compile step as outline + relevant sections only.
     maxDocCharsInContext: Number(env.MAX_DOC_CHARS_IN_CONTEXT || 40000),
     // PRICE_<MODEL>=in/out overrides for the spend estimate (server/usage.js).

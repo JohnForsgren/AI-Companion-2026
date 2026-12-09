@@ -271,12 +271,30 @@ function createAgent({ storage, llm, config }) {
     return out;
   }
 
-  async function compileInto(project, docId, text, conv, sectionHints, otherTargets = []) {
+  /** The model half of a compile: reads the doc, asks the model, saves nothing. */
+  async function compileCall(project, docId, text, conv, sectionHints, otherTargets = []) {
     const { meta, content } = await storage.getDoc(project.id, docId);
     const view = contextView(content, maxChars, sectionHints || []);
     const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts (if a point belongs in both, keep it in both).\n` : '';
     const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\nCURRENT SUMMARY: ${meta.summary || '(none yet)'}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
+    return { meta, content, result, partial: !!view.partial };
+  }
+
+  /**
+   * Compile `text` into one doc. `pre` is a compile started before routing (see handleMessage): it is
+   * used only if it read exactly the document as it is now (same project, unchanged since), otherwise the
+   * compile runs normally, so speculation can cost time or money but never correctness.
+   */
+  async function compileInto(project, docId, text, conv, sectionHints, otherTargets = [], pre = null) {
+    let got = null;
+    if (pre) {
+      try {
+        const p = await pre;
+        if (p && !p.partial && p.meta && p.meta.id === docId && (await storage.getDoc(project.id, docId)).content === p.content) got = p;
+      } catch { /* speculative call failed: run the normal compile */ }
+    }
+    const { meta, content, result } = got || await compileCall(project, docId, text, conv, sectionHints, otherTargets);
     // The model call takes seconds. If the document changed meanwhile from outside this process (the MCP
     // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
     // instead of overwriting that change.
@@ -304,7 +322,7 @@ function createAgent({ storage, llm, config }) {
       if (fresh !== content) result.notes = `${result.notes ? `${result.notes} ` : ''}(The document was changed elsewhere while this was being compiled; both changes were kept.)`;
       undoVersion = (saved && saved.savedVersion) || null;
     }
-    return { applied, notes: result.notes || '', undoVersion };
+    return { applied, notes: result.notes || '', undoVersion, speculated: !!got };
   }
 
   async function answer(project, decision, text, conv, intent) {
@@ -433,7 +451,7 @@ function createAgent({ storage, llm, config }) {
   }
 
   /** Compile `text` into the decision's target docs (or a fallback doc). Fills result.edits/notes/errors. */
-  async function captureInto(project, decision, text, conv, docId, result, step = () => {}) {
+  async function captureInto(project, decision, text, conv, docId, result, step = () => {}, spec = null) {
     let targets = await withLock('__structure__', () => resolveTargets(project, decision, true));
     if (!targets.length) {
       // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
@@ -458,7 +476,11 @@ function createAgent({ storage, llm, config }) {
         try {
           // Read → compile → write must not interleave with another message editing the same doc.
           const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean);
-          return { t, r: await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles)) };
+          // A compile started before routing fits only a single-part message into exactly that one doc.
+          const pre = spec && spec.projectId === fresh.id && spec.docId === t && targets.length === 1 && parts.length === 1 ? spec.compile : null;
+          const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles, pre));
+          if (r.speculated) spec.used = true;
+          return { t, r };
         } catch (e) {
           return { t, e };
         }
@@ -605,6 +627,36 @@ function createAgent({ storage, llm, config }) {
     result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
   }
 
+  /**
+   * Latency: the router takes ~2.5 s and the compile ~3 s, one after the other. When the user is in a
+   * project with one obvious document (the open one, or the only one), the compile for that document and
+   * the early reply start at the same time as the router. They are used only if the router then picks
+   * exactly that project and document for a capture (compileInto also checks the document is unchanged);
+   * otherwise they are thrown away (one wasted call, never a wrong edit). SPECULATIVE_COMPILE=off disables it.
+   */
+  async function startSpeculation({ text, conv, projectId, docId, mode }) {
+    if (!config.speculativeCompile || mode === 'meeting' || !projectId) return null;
+    if (/\?\s*$/.test(text) || splitIntoParts(text).length !== 1) return null; // questions and long monologues: no
+    try {
+      if (!(await storage.hasProject(projectId))) return null;
+      const project = await storage.getProject(projectId);
+      const doc = (docId && project.docs.find((d) => d.id === docId)) || (project.docs.length === 1 ? project.docs[0] : null);
+      if (!doc) return null;
+      const { content } = await storage.getDoc(project.id, doc.id);
+      if (content.length > maxChars) return null; // a partial view depends on the router's section hints
+      const compile = compileCall(project, doc.id, text, conv, [], []);
+      const ack = llm.chatJSON({
+        system: prompts.ACK_EARLY,
+        user: `PROJECT: ${project.name}\nPLANNED DOCUMENTS: ${doc.title}\nRECENT CONVERSATION:\n${recentTurnsText(conv, 4)}\nUSER MESSAGE:\n${text}`,
+      });
+      // Unused results must never surface as unhandled rejections.
+      compile.catch(() => {}); ack.catch(() => {});
+      return { projectId: project.id, docId: doc.id, docTitle: doc.title, compile, ack: ack.catch(() => null), used: false };
+    } catch {
+      return null;
+    }
+  }
+
   async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true, timeZone }, { onProgress } = {}) {
     // What the server is doing right now, for the "Thinking…" line (the phone polls it): a long
     // monologue can take a minute, and silence for that long feels like a hang.
@@ -617,6 +669,7 @@ function createAgent({ storage, llm, config }) {
     await storage.appendTranscript(null, { source, sessionId, projectId: projectId || null, text });
 
     const conv = await storage.getConversation(sessionId);
+    const spec = await startSpeculation({ text, conv, projectId, docId, mode });
     // Meeting mode with a chosen project needs no routing call; otherwise the router picks the project.
     const decision = mode === 'meeting' && projectId && (await storage.hasProject(projectId))
       ? { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] }
@@ -720,7 +773,8 @@ function createAgent({ storage, llm, config }) {
       // The reply is written while the documents are compiled (one model round trip less to wait for).
       // It is only used when the compile went cleanly; otherwise the full ACK below sees the real outcome.
       const planned = (decision.targets || []).map((t) => (t.docId && (project.docs.find((d) => d.id === t.docId) || {}).title) || t.newDocTitle).filter(Boolean);
-      const early = llm.chatJSON({
+      const specFits = spec && spec.projectId === project.id && planned.length === 1 && planned[0] === spec.docTitle;
+      const early = specFits ? spec.ack : llm.chatJSON({
         system: prompts.ACK_EARLY,
         user: `PROJECT: ${project.name}
 PLANNED DOCUMENTS: ${planned.join(', ') || '(a document of this project)'}
@@ -729,7 +783,8 @@ ${recentTurnsText(conv, 4)}
 USER MESSAGE:
 ${text}`,
       }).catch(() => null);
-      await captureInto(project, decision, text, conv, docId, result, step);
+      await captureInto(project, decision, text, conv, docId, result, step, spec);
+      if (spec) result.speculative = spec.used ? 'used' : 'discarded';
       const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
       if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
         const where = [...new Set(result.edits.map((e) => (e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle)))].slice(0, 4).join(', ');

@@ -113,10 +113,14 @@ test('docx export: run properties follow the schema order (rFonts before b/i bef
 });
 
 test('docx export: many unclosed [ / {AI: / [unsure: openers on one long paragraph stay fast (no quadratic scan)', () => {
-  for (const s of ['['.repeat(200000), '{AI:'.repeat(50000), '[unsure:'.repeat(25000), '[a]('.repeat(50000)]) {
-    const t = Date.now();
-    markdownToDocx(s);
-    assert.ok(Date.now() - t < 2000, `${s.slice(0, 8)}… took ${Date.now() - t} ms`);
+  // Scaling, not a fixed time limit (slow VMs take ~2 s for the big case): 4× the input must take well
+  // under 16× the time (quadratic), and the big case must finish at all in reasonable time.
+  const time = (s) => { const t = process.hrtime.bigint(); markdownToDocx(s); return Number(process.hrtime.bigint() - t) / 1e6; };
+  for (const [unit, n] of [['[', 200000], ['{AI:', 50000], ['[unsure:', 25000], ['[a](', 50000]]) {
+    const small = Math.max(time(unit.repeat(n / 4)), 5);
+    const big = time(unit.repeat(n));
+    assert.ok(big < 10000, `${unit}× ${n} took ${big} ms`);
+    assert.ok(big / small < 9, `${unit}: 4× input took ${(big / small).toFixed(1)}× the time (quadratic?)`);
   }
 });
 
