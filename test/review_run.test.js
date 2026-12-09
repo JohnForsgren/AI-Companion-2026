@@ -31,3 +31,17 @@ test('review: eval score() erases dates the USER dictated, so a kept date fact i
   const r = score(f, docs);
   assert.deepStrictEqual(r.missing, [], `fact present verbatim in the document but scored missing: ${JSON.stringify(r.missing)}`);
 });
+
+test('.env wins over an environment variable of the same name (a Windows-wide OPENAI_API_KEY must not override the app key)', () => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const cfgPath = require.resolve('../server/config');
+  const { parseDotEnv } = require(cfgPath);
+  const fileEnv = parseDotEnv('OPENAI_API_KEY=sk-from-dotenv\n');
+  const env = { ...{ OPENAI_API_KEY: 'sk-old-windows', DATA_DIR: 'x' }, ...fileEnv };
+  assert.equal(env.OPENAI_API_KEY, 'sk-from-dotenv');
+  assert.equal(env.DATA_DIR, 'x', 'environment still fills in what .env does not set');
+  assert.match(fs.readFileSync(cfgPath, 'utf8'), /const env = \{ \.\.\.process\.env, \.\.\.fileEnv, \.\.\.overrides \};/);
+  void os; void path;
+});

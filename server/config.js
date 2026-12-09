@@ -35,8 +35,10 @@ function loadConfig(overrides = {}) {
   let fileEnv = {};
   const envPath = path.join(ROOT, '.env');
   if (fs.existsSync(envPath)) fileEnv = parseDotEnv(fs.readFileSync(envPath, 'utf8'));
-  // Real environment variables win over .env.
-  const env = { ...fileEnv, ...process.env, ...overrides };
+  // The app's own .env wins over environment variables: a Windows-wide OPENAI_API_KEY set up for another
+  // tool (an old or different key) silently overrode the key in .env and every call failed with "rejected
+  // the API key" (owner, 2026-12-09). Environment variables still fill in what .env doesn't set.
+  const env = { ...process.env, ...fileEnv, ...overrides };
   return {
     root: ROOT,
     port: Number(env.PORT || 8787),
