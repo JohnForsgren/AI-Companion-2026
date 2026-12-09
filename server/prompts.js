@@ -11,6 +11,7 @@ Return ONLY a JSON object:
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
+  "moveOnly": "<for intent move: what the user wants moved when it is only PART of a section, in their words (e.g. 'the loyalty card idea'); empty when whole sections are meant>",
   "reason": "<one short sentence>"
 }
 
@@ -20,7 +21,7 @@ Rules:
 - intent "show": the user asks to see something on screen ("show me the main features as a list").
 - intent "navigate": the user only wants to open or switch to a project/document/section ("open the character sheet", "switch to DesignJoy", "go to the marketing doc"), with no new content. Put the document in targets and the section in sectionHints.
 - intent "reorganize": the user asks to tidy up, clean up, restructure or reorganize a document ("clean up the character sheet"). Put that document in targets.
-- intent "move": the user wants existing content moved to another document ("move the marketing part from the overview to a new marketing doc"). targets = the SOURCE document, sectionHints = the exact existing section headings to move (from the listed sections), moveTo = destination. To move content into ANOTHER project (e.g. "move the tea idea from the inbox to DesignJoy"): project = the SOURCE project (use), targets = its document, and moveTo = { "projectId": "<destination project id>", "docTitle": "<an existing document title there, or a sensible new one>" }.
+- intent "move": the user wants existing content moved to another document ("move the marketing part from the overview to a new marketing doc"). targets = the SOURCE document, sectionHints = the exact existing section headings to move (from the listed sections), moveTo = destination. To move content into ANOTHER project (e.g. "move the tea idea from the inbox to DesignJoy"): project = the SOURCE project (use), targets = its document, and moveTo = { "projectId": "<destination project id>", "docTitle": "<an existing document title there, or a sensible new one>" }. If the user names one idea, item or point rather than a whole section ("the loyalty card idea", "the part about Anna"), still give the section it is in as sectionHints and put that item, in the user's words, in moveOnly; leave moveOnly empty when whole sections are meant.
 - intent "lookup": the user asks you to find out something that is NOT in their documents and needs outside or current information: "look up…", "search online…", "kolla upp…", "what do competing apps charge?", "when exactly was that festival in Paris?", "is there already an app that does X?". Put the project the question is about in project (use), even though nothing is written. If the message ALSO contains new project content, use "capture" instead (the user can ask for the lookup separately).
 - intent "check_unsure": the user asks to check/verify the facts marked as unsure in a document ("check the unsure facts in the trip notes", "kolla de osäkra uppgifterna"). Put that document in targets.
 - intent "todos": the user only asks which to-dos / action items are still open ("what's still open?", "which action items are left?", "vad är kvar att göra?"), with no new content. Put the project in project (use); targets may stay empty. If no project is CURRENT and the user names none, use "none" (then the open to-dos of all projects are listed). Saying something IS done ("Anna sent the offer") is capture, not todos.
@@ -155,4 +156,6 @@ For EACH item write exactly one line, in the same order, in the language of the 
 If the sources don't settle it, write: <number>. not found | -
 Nothing else: no introduction, no notes.`;
 
-module.exports = { ROUTER, COMPILE, ANSWER, ACK, ACK_EARLY, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };
+const MOVE_PICK = `You help move ONE item out of a document section. You get the section's lines, numbered, and what the user wants moved. Return ONLY a JSON object: { "lines": [<numbers of every line that belongs to that item: the item itself and its sub-items or continuation lines>] }. Pick nothing else; return an empty list if the item is not there. Never pick a line only because it is similar.`;
+
+module.exports = { MOVE_PICK, ROUTER, COMPILE, ANSWER, ACK, ACK_EARLY, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };

@@ -7,7 +7,7 @@
 //   4. Save the conversation turn.
 
 const prompts = require('./prompts');
-const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, normalizeHeading } = require('./markdown');
+const { applyEdit, contextView, setItemPriority, moveSections, parseDoc, serializeDoc, normalizeHeading } = require('./markdown');
 const { createLocks } = require('./lock');
 const { keyDetails, missingDetails, nameStem } = require('./details');
 const { relatedSections, openTodos } = require('./search');
@@ -510,6 +510,39 @@ function createAgent({ storage, llm, config }) {
    * Move whole sections between documents, verbatim (router names source, sections and destination).
    * The destination may be in another project (e.g. from the Inbox to DesignJoy): moveTo.projectId + docTitle.
    */
+  /**
+   * Move PART of a section ("the loyalty card idea"): a small model call picks the line numbers of that item
+   * in the named section(s); code then moves exactly those lines, verbatim, to a section with the same heading
+   * in the destination. Nothing is reworded, so nothing can be lost; the model only chooses lines.
+   */
+  async function moveItemLines(fromMd, toMd, headings, what) {
+    const src = parseDoc(fromMd);
+    for (const h of headings) {
+      const sec = src.sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(h));
+      if (!sec) continue;
+      const lines = String(sec.body).split('\n');
+      const numbered = lines.map((l, i) => (l.trim() ? `${i + 1}: ${l}` : null)).filter(Boolean).join('\n');
+      if (!numbered) continue;
+      let pick;
+      try {
+        pick = await llm.chatJSON({ system: prompts.MOVE_PICK, user: `SECTION "${sec.heading}":\n${numbered}\n\nMOVE ONLY: ${what}` });
+      } catch {
+        continue;
+      }
+      const chosen = new Set((Array.isArray(pick && pick.lines) ? pick.lines : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= lines.length && lines[n - 1].trim()));
+      if (!chosen.size) continue;
+      // Everything chosen = the whole section: an ordinary section move.
+      if (lines.every((l, i) => !l.trim() || chosen.has(i + 1))) return moveSections(fromMd, toMd, [sec.heading]);
+      const moving = lines.filter((_, i) => chosen.has(i + 1));
+      sec.body = lines.filter((_, i) => !chosen.has(i + 1)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+      const to = applyEdit(toMd, { op: 'append', heading: sec.heading, content: moving.join('\n') }).markdown;
+      // The reply is spoken: no list marker, checkbox, [tentative] or [prio: …] read aloud.
+      const item = moving[0].replace(/^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '').replace(/\s*\[(?:tentative|prio:[^\]]*)\]/gi, '').trim();
+      return { from: serializeDoc(src), to, moved: [sec.heading], item: item.length > 60 ? `${item.slice(0, 57)}…` : item };
+    }
+    return { from: fromMd, to: toMd, moved: [], notFound: true };
+  }
+
   async function moveContent(project, decision, result) {
     const headings = (decision.sectionHints || []).filter(Boolean);
     const dest = decision.moveTo || {};
@@ -541,7 +574,13 @@ function createAgent({ storage, llm, config }) {
     await withLock(a, () => withLock(b, async () => {
       const from = await storage.getDoc(project.id, src.docId);
       const to = await storage.getDoc(destProject.id, destId);
-      const r = moveSections(from.content, to.content, headings);
+      const r = decision.moveOnly && String(decision.moveOnly).trim()
+        ? await moveItemLines(from.content, to.content, headings, String(decision.moveOnly).trim())
+        : moveSections(from.content, to.content, headings);
+      if (r.notFound) {
+        result.reply = `I didn't find "${decision.moveOnly}" in ${from.meta.title}, so nothing was moved.`;
+        return;
+      }
       if (!r.moved.length) {
         result.reply = `I didn't find ${headings.map((h) => `"${h}"`).join(', ')} in ${from.meta.title}.`;
         return;
@@ -557,7 +596,9 @@ function createAgent({ storage, llm, config }) {
       }
       for (const h of r.moved) result.edits.push({ docId: destId, docTitle: `${otherProject ? `${destProject.name} / ` : ''}${to.meta.title}`, op: 'move', heading: h, projectId: destProject.id });
       result.focusDocId = otherProject ? null : destId;
-      result.reply = `Moved ${r.moved.map((h) => `"${h}"`).join(', ')} from ${from.meta.title} to ${otherProject ? `${destProject.name} › ` : ''}${to.meta.title}.`;
+      result.reply = r.item
+        ? `Moved "${r.item}" from ${from.meta.title} › ${r.moved[0]} to ${otherProject ? `${destProject.name} › ` : ''}${to.meta.title}.`
+        : `Moved ${r.moved.map((h) => `"${h}"`).join(', ')} from ${from.meta.title} to ${otherProject ? `${destProject.name} › ` : ''}${to.meta.title}.`;
     }));
   }
 
