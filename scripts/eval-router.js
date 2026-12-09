@@ -15,7 +15,7 @@ const { createOpenAI } = require('../server/openai');
 const { createAgent, findRef } = require('../server/agent');
 
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'routing.json'), 'utf8'));
-const INTENTS = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos'];
+const INTENTS = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo'];
 
 function validate(s = suite) {
   const names = new Set(s.workspace.map((p) => p.name));

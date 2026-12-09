@@ -327,6 +327,76 @@
       "end": {
         "projects": 2
       }
+    },
+    {
+      "name": "undo-and-mixed",
+      "steps": [
+        {
+          "say": "New project: a podcast about Swedish board games. Episode one is about Alfapet and why everyone cheats at it.",
+          "intent": [
+            "capture"
+          ],
+          "project": "podcast|board|brädspel",
+          "docsHave": [
+            "alfapet",
+            "cheat"
+          ]
+        },
+        {
+          "say": "Episode two will be about Monopol and the house rule my family uses with free parking money.",
+          "intent": [
+            "capture"
+          ],
+          "project": "podcast|board|brädspel",
+          "docsHave": [
+            "monopol",
+            "free parking"
+          ]
+        },
+        {
+          "say": "Hmm, no, undo that.",
+          "intent": [
+            "undo"
+          ],
+          "project": "podcast|board|brädspel",
+          "docsHave": [
+            "alfapet"
+          ],
+          "docsLack": [
+            "monopol"
+          ],
+          "replyHas": [
+            "undone|ångrat"
+          ]
+        },
+        {
+          "say": "Episode two is about Kalaha instead, the oldest game in the series, and I want to interview a game historian for it.",
+          "intent": [
+            "capture"
+          ],
+          "project": "podcast|board|brädspel",
+          "docsHave": [
+            "kalaha",
+            "historian"
+          ],
+          "docsLack": [
+            "monopol"
+          ]
+        },
+        {
+          "say": "What's the plan for episode two?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "replyHas": [
+            "kalaha"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
     }
   ]
 }

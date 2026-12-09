@@ -7,7 +7,7 @@ const ROUTER = `You are the routing step of a voice-first project companion. The
 Return ONLY a JSON object:
 {
   "project": { "action": "use" | "create" | "none", "id": "<existing project id when action=use>", "name": "<name when action=create>", "description": "<one line when action=create>" },
-  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move" | "lookup" | "check_unsure" | "todos",
+  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move" | "lookup" | "check_unsure" | "todos" | "undo",
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
@@ -25,6 +25,7 @@ Rules:
 - intent "lookup": the user asks you to find out something that is NOT in their documents and needs outside or current information: "look up…", "search online…", "kolla upp…", "what do competing apps charge?", "when exactly was that festival in Paris?", "is there already an app that does X?". Put the project the question is about in project (use), even though nothing is written. If the message ALSO contains new project content, use "capture" instead (the user can ask for the lookup separately).
 - intent "check_unsure": the user asks to check/verify the facts marked as unsure in a document ("check the unsure facts in the trip notes", "kolla de osäkra uppgifterna"). Put that document in targets.
 - intent "todos": the user only asks which to-dos / action items are still open ("what's still open?", "which action items are left?", "vad är kvar att göra?"), with no new content. Put the project in project (use); targets may stay empty. If no project is CURRENT and the user names none, use "none" (then the open to-dos of all projects are listed). Saying something IS done ("Anna sent the offer") is capture, not todos.
+- intent "undo": the user wants YOUR last change to their documents taken back, with no new content ("undo that", "take that back", "no, that went in wrong, remove it", "ångra det", "ta bort det du just lade till"). A correction of content ("actually it's twelve, not nine", "scrap the father idea") is capture, not undo.
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
 - A one-off errand, reminder or stray personal note that belongs to no listed project and is not a topic the user is starting to develop ("remind me to buy a present for mum", "kom ihåg att ringa tandläkaren", "the bike brake is fixed") goes to the Inbox: { "action": "create", "name": "Inbox" } (an existing Inbox is reused), even when a CURRENT project is open that it has nothing to do with. Never create a new project for a single errand.

@@ -58,6 +58,10 @@ function splitByChars(text, max) {
 }
 
 /** Short content hash of a document, for "did it change since the editor was opened?" checks. */
+// "Undo", "undo that", "ångra", "ångra det där" alone: no routing call needed.
+const BARE_UNDO = /^\s*(?:(?:hmm+|no|nej|oops|oj|wait|vänta)[,.!]?\s+)*(?:please\s+)?(?:undo|ångra)(?:\s+(?:that|it|the last (?:one|change|message)|det(?:\s+där)?|senaste))?\s*(?:please|tack)?\s*[.!]?\s*$/i;
+const SWEDISH = /[åäö]|\b(?:det|och|jag|inte|där|tack)\b/i;
+
 function docRev(content) {
   return require('crypto').createHash('sha1').update(String(content)).digest('hex').slice(0, 16);
 }
@@ -787,6 +791,7 @@ function createAgent({ storage, llm, config }) {
     const continuing = mode === 'meeting' && currentProject && (await meetingToContinue(currentProject, conv));
     let decision;
     if (continuing) decision = { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] };
+    else if (mode !== 'meeting' && BARE_UNDO.test(text)) decision = { project: currentProject ? { action: 'use', id: currentProject.id } : { action: 'none' }, intent: 'undo', targets: [] };
     else {
       step('Finding where this belongs…');
       // A meeting is never lost to a failed routing call: it then goes to the open project (or "Meetings").
@@ -803,7 +808,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo'].includes(decision.intent) ? decision.intent : 'capture';
     let project = await withLock('__structure__', () => resolveProject(decision, projectId));
     // The router named a project that doesn't exist (a made-up id, "create" without a name) and no project
     // is open: content and meetings still go to Inbox/Meetings, never only into the transcript.
@@ -822,6 +827,9 @@ function createAgent({ storage, llm, config }) {
       result.intent = 'meeting';
       step('Writing the meeting notes…');
       await handleMeeting({ text, project, conv, result, timeZone });
+    } else if (intent === 'undo') {
+      step('Undoing…');
+      await undoLast(conv, text, result);
     } else if (intent === 'move' && project) {
       step('Moving it…');
       await moveContent(project, decision, result);
@@ -950,9 +958,74 @@ ${text}`,
     result.timings = marks.map(([label, ms]) => ({ step: label, ms }));
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
     const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
-    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}) });
+    const undoable = await undoEntries(result);
+    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}) });
+    delete result.undid;
     delete result.meetingState; // internal (holds the whole meeting); not part of the API response
     return result;
+  }
+
+  /**
+   * What a message changed, for "undo that" by voice: the version before the message (as the ↶ Undo
+   * button uses it) plus a fingerprint of each document right after it, so a later undo only restores a
+   * document nothing else has touched since.
+   */
+  async function undoEntries(result) {
+    const list = Object.entries(result.undo || {}).map(([docId, version]) => ({ projectId: result.projectId, docId, version }))
+      .concat(result.undoOther || []);
+    const out = [];
+    for (const u of list) {
+      if (!u || !u.projectId || !u.docId || !u.version) continue;
+      try {
+        const { content } = await storage.getDoc(u.projectId, u.docId);
+        out.push({ projectId: u.projectId, docId: u.docId, version: u.version, rev: docRev(content) });
+      } catch { /* doc gone: nothing to undo there */ }
+    }
+    return out;
+  }
+
+  /**
+   * "Undo that" / "ångra det" (voice-first: hands busy, no button). Takes back the most recent message in
+   * this conversation that changed documents and wasn't undone yet, all its documents or none: if any of
+   * them changed since (an edit, a later message), nothing is restored and the user is pointed to History.
+   * The restore itself is a new version, so it can be undone from History too.
+   */
+  async function undoLast(conv, text, result) {
+    const sv = SWEDISH.test(text);
+    const turns = (conv && conv.turns) || [];
+    const undone = new Set(turns.map((x) => x.undid).filter(Boolean));
+    const last = [...turns].reverse().find((x) => x.role === 'assistant' && Array.isArray(x.undo) && x.undo.length && !undone.has(x.ts));
+    if (!last) {
+      result.reply = sv ? 'Det finns inget att ångra i den här konversationen.' : "There's nothing to undo in this conversation.";
+      return;
+    }
+    const titles = [];
+    for (const u of last.undo) {
+      let current;
+      try { current = await storage.getDoc(u.projectId, u.docId); } catch { current = null; }
+      if (!current || docRev(current.content) !== u.rev) {
+        const name = current ? current.meta.title : u.docId;
+        result.reply = sv
+          ? `Jag ångrade inget: ${name} har ändrats sedan dess. Öppna dokumentets historik om du vill gå tillbaka.`
+          : `I didn't undo anything: ${name} has changed since then. Open the document's History if you want to go back.`;
+        result.focusDocId = current ? u.docId : null;
+        return;
+      }
+      titles.push({ u, title: current.meta.title });
+    }
+    for (const { u } of titles) {
+      await withLock(`${u.projectId}/${u.docId}`, async () => {
+        const { content } = await storage.getDoc(u.projectId, u.docId);
+        if (docRev(content) !== u.rev) throw Object.assign(new Error('The document changed while undoing; nothing more was restored. Check History.'), { status: 409 });
+        await storage.restoreVersion(u.projectId, u.docId, u.version);
+      });
+    }
+    result.undid = last.ts;
+    result.undone = titles.map(({ u, title }) => ({ projectId: u.projectId, docId: u.docId, docTitle: title }));
+    if (!result.projectId) result.projectId = titles[0].u.projectId;
+    result.focusDocId = titles[0].u.projectId === result.projectId ? titles[0].u.docId : null;
+    const names = titles.map((x) => x.title).join(sv ? ' och ' : ' and ');
+    result.reply = sv ? `Ångrat: ${names} är som före ditt förra meddelande.` : `Undone: ${names} ${titles.length > 1 ? 'are' : 'is'} back to how ${titles.length > 1 ? 'they were' : 'it was'} before your last message.`;
   }
 
   /**

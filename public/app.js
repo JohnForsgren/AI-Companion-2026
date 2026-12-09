@@ -963,6 +963,9 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
       // Phone: the panel started closed only because there was nothing to show; now there is.
       if (isPhone() && store.get('phoneScreenHidden', null) === null) $('screen').classList.remove('hidden');
       await showDoc(result.edits[0].heading);
+    } else if (result.intent === 'undo' && result.undone && result.undone.length) {
+      showTab('doc');
+      await showDoc();
     } else if (result.intent === 'navigate') {
       showTab('doc');
       $('screen').classList.remove('hidden');
