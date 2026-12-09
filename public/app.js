@@ -157,7 +157,7 @@ function addMeta(el, result) {
     seen.add(key);
     const chip = document.createElement('span');
     chip.className = 'chip';
-    chip.textContent = `${e.docTitle} › ${e.heading}${e.downgraded ? ' (kept old text)' : ''}`;
+    chip.textContent = `${e.projectName && e.projectId !== result.projectId ? `${e.projectName} › ` : ''}${e.docTitle} › ${e.heading}${e.downgraded ? ' (kept old text)' : ''}`;
     chip.title = 'Open in the Document panel';
     chip.onclick = () => openDoc(e.projectId || result.projectId, e.docId, e.heading);
     meta.append(' · ', chip);

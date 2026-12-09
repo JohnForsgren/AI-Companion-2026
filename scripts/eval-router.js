@@ -23,6 +23,7 @@ function validate(s = suite) {
     if (!c.text || !Array.isArray(c.intent) || !c.intent.every((i) => INTENTS.includes(i))) throw new Error(`Bad case: ${c.text}`);
     if (c.current && !names.has(c.current)) throw new Error(`Unknown current project "${c.current}"`);
     if (c.project && !['none', 'new'].includes(c.project) && !names.has(c.project)) throw new Error(`Unknown project "${c.project}"`);
+    for (const a of c.also || []) if (a !== 'new' && !names.has(a)) throw new Error(`Unknown also-project "${a}"`);
     const p = s.workspace.find((x) => x.name === c.project);
     for (const t of c.targets || []) if (!p || !p.docs.some((d) => d.title === t)) throw new Error(`Unknown target "${t}" in ${c.project}`);
   }
@@ -61,6 +62,11 @@ function scoreCase(c, decision, ids) {
     const got = (Array.isArray(d.targets) ? d.targets : []).map((t) => t && t.docId && (findRef(items, String(t.docId), 'title') || {}).id).filter(Boolean);
     if (!want.some((w) => got.includes(w))) problems.push(`targets ${JSON.stringify(d.targets || [])} (expected ${c.targets.join(' or ')})`);
   }
+  // A message for two projects names the other one(s) in alsoProjects; any other message must not.
+  const also = (Array.isArray(d.alsoProjects) ? d.alsoProjects : []).filter((a) => a && a.project && ['use', 'create'].includes(a.project.action))
+    .map((a) => (a.project.action === 'use' ? (Object.entries(ids).find(([, v]) => v.id === a.project.id) || [`unknown id ${a.project.id}`])[0] : ids[String(a.project.name || '').trim()] ? String(a.project.name).trim() : 'new'));
+  const wantAlso = c.also || [];
+  if (also.slice().sort().join('|') !== wantAlso.slice().sort().join('|')) problems.push(`alsoProjects [${also.join(', ')}] (expected [${wantAlso.join(', ')}])`);
   if (c.moveToProject) {
     const dest = d.moveTo && d.moveTo.projectId;
     if (dest !== (ids[c.moveToProject] || {}).id) problems.push(`moveTo ${JSON.stringify(d.moveTo)} (expected project ${c.moveToProject})`);

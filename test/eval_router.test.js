@@ -21,4 +21,6 @@ test('scoreCase: intent, project, targets (near-miss ids accepted), moveTo', () 
   assert.deepEqual(scoreCase(mv, { intent: 'move', project: { action: 'use', id: 'inbox' }, moveTo: { projectId: 'designjoy', docTitle: 'Ideas' } }, ids), []);
   assert.equal(scoreCase(mv, { intent: 'move', project: { action: 'use', id: 'inbox' }, moveTo: null }, ids).length, 1);
   assert.deepEqual(scoreCase({ intent: ['chat'], project: 'none' }, { intent: 'chat', project: { action: 'none' } }, ids), []);
+  assert.deepEqual(scoreCase({ intent: ['capture'], project: 'Inbox', also: ['DesignJoy'] }, { intent: 'capture', project: { action: 'use', id: 'inbox' }, alsoProjects: [{ project: { action: 'use', id: 'designjoy' } }] }, ids), []);
+  assert.equal(scoreCase({ intent: ['capture'], project: 'Inbox' }, { intent: 'capture', project: { action: 'use', id: 'inbox' }, alsoProjects: [{ project: { action: 'use', id: 'designjoy' } }] }, ids).length, 1, 'unexpected alsoProjects');
 });

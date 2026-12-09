@@ -400,11 +400,11 @@ function createAgent({ storage, llm, config }) {
     }
   }
 
-  async function guardDetailsUnsafe(project, touched, partText, result, { section = null, max = 40 } = {}) {
+  async function guardDetailsUnsafe(project, touched, partText, result, { section = null, max = 40, extraText = '', extraNames = [] } = {}) {
     // Project and document names are how the user points somewhere ("for the DesignJoy app…", "on the
     // Character sheet…"), not content; they needn't appear in the body and must not trigger a repair.
     const routingWords = new Set(
-      [project.name, ...(project.docs || []).map((d) => d.title), 'Meeting notes', 'Inbox']
+      [project.name, ...(project.docs || []).map((d) => d.title), 'Meeting notes', 'Inbox', ...extraNames]
         .flatMap((t) => String(t || '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])
         .map(nameStem),
     );
@@ -416,7 +416,9 @@ function createAgent({ storage, llm, config }) {
       const s = parseDoc(md).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(section));
       return s ? s.body : '';
     };
-    const docsNow = async () => (await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => scope(d.content)).join('\n');
+    // extraText: what the same message wrote into OTHER projects (a message for two projects); a detail
+    // that landed there is not missing.
+    const docsNow = async () => `${(await Promise.all(touched.map((t) => storage.getDoc(project.id, t.docId)))).map((d) => scope(d.content)).join('\n')}\n${extraText}`;
     let missing = missingDetails(details, await docsNow());
     // A correction ("make that 400, not 500"): the old value was in the document before this message and
     // the compile replaced it, as COMPILE rule 4 asks. That is not a dropped detail, so no repair call
@@ -464,7 +466,7 @@ function createAgent({ storage, llm, config }) {
   }
 
   /** Compile `text` into the decision's target docs (or a fallback doc). Fills result.edits/notes/errors. */
-  async function captureInto(project, decision, text, conv, docId, result, step = () => {}, spec = null) {
+  async function captureInto(project, decision, text, conv, docId, result, step = () => {}, spec = null, { crossTitles = [], deferGuard = false } = {}) {
     let targets = await withLock('__structure__', () => resolveTargets(project, decision, true));
     if (!targets.length) {
       // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
@@ -476,6 +478,7 @@ function createAgent({ storage, llm, config }) {
     }
     const fresh = await storage.getProject(project.id);
     const notes = [];
+    const touchedAll = [];
     const parts = splitIntoParts(text);
     result.parts = parts.length;
     for (let i = 0; i < parts.length; i++) {
@@ -488,7 +491,7 @@ function createAgent({ storage, llm, config }) {
       const outcomes = await Promise.all(targets.map(async (t) => {
         try {
           // Read → compile → write must not interleave with another message editing the same doc.
-          const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean);
+          const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean).concat(crossTitles);
           // A compile started before routing fits only a single-part message into exactly that one doc.
           const pre = spec && spec.projectId === fresh.id && spec.docId === t && targets.length === 1 && parts.length === 1 ? spec.compile : null;
           const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles, pre));
@@ -510,13 +513,63 @@ function createAgent({ storage, llm, config }) {
         if (r.notes) notes.push(r.notes);
         touched.push({ docId: t, edited: r.applied.length > 0, before: r.before });
       }
-      if (touched.length) {
+      for (const x of touched) if (!touchedAll.some((y) => y.docId === x.docId)) touchedAll.push(x);
+      if (touched.length && !deferGuard) {
         step(parts.length > 1 ? `Checking names and numbers (part ${i + 1} of ${parts.length})…` : 'Checking names and numbers…');
         await guardDetails(fresh, touched, parts[i], result);
       }
     }
     result.notes = notes.join(' ');
     result.focusDocId = result.edits[0] ? result.edits[0].docId : targets[0];
+    return { project: fresh, targets, touched: touchedAll };
+  }
+
+  /**
+   * One message with content for two or three projects ("for DesignJoy, exports in story size; and for the
+   * novel, Tom is nineteen"): the router names the extra projects in alsoProjects. Each project gets the
+   * whole message with a note that the other projects' documents get their parts, so nothing is lost and
+   * nothing lands in the wrong project. Found by the session eval: the DesignJoy half was written nowhere.
+   */
+  async function resolveAlso(decision, project) {
+    const out = [];
+    for (const a of (Array.isArray(decision.alsoProjects) ? decision.alsoProjects : []).slice(0, 2)) {
+      if (!a || typeof a !== 'object' || !a.project || !['use', 'create'].includes(a.project.action)) continue;
+      const p = await withLock('__structure__', () => resolveProject({ project: a.project }, null));
+      if (!p || p.id === project.id || out.some((x) => x.project.id === p.id)) continue;
+      const dec = { targets: Array.isArray(a.targets) ? a.targets : [], sectionHints: Array.isArray(a.sectionHints) ? a.sectionHints : [] };
+      await repairRefs(p, dec);
+      out.push({ project: p, decision: dec });
+    }
+    return out;
+  }
+
+  const plannedTitles = (project, decision) => (decision.targets || []).map((t) => (t.docId && (project.docs.find((d) => d.id === t.docId) || {}).title) || t.newDocTitle).filter(Boolean);
+
+  async function captureMulti(project, decision, also, text, conv, docId, result, step) {
+    const crossFor = (i) => [{ project, decision }, ...also].filter((_, j) => j !== i)
+      .flatMap((x) => { const ts = plannedTitles(x.project, x.decision); return (ts.length ? ts : ['its documents']).map((tt) => `${tt} (in the separate project "${x.project.name}")`); });
+    const subs = also.map(() => ({ edits: [], errors: [], notes: '' }));
+    const runs = await Promise.all([
+      captureInto(project, decision, text, conv, docId, result, step, null, { crossTitles: crossFor(0), deferGuard: true }),
+      ...also.map((a, i) => captureInto(a.project, a.decision, text, conv, null, subs[i], () => {}, null, { crossTitles: crossFor(i + 1), deferGuard: true })
+        .catch((e) => { subs[i].errors.push(`Could not update ${a.project.name}: ${e.message}`); return null; })),
+    ]);
+    also.forEach((a, i) => {
+      const s = subs[i];
+      result.edits.push(...s.edits.map((e) => ({ ...e, projectId: a.project.id, projectName: a.project.name })));
+      result.errors.push(...s.errors);
+      if (s.notes) result.notes = [result.notes, s.notes].filter(Boolean).join(' ');
+      result.undoOther = (result.undoOther || []).concat(Object.entries(s.undo || {}).map(([d, version]) => ({ projectId: a.project.id, docId: d, version })));
+    });
+    result.alsoProjects = also.map((a) => ({ projectId: a.project.id, projectName: a.project.name }));
+    // One detail check over everything the message wrote, in all projects.
+    const main = runs[0];
+    if (main && main.touched.length) {
+      let extraText = '';
+      for (const r of runs.slice(1)) if (r) for (const x of r.touched) extraText += `${(await storage.getDoc(r.project.id, x.docId)).content}\n`;
+      step('Checking names and numbers…');
+      await guardDetails(main.project, main.touched, text, result, { extraText, extraNames: also.map((a) => a.project.name) });
+    }
   }
 
   /**
@@ -915,18 +968,20 @@ ${recentTurnsText(conv, 4)}
 USER MESSAGE:
 ${text}`,
       }).catch(() => null);
-      await captureInto(project, decision, text, conv, docId, result, step, spec);
+      const also = await resolveAlso(decision, project);
+      if (also.length) await captureMulti(project, decision, also, text, conv, docId, result, step);
+      else await captureInto(project, decision, text, conv, docId, result, step, spec);
       marks.push(['(compiled + checked)', Date.now() - t0]);
       if (spec) result.speculative = spec.used ? 'used' : 'discarded';
       const quick = result.edits.length && !result.notes && !result.errors.length ? await early : null;
       if (quick && typeof quick.addedTo === 'string' && quick.addedTo.trim()) {
-        const where = [...new Set(result.edits.map((e) => (e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle)))].slice(0, 4).join(', ');
+        const where = [...new Set(result.edits.map((e) => `${e.projectName ? `${e.projectName} › ` : ''}${e.heading ? `${e.docTitle} › ${e.heading}` : e.docTitle}`))].slice(0, 4).join(', ');
         const remark = typeof quick.remark === 'string' ? quick.remark.trim() : '';
         result.reply = `${quick.addedTo.trim().replace(/[:.]$/, '')} ${where}.${remark ? ` ${remark}` : ''}`;
       } else {
         try {
         step('Writing the reply…');
-        const editsText = result.edits.map((e) => `${e.docTitle} > ${e.heading} (${e.op})`).join('; ') || 'nothing was changed';
+        const editsText = result.edits.map((e) => `${e.projectName ? `${e.projectName} > ` : ''}${e.docTitle} > ${e.heading} (${e.op})`).join('; ') || 'nothing was changed';
         const ack = await llm.chatJSON({
           system: prompts.ACK,
           user: `PROJECT: ${project.name}\nEDITS: ${editsText}\nUNSURE POINTS: ${result.notes || 'none'}\nERRORS: ${result.errors.join('; ') || 'none'}\nRECENT CONVERSATION:\n${recentTurnsText(conv, 4)}\nUSER MESSAGE:\n${text}`,

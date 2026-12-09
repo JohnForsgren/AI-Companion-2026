@@ -1,5 +1,5 @@
 {
-  "about": "Multi-turn scenarios: a realistic stretch of use, message by message, on ONE workspace. Each step is sent like the phone sends it (the client's current project travels with the next message). Checks are case-insensitive regular expressions. docsHave/docsLack look at all documents of the project the step ended in; replyHas at the reply (+ shown panel); project at that project's name. inDoc (optional) limits docsHave/docsLack to the documents whose title matches it; docChecks: [{doc, have, lack}] adds checks on other documents (a doc that does not exist passes \"lack\" and fails \"have\").",
+  "about": "Multi-turn scenarios: a realistic stretch of use, message by message, on ONE workspace. Each step is sent like the phone sends it (the client's current project travels with the next message). Checks are case-insensitive regular expressions. docsHave/docsLack look at all documents of the project the step ended in; replyHas at the reply (+ shown panel); project at that project's name. inDoc (optional) limits docsHave/docsLack to the documents whose title matches it; docChecks: [{doc, have, lack}] adds checks on other documents (a doc that does not exist passes \"lack\" and fails \"have\"). projectChecks: [{project, have, lack}] checks the documents of every project whose name matches.",
   "sessions": [
     {
       "name": "two-projects-day",
@@ -391,6 +391,151 @@
           ],
           "replyHas": [
             "kalaha"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
+    },
+    {
+      "name": "two-topics-one-message",
+      "steps": [
+        {
+          "say": "DesignJoy is an app for small businesses to make social media graphics. Core feature: brand kits with logo and colours.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "brand kit"
+          ]
+        },
+        {
+          "say": "Min roman heter Nattskiftet. Huvudpersonen Jessica är sjuksköterska i Leeds.",
+          "intent": [
+            "capture"
+          ],
+          "project": "nattskift",
+          "docsHave": [
+            "jessica",
+            "leeds"
+          ]
+        },
+        {
+          "say": "Two quick things. For DesignJoy, exports should support Instagram story size, 1080 by 1920. And for the novel, Jessica's brother Tom is nineteen and works at a garage.",
+          "intent": [
+            "capture"
+          ],
+          "projectChecks": [
+            {
+              "project": "designjoy",
+              "have": [
+                "1080"
+              ],
+              "lack": [
+                "garage"
+              ]
+            },
+            {
+              "project": "nattskift",
+              "have": [
+                "tom",
+                "garage"
+              ],
+              "lack": [
+                "1080"
+              ]
+            }
+          ]
+        },
+        {
+          "say": "What do we know about Tom?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "nattskift",
+          "replyHas": [
+            "garage|verkstad",
+            "19|nineteen|nitton"
+          ]
+        },
+        {
+          "say": "What export sizes does DesignJoy support?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "designjoy",
+          "replyHas": [
+            "1080"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 2
+      }
+    },
+    {
+      "name": "rambling-sv-corrections",
+      "steps": [
+        {
+          "say": "Okej så, eh, jag funderar på att, alltså, starta en liten loppis-app, typ som Tradera fast bara för barnkläder i närområdet. Man ska kunna fota plagget och så föreslår appen ett pris. Och, ja, det ska vara gratis att lägga upp men vi tar tio procent när något säljs.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "barnkläder",
+            "fota|foto",
+            "pris",
+            "10|tio"
+          ]
+        },
+        {
+          "say": "Nej vänta, inte tio procent, vi tar fem procent, tio är för mycket för föräldrar. Och leverans ska vara upphämtning bara, ingen frakt i början.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "5|fem",
+            "upphämtning"
+          ],
+          "docsLack": [
+            "tar (10|tio) ?(%|procent)"
+          ]
+        },
+        {
+          "say": "Det här är högsta prioritet: säkerheten, man ska bara kunna mötas på offentliga platser, appen föreslår typ bibliotek eller köpcentrum.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "offentlig",
+            "bibliotek",
+            "prio: high"
+          ]
+        },
+        {
+          "say": "Kanske, jag vet inte, kanske en premiumversion för butiker senare.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "premium",
+            "tentative"
+          ]
+        },
+        {
+          "say": "Visa mig de viktigaste funktionerna.",
+          "intent": [
+            "show",
+            "question"
+          ],
+          "display": true,
+          "replyHas": [
+            "fota|foto|pris",
+            "upphämtning|säker|offentlig"
           ]
         }
       ],

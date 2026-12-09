@@ -21,4 +21,7 @@ test('scoreStep: intent, project, document checks per document, reply and shown 
   assert.equal(scoreStep({ intent: ['question'], project: 'other' }, base).length, 2);
   assert.deepEqual(scoreStep({ replyHas: ['list'], display: true }, { ...base, display: { title: 'A list', markdown: '- a' } }), []);
   assert.equal(scoreStep({ display: true }, base).length, 1);
+  const projects = [{ name: 'DesignJoy', docs: [{ title: 'x', content: '1080 by 1920' }] }, { name: 'Nattskiftet', docs: [{ title: 'y', content: 'Tom, garage' }] }];
+  assert.deepEqual(scoreStep({ projectChecks: [{ project: 'design', have: ['1080'], lack: ['garage'] }, { project: 'natt', have: ['tom'] }] }, { ...base, projects }), []);
+  assert.equal(scoreStep({ projectChecks: [{ project: 'design', have: ['tom'] }, { project: 'nope', have: ['x'] }] }, { ...base, projects }).length, 2);
 });

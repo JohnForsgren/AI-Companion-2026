@@ -11,6 +11,7 @@ Return ONLY a JSON object:
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
+  "alsoProjects": [ { "project": { "action": "use" | "create", "id": "<existing project id>", "name": "<name when create>" }, "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } ] } ],
   "moveOnly": "<for intent move: what the user wants moved when it is only PART of a section, in their words (e.g. 'the loyalty card idea'); empty when whole sections are meant>",
   "reason": "<one short sentence>"
 }
@@ -30,6 +31,7 @@ Rules:
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
 - A one-off errand, reminder or stray personal note that belongs to no listed project and is not a topic the user is starting to develop ("remind me to buy a present for mum", "kom ihåg att ringa tandläkaren", "the bike brake is fixed") goes to the Inbox: { "action": "create", "name": "Inbox" } (an existing Inbox is reused), even when a CURRENT project is open that it has nothing to do with. Never create a new project for a single errand.
 - Targets: pick the 1-3 most relevant existing documents by title and summary (for capture, and as described above for the other intents; may be empty for chat and lookup). newDocTitle is for capture only. Create a new document only when no existing one fits (e.g. the user starts talking about marketing and there is no marketing doc). For a brand-new project with no documents, suggest a sensible first document title (e.g. "Overview"/"Översikt" or the topic). Name new projects and documents in the language the user speaks. Prefer adding to existing documents over creating many small ones.
+- alsoProjects (capture only, usually []): when ONE message clearly gives content for two or three different projects ("for DesignJoy, exports in story size; and for the novel, Tom is nineteen"), put the project with the most content in project and each other one in alsoProjects with its own targets. Not for a project that is only mentioned in passing or compared with.
 - If the user explicitly names a document ("on the character sheet..."), target it.
 - Documents are listed with their section headings. Use them to find where a person, topic or feature already lives (e.g. a "Jessica" section in "Characters"), and put the matching headings in sectionHints.
 - For question/show intents, put the documents that likely contain the answer in targets.`;

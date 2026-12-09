@@ -31,7 +31,8 @@ function validate(s = suite) {
       if (!st.say || typeof st.say !== 'string') throw new Error(`${sess.name}: step without "say"`);
       if (st.intent && (!Array.isArray(st.intent) || !st.intent.every((i) => INTENTS.includes(i)))) throw new Error(`${sess.name}: bad intent in "${st.say.slice(0, 40)}"`);
       for (const k of ['docsHave', 'docsLack', 'replyHas']) for (const re of st[k] || []) new RegExp(re, 'i'); // throws on a bad pattern
-      if (st.project) new RegExp(st.project, 'i');
+      for (const c of [...(st.docChecks || []), ...(st.projectChecks || [])]) for (const re of [c.doc || c.project, ...(c.have || []), ...(c.lack || [])]) new RegExp(re, 'i');
+      for (const re of [st.project, st.inDoc].filter(Boolean)) new RegExp(re, 'i');
     }
   }
 }
@@ -51,6 +52,13 @@ function scoreStep(st, got) {
   const main = textOf(st.inDoc);
   for (const p of st.docsHave || []) if (!rx(p).test(main)) problems.push(`documents lack /${p}/${where}`);
   for (const p of st.docsLack || []) if (rx(p).test(main)) problems.push(`documents still have /${p}/${where}`);
+  for (const c of st.projectChecks || []) {
+    const ps = (got.projects || []).filter((x) => rx(c.project).test(x.name));
+    if (!ps.length) { problems.push(`no project /${c.project}/`); continue; }
+    const t = ps.flatMap((x) => x.docs.map((d) => d.content)).join('\n\n');
+    for (const p of c.have || []) if (!rx(p).test(t)) problems.push(`project /${c.project}/ lacks /${p}/`);
+    for (const p of c.lack || []) if (rx(p).test(t)) problems.push(`project /${c.project}/ has /${p}/`);
+  }
   for (const c of st.docChecks || []) {
     const t = textOf(c.doc);
     for (const p of c.have || []) if (!rx(p).test(t)) problems.push(`doc /${c.doc}/ lacks /${p}/`);
@@ -95,6 +103,7 @@ async function runSession(sess, { verbose, keep }) {
       if (r.projectId) projectId = r.projectId;
       const docs = await projectDocs(storage, r.projectId || projectId);
       const got = { intent: r.intent, projectName: r.projectName, reply: r.reply, display: r.display, docs };
+      if (st.projectChecks) got.projects = await Promise.all((await storage.listProjects()).map(async (x) => ({ name: x.name, docs: await projectDocs(storage, x.id) })));
       const problems = scoreStep(st, got);
       if ((r.errors || []).length) problems.push(`errors: ${r.errors.map((e) => e.message || e).join('; ')}`);
       steps.push({ st, got, problems, ms });
