@@ -76,3 +76,10 @@
 
 ## 2026-12-09 19:22–20:30 (owner-started chat session)
 Diagnosed the missed 07:31/17:31 runs (laptop restart → task suspended as device_absent). Built: speculative compile (~2.5 s faster with a doc open), meeting continuation across recordings, partial-section move, opt-in Fast tier, correction-aware detail check, per-step timings, measure-latency script. Live-tested check_unsure, cross-project move, meeting merge. Tests 283/283; compile eval 13/13 (after 2 fixture fixes), router 22/22. OpenAI ≈ $0.35. A scheduled run worked in parallel from 19:39.
+
+## 2026-12-09 19:39–~21:00 scheduled run (unattended; in parallel with an owner-started session)
+- New `scripts/eval-session.js` (multi-turn session eval, optional `--voice`), 9 sessions in `test/fixtures/sessions.json`.
+- Fixed from live sessions: errands → Inbox; meetings routed; two-project messages (`alsoProjects`); scrapped ideas removed from other sections (empty replace + allowShrink).
+- New: undo by voice (intent `undo`), browser check voice_undo_check.py.
+- Fresh-subagent review: 2 undo bugs fixed (test/review_run3.test.js).
+- Tests: npm test all green (~300); live compile 13/13, router 29/29, sessions 9/9. OpenAI ≈ $0.85.

@@ -115,3 +115,9 @@ Same evals, `OPENAI_CHAT_MODEL=gpt-6-luna` (≈ $0.05/$0.25 per M tokens, ~10× 
 - **Corrections were slow** because the detail guard saw the old number ("500") missing and made a REPAIR call. Now skipped when the value was in the doc before this compile AND the sentence has a correction cue. JS `\b` doesn't treat å/ä/ö as letters: use `(?<![\p{L}\p{N}])…(?![\p{L}\p{N}])` with the `u` flag.
 - **Fast tier:** `service_tier: "fast"` (or "priority") is accepted by gpt-6.1-terra on chat completions; the response reports `service_tier: "fast"`. ~30–40 % lower latency on a busy evening.
 - terra used a few reasoning tokens tonight (20–40) where it used 0 on 12-08; `reasoning_effort: none` wasn't faster.
+
+### Session eval (2026-12-09 19:39 run)
+- Single-message evals all passed while multi-turn use still had 4 real bugs (errand → own project, meeting into the wrong open project, second project of a message lost, scrapped idea left in another section). Multi-turn state (current project, conversation, earlier sections) is where the bugs are; `scripts/eval-session.js` is the cheapest way to find them (~3 ¢ per session).
+- When a fix seems to need a prompt change, first look at the model's raw JSON (a 20-line script calling `llm.chatJSON` with the same prompt): for "scrap the betrayal" the model was right (empty replace + allowShrink) and the code dropped the edit.
+- The router reliably fills `alsoProjects` only when a message really has content for two projects (no spurious ones in 29 cases); the eval now checks that on every case.
+- Two agents in one repo: commit small, `git pull --rebase` before each push; set `git config --global user.name/email` in the device shell, or a rebase stops half-way ("unable to auto-detect email").
