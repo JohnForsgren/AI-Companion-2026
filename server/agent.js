@@ -503,7 +503,8 @@ function createAgent({ storage, llm, config }) {
       // Router gave nothing usable: use the open doc, or a default "Notes" doc. Never drop content.
       targets = [await withLock('__structure__', async () => {
         const fresh = await storage.getProject(project.id);
-        const fallback = (docId && fresh.docs.find((d) => d.id === docId)) || fresh.docs.find((d) => d.title === 'Notes') || (await storage.createDoc(project.id, { title: 'Notes' }));
+        // The document the message names, the open one or the only one (guessDoc); "Notes" only as a last resort.
+        const fallback = guessDoc(fresh, text, docId) || fresh.docs.find((d) => d.title === 'Notes') || (await storage.createDoc(project.id, { title: 'Notes' }));
         return fallback.id;
       })];
     }

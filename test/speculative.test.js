@@ -265,3 +265,18 @@ test('speculation guesses the document the message names (title or section) over
   assert.equal(await firstDocSeen('Open the character sheet.', plot.id), 'none');
   assert.equal(await firstDocSeen('Jessica returns in chapter five.', null), 'none', 'tie between two other docs, none open: no guess');
 });
+
+test('router gives no document for an existing project: the only (or named) document is used, not a new "Notes"', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Reseprojektet' });
+  const d = storage.createDoc(p.id, { title: 'Resanteckningar', content: '# Resanteckningar\n\n## Paris\n\n- Festival\n' });
+  const llm = mockLLM({
+    router: { project: { action: 'use', id: p.id }, intent: 'capture', targets: [], sectionHints: [] },
+    compile: { edits: [{ op: 'append', heading: 'Paris', content: '- Nattåget i juli, en vecka' }], docSummary: 'R', notes: '' },
+    ackEarly: { addedTo: 'Lade till i' },
+  });
+  const r = await createAgent({ storage, llm, config: { ...config, speculativeCompile: false } }).handleMessage({ text: 'Vi tar nattåget till Paris i juli.', sessionId: 's' });
+  assert.equal(r.focusDocId, d.id);
+  assert.equal(storage.getProject(p.id).docs.length, 1, 'no extra Notes document');
+  assert.match(storage.getDoc(p.id, d.id).content, /Nattåget/);
+});
