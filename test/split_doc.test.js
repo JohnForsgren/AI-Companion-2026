@@ -77,3 +77,28 @@ test('split: an existing document with the planned title receives its sections a
   assert.equal(storage.getProject(p.id).docs.length, 2);
   assert.match(storage.getDoc(p.id, other.id).content, /## Old notes\n\nKeep me\.\n\n## Mira[\s\S]*## Tamsin/);
 });
+
+test('a capture into a big document with many sections gets one split tip per conversation', async () => {
+  const storage = new LocalStorage(fs.mkdtempSync(path.join(os.tmpdir(), 'aic-tip-')));
+  const p = storage.createProject({ name: 'Novel' });
+  const big = `# Overview\n\n${Array.from({ length: 9 }, (_, i) => `## Part ${i + 1}\n\n${'Lorem ipsum dolor sit amet. '.repeat(55)}`).join('\n\n')}\n`;
+  const d = storage.createDoc(p.id, { title: 'Overview', content: big });
+  const llm = {
+    configured: () => true,
+    async chatJSON({ system }) {
+      if (system === prompts.ROUTER) return { project: { action: 'use', id: p.id }, intent: 'capture', targets: [{ docId: d.id }] };
+      if (system === prompts.COMPILE) return { edits: [{ op: 'append', heading: 'Part 1', content: 'More.' }], docSummary: 'x', notes: '' };
+      if (system === prompts.ACK_EARLY) return { addedTo: 'Added to', remark: '' };
+      return { reply: 'ok', edits: [], leftOut: [] };
+    },
+  };
+  const agent = createAgent({ storage, llm, config });
+  const r1 = await agent.handleMessage({ text: 'more about part one', sessionId: 't', projectId: p.id });
+  assert.match(r1.reply, /Overview is getting long\. Say "split Overview into separate documents"/);
+  assert.equal(r1.splitTip, undefined, 'internal');
+  const r2 = await agent.handleMessage({ text: 'and more', sessionId: 't', projectId: p.id });
+  assert.doesNotMatch(r2.reply, /getting long/, 'only once per conversation');
+  const small = setup({ documents: [] });
+  const r3 = await small.agent.handleMessage({ text: 'x', sessionId: 'u', projectId: small.p.id });
+  assert.doesNotMatch(String(r3.reply), /getting long/);
+});

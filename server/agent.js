@@ -698,6 +698,28 @@ function createAgent({ storage, llm, config }) {
   }
 
   /**
+   * A document that has grown big with many sections gets ONE spoken tip (per document and conversation)
+   * that it can be split: VISION §2.4 wants a big project as several documents, but the router rightly
+   * prefers adding to an existing one, so a novel can end up in one ever-growing "Overview". No model call.
+   */
+  const SPLIT_TIP_CHARS = 12000;
+  const SPLIT_TIP_SECTIONS = 8;
+  async function splitTip(project, result, conv, text) {
+    try {
+      const ids = [...new Set(result.edits.filter((e) => !e.projectId || e.projectId === project.id).map((e) => e.docId))];
+      for (const id of ids) {
+        const { meta, content } = await storage.getDoc(project.id, id);
+        if (content.length < SPLIT_TIP_CHARS || parseDoc(content).sections.length < SPLIT_TIP_SECTIONS) continue;
+        if (((conv && conv.turns) || []).some((x) => x.role === 'assistant' && x.splitTip === id)) continue;
+        const sv = SWEDISH.test(text);
+        result.reply = `${result.reply} ${sv ? `(${meta.title} börjar bli långt. Säg "dela upp ${meta.title}" så får dess ämnen egna dokument.)` : `(${meta.title} is getting long. Say "split ${meta.title} into separate documents" to give its topics their own documents.)`}`.trim();
+        result.splitTip = id;
+        return;
+      }
+    } catch { /* a tip is optional */ }
+  }
+
+  /**
    * "Split the overview into separate documents" (VISION §2.4: a big project is several documents, so each
    * message only loads the one it is about). A small model call only PLANS which sections go to which new
    * or existing document; code moves the sections verbatim (moveSections), so nothing is reworded or lost.
@@ -1133,6 +1155,7 @@ ${text}`,
         if (a.display && !result.display) result.display = a.display;
         result.answeredAlso = true;
       }
+      await splitTip(project, result, conv, text);
     } else {
       const lookIn = (decision.targets || []).map((t) => t.docId && project && (project.docs.find((d) => d.id === t.docId) || {}).title).filter(Boolean);
       step(lookIn.length ? `Looking in ${lookIn.join(', ')}…` : 'Thinking…');
@@ -1156,7 +1179,8 @@ ${text}`,
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
     const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
     const undoable = await undoEntries(result);
-    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}), ...(typeof clientMsgId === 'string' && clientMsgId ? { msgId: clientMsgId.slice(0, 80) } : {}) });
+    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}), ...(typeof clientMsgId === 'string' && clientMsgId ? { msgId: clientMsgId.slice(0, 80) } : {}), ...(result.splitTip ? { splitTip: result.splitTip } : {}) });
+    delete result.splitTip;
     delete result.undid;
     delete result.meetingState; // internal (holds the whole meeting); not part of the API response
     delete result.revs; // internal (undo fingerprints)
