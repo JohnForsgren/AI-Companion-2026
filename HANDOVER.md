@@ -1,6 +1,17 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-09 ~21:00. Final state: no scheduled runs remain (owner cancelled 22:31). See "End state"._
+_Last updated: 2026-12-09 ~21:35. No scheduled runs remain (owner cancelled 22:31). The owner is moving to his OTHER laptop for real testing (this laptop's mic records near-silence). See "Transfer to the other laptop" first, then "End state"._
+
+## Transfer to the other laptop (2026-12-09 21:35) — read first
+- **State:** everything is on GitHub `main` (last commit `083d0de`, mic level/choice/silence guard). Nothing local-only except `.env` and `data/` (empty apart from tonight's 3 empty test transcripts; no projects). Untracked leftovers in the old folder (`package-lock.json`, `docs/preflight-check.md`, `test/pwa-test.snippet.js`, `*.tmp`) don't matter.
+- **Owner's setup steps** (also README "On another computer"): Node.js 18+ and Git → clone → copy `.env` (USB / password manager) → `scripts\windows\Start AI Companion.cmd`. No `npm install` (zero dependencies). First thing to try: ⚙ Settings → Microphone → Test microphone.
+- **For an agent working on the NEW laptop:**
+  - Clone into a folder named `AI Companion Plugin [2026 App]` (AGENTS.md's paths use that name), or adjust the paths in AGENTS.md.
+  - The **deploy key is NOT in git**: it lives in `.git/claude/` (`deploy_key`, `known_hosts`) on the old laptop only. To let agents push from the new laptop, the owner copies that folder into the new clone's `.git/claude/` (same care as `.env`), or creates a new deploy key on GitHub. Without it, agents can still work and the owner pushes himself.
+  - The owner adds the folder in the Claude desktop app ("Add folder") so the device shell can reach it.
+  - Claude Wake / `sleep-schedule.ps1` / the Framegrid repo are set up on the OLD laptop only. Not needed on the new one (no scheduled runs); don't install them unasked.
+  - `data/` is per computer: projects created on one laptop are not on the other (Google Drive mode, Q3, would share them).
+- **First thing to do in the next session:** ask how the owner's real test went. His real transcripts in `data/transcripts/` on the new laptop are the best test data (never commit them); turn surprises into eval fixtures. Then "Next goals" under End state (latency for new-project messages is next).
 
 ## Where things stand
 - **M1 is done** (see docs/ROADMAP.md): push-to-talk PWA → OpenAI transcription → router → compile into Markdown project documents (scoped context, shrink guard) → short reply; "show me" → on-screen panel; raw transcripts kept verbatim; **version history with undoable restore**; **crash-safe recording** (chunks in IndexedDB, unsent recordings offered after a reload, retry on failure); **long recordings** in 10-min segments.
