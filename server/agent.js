@@ -112,7 +112,8 @@ function coverage(before, after) {
 }
 // Words that mark a sentence as changing something said before (English + Swedish, as spoken).
 // (Letter lookarounds, not \b: \b treats å/ä/ö as non-letters, so it would never match "ändra".)
-const CORRECTION_CUE = /(?<![\p{L}\p{N}])(?:not|no longer|instead|actually|rather|change|changed|make that|scratch that|correction|wrong|forget|inte|istället|i stället|egentligen|ändra|ändrat|ändrar|snarare|nej|glöm|fel)(?![\p{L}\p{N}])/iu;
+// Scrapping/removing counts too: "scrap the betrayal at Ost" removes Ost on purpose (COMPILE rule 4).
+const CORRECTION_CUE = /(?<![\p{L}\p{N}])(?:not|no longer|instead|actually|rather|change|changed|make that|scratch that|correction|wrong|forget|scrap|scrapped|drop|dropped|remove|removed|delete|deleted|get rid of|inte|istället|i stället|egentligen|ändra|ändrat|ändrar|snarare|nej|glöm|fel|stryk|stryker|ta bort|skippa|skrota|släng)(?![\p{L}\p{N}])/iu;
 // Content words for guessDoc: 4+ letters, a 6-letter prefix as a crude stem ("characters" = "character"),
 // minus words that say nothing about where a message goes.
 const GUESS_STOP = new Set(['that', 'this', 'with', 'there', 'about', 'would', 'should', 'have', 'from', 'what', 'when', 'where', 'they', 'them', 'their', 'also', 'just', 'like', 'idea', 'ideas', 'notes', 'some', 'more', 'other', 'into', 'then', 'than', 'actually', 'maybe', 'make', 'want', 'need', 'think', 'really', 'something', 'det', 'och', 'att', 'som', 'för', 'med', 'inte', 'också', 'kanske', 'idé', 'idén', 'eller', 'bara', 'ska', 'vill', 'har', 'den', 'detta', 'om']);
@@ -302,7 +303,7 @@ function createAgent({ storage, llm, config }) {
     const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts (if a point belongs in both, keep it in both).\n` : '';
     const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\nCURRENT SUMMARY: ${meta.summary || '(none yet)'}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
-    return { meta, content, result, partial: !!view.partial };
+    return { meta, content, result, partial: !!view.partial, seen: view.partial ? view.text : null };
   }
 
   /**
@@ -318,7 +319,10 @@ function createAgent({ storage, llm, config }) {
         if (p && !p.partial && p.meta && p.meta.id === docId && (await storage.getDoc(project.id, docId)).content === p.content) got = p;
       } catch { /* speculative call failed: run the normal compile */ }
     }
-    const { meta, content, result } = got || await compileCall(project, docId, text, conv, sectionHints, otherTargets);
+    const { meta, content, result, seen } = got || await compileCall(project, docId, text, conv, sectionHints, otherTargets);
+    // Large document: the model saw only the outline and some sections. A section it was not shown can't
+    // be rewritten or scrapped from a guess at the outline (that would wipe text it never read).
+    const unseen = (h) => { if (seen == null) return false; const b = sectionBody(parseDoc(content), h); return b !== null && !!b.trim() && !seen.includes(b); };
     // The model call takes seconds. If the document changed meanwhile from outside this process (the MCP
     // plugin, or an edit made directly in Google Drive), apply the same section edits to the fresh text
     // instead of overwriting that change.
@@ -335,6 +339,7 @@ function createAgent({ storage, llm, config }) {
       const scrapSection = e && e.op === 'replace' && e.allowShrink === true && !String(e.content || '').trim();
       if (!e || (!String(e.content || '').trim() && !scrapSection)) continue;
       if (scrapSection && before && sectionBody(before, e.heading) !== sectionBody(after, e.heading)) continue; // changed elsewhere meanwhile: keep it
+      if (e.op === 'replace' && unseen(e.heading)) { if (scrapSection) continue; e = { ...e, op: 'append' }; }
       if (before && e.op === 'replace' && sectionBody(before, e.heading) !== sectionBody(after, e.heading)) e = { ...e, op: 'append' };
       const r = applyEdit(md, e);
       if (r.applied.op === 'none') continue;
@@ -774,18 +779,28 @@ function createAgent({ storage, llm, config }) {
     const lockKeys = [...new Set([docId, ...dests.map((d) => d.id)])].map((id) => `${project.id}/${id}`).sort();
     const run = async () => {
       const from = await storage.getDoc(project.id, docId);
-      const live = parseDoc(from.content).sections;
-      let fromMd = from.content;
+      const src = parseDoc(from.content);
+      // Plan number → the live section object. A heading can repeat ("## Notes" under each topic), so the
+      // n-th planned section is the same occurrence of its heading in the live doc, not the first one.
+      // The doc may have changed since planning, so only sections still there move.
+      const liveOf = (n) => {
+        const key = normalizeHeading(sections[n - 1].heading);
+        const k = sections.slice(0, n - 1).filter((s) => normalizeHeading(s.heading) === key).length;
+        return src.sections.filter((s) => normalizeHeading(s.heading) === key)[k] || null;
+      };
+      const picks = dests.map((d) => [...new Set(d.nums.sort((a, b) => a - b).map(liveOf).filter(Boolean))]);
       const writes = [];
-      for (const d of dests) {
-        // Headings by number from the plan; the doc may have changed since planning, so only sections still there move.
-        const headings = d.nums.sort((a, b) => a - b).map((n) => sections[n - 1].heading).filter((h) => live.some((s) => normalizeHeading(s.heading) === normalizeHeading(h)));
+      for (let i = 0; i < dests.length; i++) {
+        const d = dests[i];
+        if (!picks[i].length) continue;
         const to = await storage.getDoc(project.id, d.id);
-        const r = moveSections(fromMd, to.content, headings);
-        if (!r.moved.length) continue;
-        fromMd = r.from;
-        writes.push({ d, before: to.content, after: r.to, moved: r.moved, title: to.meta.title });
+        let toMd = to.content;
+        for (const sec of picks[i]) toMd = applyEdit(toMd, { op: 'append', heading: sec.heading, content: sec.body || '(empty section)' }).markdown;
+        writes.push({ d, before: to.content, after: toMd, moved: picks[i].map((x) => x.heading), title: to.meta.title });
       }
+      const movedSet = new Set(picks.flat());
+      src.sections = src.sections.filter((x) => !movedSet.has(x));
+      const fromMd = serializeDoc(src);
       if (!writes.length) { result.reply = `Nothing was moved: ${meta.title} changed while planning. Try again.`; return; }
       result.undo = result.undo || {};
       for (const w of writes) {
