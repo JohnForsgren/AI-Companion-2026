@@ -189,3 +189,11 @@ body.meeting .mic-btn:not(.recording) { background: #ffcf6b; }
 .md pre code { background: none; padding: 0; }
 .md hr { border: none; border-top: 1px solid var(--line); margin: 1em 0; }
 #docView .md li.task[data-line], #docView li.task[data-line] { cursor: pointer; }
+
+/* Microphone level (recording bar and Settings → Test microphone) */
+.level { display: inline-block; width: 70px; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; vertical-align: middle; flex-shrink: 0; }
+.level.wide { width: 140px; align-self: center; }
+.level > span { display: block; height: 100%; width: 0; background: #4cc38a; transition: width 90ms linear; }
+.mic-box label { margin: 0 0 8px; }
+.mic-box select { display: block; width: 100%; margin-top: 4px; }
+.mic-box p { margin: 8px 0 0; }

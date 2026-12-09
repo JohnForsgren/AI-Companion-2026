@@ -42,6 +42,7 @@
           <span class="rec-dot" id="recDot"></span>
           <span id="recStatus">Recording</span>
           <span id="recTime" class="rec-time">0:00</span>
+          <span class="level" title="Microphone level: if this stays empty while you talk, check ⚙ Settings → Microphone"><span id="recLevel"></span></span>
           <span class="spacer"></span>
           <button id="pauseBtn" class="btn">Pause</button>
           <button id="cancelRecBtn" class="btn ghost">Discard</button>
@@ -128,6 +129,16 @@
           <option value="device">This device's voice (free, works offline)</option>
         </select>
       </label>
+      <div class="storage-box mic-box">
+        <label>Microphone
+          <select id="micInput"><option value="">System default</option></select>
+        </label>
+        <div class="row-start mic-test-row">
+          <button type="button" id="micTestBtn" class="btn small">Test microphone</button>
+          <span class="level wide" aria-hidden="true"><span id="micTestLevel"></span></span>
+        </div>
+        <p id="micTestNote" class="muted small">Talk for a few seconds while the test runs; the bar should move clearly. Microphone names appear after the first test or recording.</p>
+      </div>
       <div class="storage-box">
         <b>Where documents are saved</b>
         <p id="storageInfo" class="muted small"></p>

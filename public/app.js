@@ -16,6 +16,7 @@ const state = {
   web: store.get('web', true),
   speak: store.get('speak', false),
   voiceSource: store.get('voiceSource', 'openai'), // 'openai' | 'device'
+  micId: store.get('micId', ''), // '' = the system's default microphone
   meeting: store.get('meeting', false),
   projects: [],
   busy: false,
@@ -1080,6 +1081,53 @@ const audioDb = (() => {
   };
 })();
 
+// Live microphone level: RMS of the signal (0..1), measured every 100 ms. Used for the level bar while
+// recording, for Settings → Test microphone, and to catch a near-silent recording (wrong input device,
+// muted mic) before paying for a transcription that comes back empty.
+const SILENT_RMS = 0.006; // ≈ -44 dBFS: well below quiet speech after the browser's automatic gain
+function watchLevel(stream, onLevel) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!Ctx) return null;
+  let ctx, src;
+  try {
+    ctx = new Ctx();
+    src = ctx.createMediaStreamSource(stream);
+  } catch { try { ctx?.close(); } catch { /* ignore */ } return null; }
+  const an = ctx.createAnalyser();
+  an.fftSize = 2048;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  ctx.resume?.().catch(() => {});
+  const timer = setInterval(() => {
+    if (ctx.state !== 'running') return; // a suspended context reads zeros: that is not silence
+    an.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+    onLevel(Math.sqrt(sum / buf.length));
+  }, 100);
+  return { stop() { clearInterval(timer); try { src.disconnect(); } catch { /* ignore */ } ctx.close().catch(() => {}); } };
+}
+
+/** Level bar width: -60 dBFS → 0 %, -10 dBFS → 100 %. */
+function levelPct(rms) {
+  if (!(rms > 0)) return 0;
+  return Math.max(0, Math.min(100, ((20 * Math.log10(rms) + 60) / 50) * 100));
+}
+
+/** The microphone chosen in Settings, or the default one if it isn't connected (fellBack: true). */
+async function getMicStream(deviceId = state.micId) {
+  const base = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  if (deviceId) {
+    try {
+      return { stream: await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: deviceId } } }), fellBack: false };
+    } catch (e) {
+      if (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError') throw e;
+    }
+    return { stream: await navigator.mediaDevices.getUserMedia({ audio: base }), fellBack: true };
+  }
+  return { stream: await navigator.mediaDevices.getUserMedia({ audio: base }), fellBack: false };
+}
+
 function pickMime() {
   const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
   return candidates.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
@@ -1138,8 +1186,9 @@ async function startRecordingNow() {
     banner('Recording is not available here. On a phone the app must be opened over HTTPS (see README).', 'error');
     return;
   }
+  let fellBack = false;
   try {
-    rec.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    ({ stream: rec.stream, fellBack } = await getMicStream());
   } catch (e) {
     banner(`Microphone not available: ${e.message}`, 'error');
     return;
@@ -1152,6 +1201,14 @@ async function startRecordingNow() {
   rec.paused = false;
   await audioDb.putRec({ recId: rec.recId, createdAt: new Date().toISOString(), mime: rec.mime, segs: 1, texts: {}, state: 'recording', projectId: state.projectId || null, ctx: { projectId: state.projectId || undefined, docId: state.docId || undefined, mode: state.meeting ? 'meeting' : undefined } }).catch(() => {});
   startSegment();
+  rec.maxLevel = 0;
+  rec.levelSamples = 0;
+  rec.meter = watchLevel(rec.stream, (v) => {
+    if (rec.paused) return;
+    rec.levelSamples += 1;
+    if (v > rec.maxLevel) rec.maxLevel = v;
+    $('recLevel').style.width = `${levelPct(v)}%`;
+  });
   rec.timer = setInterval(() => { updateRecTime(); rotateSegmentIfDue(); }, 500);
   try { rec.wakeLock = await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
   $('recBar').hidden = false;
@@ -1160,7 +1217,7 @@ async function startRecordingNow() {
   $('pauseBtn').textContent = 'Pause';
   $('recDot').classList.remove('paused');
   $('recStatus').textContent = 'Recording';
-  banner('');
+  banner(fellBack ? 'The microphone chosen in Settings is not connected, so the default microphone is recording.' : '');
 }
 
 function updateRecTime() {
@@ -1191,6 +1248,9 @@ function togglePause() {
 
 function cleanupRecording() {
   clearInterval(rec.timer);
+  rec.meter?.stop();
+  rec.meter = null;
+  $('recLevel').style.width = '0%';
   rec.stream?.getTracks().forEach((t) => t.stop());
   rec.wakeLock?.release?.().catch(() => {});
   rec.mr = null; rec.stream = null; rec.wakeLock = null;
@@ -1210,10 +1270,90 @@ async function finishRecording() {
   } finally {
     rec.finishing = false;
   }
+  // Measured for at least ~1 s and never above the silence level: the microphone delivered (almost) nothing.
+  const quiet = rec.levelSamples >= 10 && rec.maxLevel < SILENT_RMS;
   cleanupRecording();
   const r = await audioDb.getRec(recId).catch(() => null);
   if (r) await audioDb.putRec({ ...r, state: 'stopped' }).catch(() => {});
+  if (quiet) { offerQuietRecording(recId); return; }
   await processRecording(recId);
+}
+
+/** A near-silent recording is not transcribed automatically (it would come back empty and still cost);
+ *  it stays saved, so a false alarm costs one click. */
+function offerQuietRecording(recId) {
+  const el = addMessage('assistant', 'Your microphone picked up almost nothing, so this recording was not sent. Check ⚙ Settings → Microphone: pick another input and use Test microphone. ');
+  el.classList.add('error', 'quiet-rec');
+  const go = document.createElement('button');
+  go.className = 'btn small';
+  go.textContent = 'Transcribe anyway';
+  go.onclick = () => { el.remove(); processRecording(recId); };
+  const open = document.createElement('button');
+  open.className = 'btn small primary';
+  open.textContent = 'Open Settings';
+  open.onclick = () => $('openSettings').click();
+  const drop = document.createElement('button');
+  drop.className = 'btn small ghost';
+  drop.textContent = 'Discard';
+  drop.onclick = async () => { await audioDb.remove(recId).catch(() => {}); el.remove(); };
+  el.append(document.createElement('br'), open, ' ', go, ' ', drop);
+}
+
+// Settings → Microphone
+const micTest = { stream: null, meter: null, timer: null, max: 0, n: 0 };
+
+async function fillMicList() {
+  const sel = $('micInput');
+  const cur = sel.dataset.filled ? sel.value : state.micId;
+  let devs = [];
+  try { devs = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput'); } catch { /* not available */ }
+  sel.replaceChildren(new Option('System default', ''));
+  let n = 0;
+  for (const d of devs) {
+    if (!d.deviceId || d.deviceId === 'default' || d.deviceId === 'communications') continue; // Windows aliases of real devices
+    n += 1;
+    sel.append(new Option(d.label || `Microphone ${n}`, d.deviceId));
+  }
+  if (cur && ![...sel.options].some((o) => o.value === cur)) sel.append(new Option('Chosen microphone (not connected now)', cur));
+  sel.value = cur || '';
+  sel.dataset.filled = '1';
+}
+
+async function startMicTest() {
+  stopMicTest();
+  const note = $('micTestNote');
+  if (!navigator.mediaDevices) { note.textContent = 'The microphone is not available here. On a phone the app must be opened over HTTPS (see README).'; return; }
+  let got;
+  try { got = await getMicStream($('micInput').value); } catch (e) { note.textContent = `Microphone not available: ${e.message}`; return; }
+  micTest.stream = got.stream;
+  await fillMicList(); // names are visible once the browser has microphone permission
+  const label = got.stream.getAudioTracks()[0]?.label || 'the microphone';
+  note.textContent = `${got.fellBack ? 'The chosen microphone is not connected. ' : ''}Listening on ${label}. Say something…`;
+  $('micTestBtn').textContent = 'Stop test';
+  micTest.max = 0; micTest.n = 0;
+  micTest.meter = watchLevel(got.stream, (v) => {
+    micTest.n += 1;
+    if (v > micTest.max) micTest.max = v;
+    $('micTestLevel').style.width = `${levelPct(v)}%`;
+  });
+  micTest.label = label;
+  micTest.timer = setTimeout(() => stopMicTest(true), 6000);
+}
+
+function stopMicTest(report = false) {
+  clearTimeout(micTest.timer);
+  micTest.meter?.stop();
+  micTest.stream?.getTracks().forEach((t) => t.stop());
+  const wasRunning = Boolean(micTest.stream);
+  micTest.meter = micTest.stream = micTest.timer = null;
+  $('micTestLevel').style.width = '0%';
+  $('micTestBtn').textContent = 'Test microphone';
+  if (!report || !wasRunning) return;
+  const note = $('micTestNote');
+  if (micTest.n < 10) note.textContent = 'Could not measure the level in this browser. Try a short recording instead.';
+  else if (micTest.max < SILENT_RMS) note.textContent = `Almost nothing came in from ${micTest.label}. Pick another microphone above, check that it isn't muted (Windows: Settings → System → Sound → Input), and test again.`;
+  else if (micTest.max < 0.03) note.textContent = `${micTest.label} works but is quiet. Speak a little closer if words get missed.`;
+  else note.textContent = `${micTest.label} sounds good.`;
 }
 
 /** Transcribe all segments of a stored recording (cached per segment), then send the joined text. */
@@ -1633,8 +1773,12 @@ function wire() {
       banner('Project settings saved.');
     } catch (e) { banner(`Could not save project settings: ${e.message}`, 'error'); }
   });
-  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('webInput').checked = state.web; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; $('settings').showModal(); showUsage(); };
+  $('openSettings').onclick = () => { $('tokenInput').value = state.token; $('reviewInput').checked = state.review; $('webInput').checked = state.web; $('speakInput').checked = state.speak; $('voiceSourceInput').value = state.voiceSource; delete $('micInput').dataset.filled; fillMicList(); $('settings').showModal(); showUsage(); };
+  $('micTestBtn').onclick = () => (micTest.stream ? stopMicTest(true) : startMicTest());
+  $('micInput').onchange = () => { if (micTest.stream) startMicTest(); };
   $('settings').addEventListener('close', async () => {
+    stopMicTest();
+    state.micId = $('micInput').value; store.set('micId', state.micId);
     state.token = $('tokenInput').value.trim(); store.set('token', state.token);
     state.review = $('reviewInput').checked; store.set('review', state.review);
     state.web = $('webInput').checked; store.set('web', state.web);

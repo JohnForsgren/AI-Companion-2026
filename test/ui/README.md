@@ -19,6 +19,7 @@ Not part of `npm test`. Run them where Python Playwright + Chromium exist (the c
     python3 test/ui/phone_layout_check.py      # phone: page fits the screen, mic stays at the bottom, newest reply visible (+ desktop)
     python3 test/ui/task_tick_edge_check.py    # ticking: CRLF / lone CR / numbered items, quick taps, double tap, editor opened mid-save
     python3 test/ui/markdown_inline_check.py   # code spans literal, link URLs never rewritten by markers
+    python3 test/ui/mic_level_check.py         # level bar, near-silent recording not sent, Settings → Microphone (choice kept, Test verdict); fake tone + silent mic
 
 `recording_check.py` simulates a transcription outage by creating `/tmp/aic-fail-transcribe` (the mock server returns 500 while it exists).
 

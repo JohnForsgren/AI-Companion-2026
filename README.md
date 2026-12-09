@@ -7,6 +7,7 @@ Status (2026-12-09): Milestone 1 done and tested with your real OpenAI key (spee
 ## Start here (John): the first 10 minutes
 1. Double-click `scripts\windows\Start AI Companion.cmd` (or run `npm start`). It opens http://localhost:8787. Your key is already in `.env`.
 2. Tap the mic and talk; tap **Done** when you're finished (pausing is fine, nothing is sent until Done). Or **hold** the mic (or the Space bar) and let go to send.
+   The green bar next to the timer shows your microphone level. If it stays empty while you talk, open ⚙ Settings → **Microphone**, pick the right input and press **Test microphone**. A near-silent recording is not sent (no cost); you get *Transcribe anyway* / *Discard* instead.
 3. Things to try, in your own words, English or Swedish:
    - "For the DesignJoy app, marketing: we should try TikTok, around 400 euros a month." → finds or creates the project and document, writes it in your words.
    - "Actually make that 500, not 400." → corrects the earlier value instead of adding a second one.
@@ -19,6 +20,8 @@ Status (2026-12-09): Milestone 1 done and tested with your real OpenAI key (spee
    - "What's still open?" → every unticked to-do and action item.
    - Turn on **Meeting mode** and record a discussion, even as several recordings: it becomes one dated meeting section with decisions and action items.
 4. A reply takes about 4–6 s with a document open, ~10 s for a message that starts a new project. Settings ⚙ shows this month's estimated OpenAI spend.
+
+**On another computer:** install Node.js 18+ and Git, `git clone git@github.com:JohnForsgren/AI-Companion-2026.git` (or the https URL), copy your `.env` into the folder (by USB stick or password manager, not email), then double-click `scripts\windows\Start AI Companion.cmd`. There is no `npm install` step (no dependencies). Documents live in each computer's own `data` folder, so projects made on one laptop are not on the other (Google Drive mode, Q3, would share them). Later updates: `git pull`.
 
 **Not yet tried with you:** the phone (needs HTTPS, docs/PHONE.md, about 10 minutes once), Google Drive (Q3), the Claude Desktop plugin (below). Open questions for you are in `docs/QUESTIONS.md` (answer inline; agents read them).
 
