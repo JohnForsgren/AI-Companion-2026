@@ -101,3 +101,15 @@ test('the undo result names the client message it took back (its Undo button sho
   const r = await agent.handleMessage({ text: 'undo that', sessionId: 's9', projectId: p.id, clientMsgId: 'm-222222' });
   assert.equal(r.undidMsgId, 'm-111111');
 });
+
+test('a message already undone with its button is skipped: "undo that" takes back the one before', async () => {
+  const { storage, p, d, agent } = await setup();
+  await agent.handleMessage({ text: 'first idea', sessionId: 's10', projectId: p.id });
+  const second = await agent.handleMessage({ text: 'second idea', sessionId: 's10', projectId: p.id });
+  storage.restoreVersion(p.id, d.id, second.undo[d.id]); // the ↶ Undo button
+  assert.doesNotMatch(storage.getDoc(p.id, d.id).content, /idea 2/);
+  const r = await agent.handleMessage({ text: 'undo that', sessionId: 's10', projectId: p.id });
+  assert.match(r.reply, /^Undone/);
+  assert.doesNotMatch(storage.getDoc(p.id, d.id).content, /idea 1/);
+  assert.match(storage.getDoc(p.id, d.id).content, /idea 0/);
+});

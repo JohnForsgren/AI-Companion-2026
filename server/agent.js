@@ -1108,7 +1108,24 @@ ${text}`,
     const sv = SWEDISH.test(text);
     const turns = (conv && conv.turns) || [];
     const undone = new Set(turns.map((x) => x.undid).filter(Boolean));
-    const last = [...turns].reverse().find((x) => x.role === 'assistant' && Array.isArray(x.undo) && x.undo.length && !undone.has(x.ts));
+    // A message already taken back with its ↶ Undo button: every doc is exactly its pre-message version.
+    // That one counts as undone, so "undo that" goes on to the message before it.
+    const alreadyRestored = async (turn) => {
+      for (const u of turn.undo) {
+        try {
+          const [cur, prev] = await Promise.all([storage.getDoc(u.projectId, u.docId), storage.getVersion(u.projectId, u.docId, u.version)]);
+          if (cur.content !== prev) return false;
+        } catch { return false; }
+      }
+      return true;
+    };
+    let last = null;
+    for (const x of [...turns].reverse()) {
+      if (x.role !== 'assistant' || !Array.isArray(x.undo) || !x.undo.length || undone.has(x.ts)) continue;
+      if (await alreadyRestored(x)) continue;
+      last = x;
+      break;
+    }
     if (!last) {
       result.reply = sv ? 'Det finns inget att ångra i den här konversationen.' : "There's nothing to undo in this conversation.";
       return;
