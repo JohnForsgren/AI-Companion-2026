@@ -1,6 +1,11 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-09 ~23:45 (home desktop). Last session before the owner's credit reset; everything committed and pushed. Owner has NOT tested on this computer yet (mic test pending). Read the 2026-12-09 23:05 section, then "End state" → Next goals._
+_Last updated: 2026-12-09 ~23:45 (home desktop). Last session before the owner's credit reset; everything committed and pushed. Owner tested on this computer at ~23:20 (mic/transcription fine); see the 23:40 section and docs/owner-feedback/. Read the 2026-12-09 23:05 section, then "End state" → Next goals._
+
+## 2026-12-09 23:40: owner's first real session → feedback channel (READ docs/owner-feedback/README.md)
+- The owner used the app for ~10 min (project "AI companion", doc "Test notes") and proposed: talk to the app about the app = test + spec. Built: `scripts/export-feedback.js` (`npm run export-feedback`), export committed in `docs/owner-feedback/ai-companion/`, review + priorities in `docs/owner-feedback/README.md`, AGENTS.md rule (run the export at every session start). Tests `test/owner_feedback.test.js`.
+- Fixed from it: side panel shows "Project: <name>" above the document; a reply that creates a project shows "New project: <name>" (`result.newProject`). SW cache v7.
+- **Next session's work comes from that review** (in order): eval fixture from his 821-word message (retention 0.56 vs fixtures 0.8+), lean the compile toward keeping more when unsure, a large-project eval before revisiting Q7 models, instructions-to-the-app written as content.
 
 ## 2026-12-09 23:05 session (home desktop, owner away; last session before the credit reset)
 - **New-project messages ~9.3 s → ~5.5 s** (live A/B back to back, `scripts/measure-new-project.js --spec on|off`, 3 messages EN/EN/SV): when NO project is open, the compile into a blank document and the early reply now start together with the router (`startNewSpeculation` in agent.js). Used only if the router creates a brand-new project whose single document is still the `# Title` template and has no standing instructions (checked in `compileInto`); otherwise discarded, so it can cost a call but never write a wrong edit. Tests `test/speculative_new.test.js` (6). Live sessions 9/10 pass (long-story-growth not run: 18 steps don't fit one 3-min shell call). Cost of a discarded speculation: one compile + one ack (~1.5k tokens) when nothing is open and the message goes to an existing project.

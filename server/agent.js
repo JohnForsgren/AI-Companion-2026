@@ -278,7 +278,9 @@ function createAgent({ storage, llm, config }) {
     }
     if (p.action === 'create' && p.name) {
       const existing = (await storage.listProjects()).find((x) => x.name.toLowerCase() === String(p.name).trim().toLowerCase());
-      return existing || await storage.createProject({ name: p.name, description: p.description || '' });
+      if (existing) return existing;
+      decision.createdProject = true; // shown in the reply's meta line ("New project"): the owner mistook a new doc's title for the project (2026-12-09)
+      return await storage.createProject({ name: p.name, description: p.description || '' });
     }
     if (fallbackPid && await storage.hasProject(fallbackPid)) return await storage.getProject(fallbackPid);
     return null;
@@ -1107,7 +1109,7 @@ function createAgent({ storage, llm, config }) {
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
     if (project) await repairRefs(project, decision);
 
-    const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, edits: [], display: null, notes: '', errors: [] };
+    const result = { intent, projectId: project ? project.id : null, projectName: project ? project.name : null, newProject: Boolean(project && decision.createdProject), edits: [], display: null, notes: '', errors: [] };
 
     if (mode === 'meeting' && project) {
       result.intent = 'meeting';

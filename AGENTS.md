@@ -31,6 +31,7 @@ The owner's original specs are in Google Drive, in the folder "2026 idea: AI Com
 - Tests: `npm test` (`node --test`). OpenAI is always mocked in tests. Run tests before every handover.
 - Secrets live in `.env` (gitignored; never print or commit it). `.env.example` documents the keys.
 - Data lives in `data/` (gitignored). Raw transcripts are always kept (append-only JSONL), separate from the compiled documents.
+- **Owner feedback sessions → git (owner request 2026-12-09):** the owner talks to the app ABOUT the app in the project "AI companion"; that is both a real-use test and his product spec. **At the start of every session:** `REPO="$(ls -d "$HOME"/mnt/AI*Companion* | head -1)"; node scripts/export-feedback.js --data "$REPO/data"` (in your clone), read what's new in `docs/owner-feedback/`, commit the export, and add a short review to `docs/owner-feedback/README.md` (what he asked for, what the app got wrong, what goes into the next goals). This one project is the exception to "never commit the owner's transcripts"; never export or commit any other project. Weigh by emphasis (README "How to weigh it"): he warned against spending hours on a remark he considers tiny.
 
 ## Git (deploy key, same pattern as the owner's Framegrid repo)
 - Remote: `git@github.com:JohnForsgren/AI-Companion-2026.git`, branch `main`. This is a solo project, so committing to `main` is fine. Never force-push.

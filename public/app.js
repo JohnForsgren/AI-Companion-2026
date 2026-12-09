@@ -150,7 +150,14 @@ function addMessage(role, text, extra = {}) {
 function addMeta(el, result, msgId = null) {
   const meta = document.createElement('span');
   meta.className = 'meta';
-  if (result.projectName) meta.append(`${result.projectName}`);
+  if (result.projectName) {
+    if (result.newProject) {
+      const b = document.createElement('b');
+      b.className = 'new-project';
+      b.textContent = `New project: ${result.projectName}`;
+      meta.append(b);
+    } else meta.append(`${result.projectName}`);
+  }
   const seen = new Set();
   for (const e of result.edits || []) {
     const key = `${e.docId}|${e.heading}`;
@@ -318,6 +325,10 @@ async function loadDocs() {
   const sel = $('docSelect');
   sel.innerHTML = '';
   const p = state.projects.find((x) => x.id === state.projectId);
+  // Which project this document belongs to: the big heading is the DOCUMENT's title, which the owner took
+  // for the project's name in his first session (2026-12-09).
+  $('docCrumb').textContent = p ? `Project: ${p.name}` : '';
+  $('docCrumb').hidden = !p;
   if (!p) {
     sel.append(new Option('No project selected', ''));
     $('docView').innerHTML = '<p class="muted">Pick a project above, or just start talking. The agent will create or find the project.</p>';
