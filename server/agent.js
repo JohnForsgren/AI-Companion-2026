@@ -300,7 +300,7 @@ function createAgent({ storage, llm, config }) {
   async function compileCall(project, docId, text, conv, sectionHints, otherTargets = []) {
     const { meta, content } = await storage.getDoc(project.id, docId);
     const view = contextView(content, maxChars, sectionHints || []);
-    const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts (if a point belongs in both, keep it in both).\n` : '';
+    const others = otherTargets.length ? `\nThe same message is also being compiled into: ${otherTargets.join(', ')}. Write here only what belongs in "${meta.title}"; the other documents get their parts. Put each point in the ONE document where it fits best; repeat a point here only if it is essential to this document too, and then as one short line, not the whole passage. Never leave out a point that fits no other listed document better.\n` : '';
     const user = `PROJECT: ${project.name}\n${instructionsBlock(project)}DOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\nCURRENT SUMMARY: ${meta.summary || '(none yet)'}\n-----\n${view.text}\n-----\n${others}\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
     const result = await llm.chatJSON({ system: prompts.COMPILE, user });
     return { meta, content, result, partial: !!view.partial, seen: view.partial ? view.text : null };
