@@ -4,7 +4,8 @@ _Last updated: 2026-12-09 ~22:55 (transfer DONE: owner now on his home desktop).
 
 ## 2026-12-09 23:05 session (home desktop, owner away; last session before the credit reset)
 - **New-project messages ~9.3 s → ~5.5 s** (live A/B back to back, `scripts/measure-new-project.js --spec on|off`, 3 messages EN/EN/SV): when NO project is open, the compile into a blank document and the early reply now start together with the router (`startNewSpeculation` in agent.js). Used only if the router creates a brand-new project whose single document is still the `# Title` template and has no standing instructions (checked in `compileInto`); otherwise discarded, so it can cost a call but never write a wrong edit. Tests `test/speculative_new.test.js` (6). Live sessions 9/10 pass (long-story-growth not run: 18 steps don't fit one 3-min shell call). Cost of a discarded speculation: one compile + one ack (~1.5k tokens) when nothing is open and the message goes to an existing project.
-- Spend this session ≈ $0.2.
+- **Same with another project open** (the phone's normal case): if the message announces something new (`NEW_START` in agent.js: "new idea/project…", "I'm starting/planning…", "I want to start/plan…", "ny idé", "nytt projekt", "jag funderar på att starta", "jag planerar…"), the blank-document guess runs IN ADDITION to the open-document one; right after project resolution handleMessage keeps the blank one if the router chose another project (`spec.alt`). Live with DesignJoy open: "New idea: a podcast…" 8.8 → ~5 s; messages without such wording are unchanged (~9 s, e.g. "Min roman heter Nattskiftet…"). Tests: 4 more in `test/speculative_new.test.js`. Live sessions two-projects-day + two-topics-one-message pass. `measure-new-project.js --open`.
+- Spend this session ≈ $0.3.
 
 ## Transfer done (2026-12-09 22:55): home desktop
 - Repo: `C:\_PROGRAMMING\AI-Companion-2026` (device shell `$HOME/mnt/AI-Companion-2026`), at `47b94c8` when set up. AGENTS.md now finds the folder with `REPO="$(ls -d "$HOME"/mnt/AI*Companion* | head -1)"`.
@@ -122,7 +123,7 @@ _Last updated: 2026-12-09 ~22:55 (transfer DONE: owner now on his home desktop).
 - Interactions checked: voice undo after a partial cross-project move and after a continued meeting (tests); undo fingerprints (noteSaved) cover every save path incl. the speculative compile, moves, meetings and repairs.
 Next goals when someone works on it again:
 1. **Real use first:** the owner's own transcripts in data/ are the best test data (never commit them). Turn surprises into eval fixtures (eval-compile / eval-session).
-2. Latency: a new project with nothing open is now ~5–6 s (speculation, 2026-12-09 23:05). Still slow: a new project while ANOTHER project is open (~9–12 s, the open-doc speculation gets discarded), and multi-document/discard cases (~8–12 s).
+2. Latency: a new project with nothing open is now ~5–6 s (speculation, 2026-12-09 23:05). Still slow: a new project while ANOTHER project is open WITHOUT 'new/starting/planning' wording (~9–12 s; idea: the router could run on a smaller model, Q7), and multi-document/discard cases (~8–12 s).
 3. Owner-dependent: phone HTTPS (Q2, docs/PHONE.md), Google Drive (Q3), Claude Desktop plugin check, Q7 (luna for routing; keep terra until he answers). Q8 answered: Fast mode stays off.
 4. Swedish transcription: if he hits misheard words, try `OPENAI_TRANSCRIBE_LANGUAGE=sv,en` and project names as transcription hints.
 

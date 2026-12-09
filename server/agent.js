@@ -119,6 +119,10 @@ const CORRECTION_CUE = /(?<![\p{L}\p{N}])(?:not|no longer|instead|actually|rathe
 const GUESS_STOP = new Set(['that', 'this', 'with', 'there', 'about', 'would', 'should', 'have', 'from', 'what', 'when', 'where', 'they', 'them', 'their', 'also', 'just', 'like', 'idea', 'ideas', 'notes', 'some', 'more', 'other', 'into', 'then', 'than', 'actually', 'maybe', 'make', 'want', 'need', 'think', 'really', 'something', 'det', 'och', 'att', 'som', 'för', 'med', 'inte', 'också', 'kanske', 'idé', 'idén', 'eller', 'bara', 'ska', 'vill', 'har', 'den', 'detta', 'om']);
 const guessWords = (t) => (String(t || '').toLowerCase().normalize('NFC').match(/[\p{L}\p{N}]+/gu) || []).filter((w) => w.length >= 4 && !GUESS_STOP.has(w)).map((w) => w.slice(0, 6));
 // Short navigation commands ("open the character sheet", "byt till DesignJoy"): no content to compile.
+// The message announces something new ("new project", "I'm starting a podcast", "ny idé", "jag funderar på att
+// starta…"): with another project open, a compile into a blank document also starts with the router
+// (startSpeculation), so a new project doesn't wait for a second round trip. Only a hint: the router decides.
+const NEW_START = /\b(new (project|idea|story|novel|book|app|podcast|business|thing)|(i'?m|i am) (starting|planning|thinking (about|of) (starting|making|doing|planning))|i want to (start|make|write|build|plan|organi[sz]e)|let'?s (start|plan))\b|(nytt projekt|ny idé|nytt (förslag|påhitt)|jag (vill|ska|tänker|funderar på att|planerar att) (starta|göra|skriva|bygga|planera|ordna)|jag planerar)/i;
 const NAV_COMMAND = /^\s*(?:please\s+)?(?:open|switch to|go to|show|öppna|byt till|gå till|visa)\b/iu;
 const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
 
@@ -995,6 +999,16 @@ function createAgent({ storage, llm, config }) {
     if (BARE_UNDO.test(text)) return null; // "undo that" never compiles (see handleMessage)
     if (NAV_COMMAND.test(text) && text.split(/\s+/).length <= 8) return null; // "open the character sheet": navigation, no content
     if (!projectId || !(await Promise.resolve().then(() => storage.hasProject(projectId)).catch(() => false))) return startNewSpeculation({ text, conv });
+    const main = await startOpenSpeculation({ text, conv, projectId, docId });
+    if (!NEW_START.test(text)) return main;
+    // Something new while a project is open: both guesses run; handleMessage keeps the one the router confirms.
+    const alt = startNewSpeculation({ text, conv });
+    if (!main) return alt;
+    if (alt) main.alt = alt;
+    return main;
+  }
+
+  async function startOpenSpeculation({ text, conv, projectId, docId }) {
     try {
       if (!(await storage.hasProject(projectId))) return null;
       const project = await storage.getProject(projectId);
@@ -1052,7 +1066,7 @@ function createAgent({ storage, llm, config }) {
     await storage.appendTranscript(null, { source, sessionId, projectId: projectId || null, text });
 
     const conv = await storage.getConversation(sessionId);
-    const spec = await startSpeculation({ text, conv, projectId, docId, mode });
+    let spec = await startSpeculation({ text, conv, projectId, docId, mode });
     // A meeting recording that continues the meeting just recorded (see meetingToContinue) stays in its
     // project without a routing call. Any other meeting is routed like a message: the open project is only
     // the project of the last reply, and a meeting about something else (the café, while the birthday list
@@ -1088,6 +1102,8 @@ function createAgent({ storage, llm, config }) {
         : { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
       project = await withLock('__structure__', () => resolveProject(decision, null));
     }
+    // Two guesses ran (see startSpeculation): the router created a project → the blank-document one fits.
+    if (spec && spec.alt && project && project.id !== spec.projectId) spec = spec.alt;
     if (project) await storage.appendTranscript(project.id, { source, sessionId, intent, text });
     if (project) await repairRefs(project, decision);
 
