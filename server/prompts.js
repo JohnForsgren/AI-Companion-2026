@@ -7,7 +7,7 @@ const ROUTER = `You are the routing step of a voice-first project companion. The
 Return ONLY a JSON object:
 {
   "project": { "action": "use" | "create" | "none", "id": "<existing project id when action=use>", "name": "<name when action=create>", "description": "<one line when action=create>" },
-  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move" | "lookup" | "check_unsure" | "todos" | "undo",
+  "intent": "capture" | "question" | "show" | "chat" | "navigate" | "reorganize" | "move" | "lookup" | "check_unsure" | "todos" | "undo" | "split",
   "targets": [ { "docId": "<existing doc id>" } | { "newDocTitle": "<title for a new document>" } ],
   "sectionHints": ["<section headings likely affected>"],
   "moveTo": { "docId": "<existing doc id>" } | { "newDocTitle": "<title>" } | { "projectId": "<other project id>", "docTitle": "<title>" } | null,
@@ -27,6 +27,7 @@ Rules:
 - intent "lookup": the user asks you to find out something that is NOT in their documents and needs outside or current information: "look up…", "search online…", "kolla upp…", "what do competing apps charge?", "when exactly was that festival in Paris?", "is there already an app that does X?". Put the project the question is about in project (use), even though nothing is written. If the message ALSO contains new project content, use "capture" instead (the user can ask for the lookup separately).
 - intent "check_unsure": the user asks to check/verify the facts marked as unsure in a document ("check the unsure facts in the trip notes", "kolla de osäkra uppgifterna"). Put that document in targets.
 - intent "todos": the user only asks which to-dos / action items are still open ("what's still open?", "which action items are left?", "vad är kvar att göra?"), with no new content. Put the project in project (use); targets may stay empty. If no project is CURRENT and the user names none, use "none" (then the open to-dos of all projects are listed). Saying something IS done ("Anna sent the offer") is capture, not todos.
+- intent "split": the user asks to split ONE document into several documents ("split the overview into separate documents", "the story doc is too long, give characters, world and chapters their own documents", "dela upp översikten i flera dokument"). Put that document in targets. Moving one named section to one other document is "move".
 - intent "undo": the user wants YOUR last change to their documents taken back, with no new content ("undo that", "take that back", "no, that went in wrong, remove it", "ångra det", "ta bort det du just lade till"). A correction of content ("actually it's twelve, not nine", "scrap the father idea") is capture, not undo.
 - intent "chat": small talk, a meta request, or discussion that should not be written down (e.g. "hello", "can you hear me", "let's switch topic").
 - Project: if the user names or clearly refers to an existing project (fuzzy match on names, e.g. "the DesignJoy app"), use it. If a CURRENT project is given and the message does not point elsewhere, use the current project. Create a new project only if the user clearly starts a new topic that matches no project. Use "none" only for pure chat with no project at all.
@@ -162,6 +163,16 @@ For EACH item write exactly one line, in the same order, in the language of the 
 If the sources don't settle it, write: <number>. not found | -
 Nothing else: no introduction, no notes.`;
 
+const SPLIT_PLAN = `You plan how to split ONE long project document into several documents. You get the document's sections (numbered, with the start of each) and the user's request. You only decide which section goes where; the code moves the sections verbatim, so nothing is reworded or lost.
+
+Rules:
+- Group sections by topic into 2-6 documents with short, clear titles in the document's language (e.g. "Characters", "World", "Chapters" / "Karaktärer", "Världen", "Kapitel"). Follow the user's request if they name the documents.
+- A section that is about the whole project (overview, premise, theme) or fits no group stays in the original document: leave it out of every list.
+- Each section number at most once. Keep each document's sections in the original order.
+- If an existing document of the project fits a group (listed), use its exact title.
+
+Return ONLY a JSON object: { "documents": [ { "title": "<document title>", "sections": [<section numbers>] } ] }`;
+
 const MOVE_PICK = `You help move ONE item out of a document section. You get the section's lines, numbered, and what the user wants moved. Return ONLY a JSON object: { "lines": [<numbers of every line that belongs to that item: the item itself and its sub-items or continuation lines>] }. Pick nothing else; return an empty list if the item is not there. Never pick a line only because it is similar.`;
 
-module.exports = { MOVE_PICK, ROUTER, COMPILE, ANSWER, ACK, ACK_EARLY, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };
+module.exports = { SPLIT_PLAN, MOVE_PICK, ROUTER, COMPILE, ANSWER, ACK, ACK_EARLY, AUDIT, MEETING, REORGANIZE, REPAIR, LOOKUP, CHECK_UNSURE };

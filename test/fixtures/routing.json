@@ -43,6 +43,8 @@
     { "text": "Nej, ta bort det du just lade till.", "current": "Reseprojektet", "intent": ["undo"] },
     { "text": "Scrap the watermark idea, we won't do a free tier at all.", "current": "DesignJoy", "intent": ["capture"], "project": "DesignJoy" },
     { "text": "Two quick things. For DesignJoy, exports should support Instagram story size, 1080 by 1920. And for the story, Tom actually works at a garage in Leeds.", "current": "DesignJoy", "intent": ["capture"], "project": "DesignJoy", "also": ["The Salt Road"] },
-    { "text": "Vi tar nattåget till Paris den tolfte juli och stannar på ett hotell nära Montmartre i fem nätter, och vi vill hinna med Louvren. Och en sak för DesignJoy: mallarna ska finnas på svenska också.", "current": null, "intent": ["capture"], "project": "Reseprojektet", "also": ["DesignJoy"] }
+    { "text": "Vi tar nattåget till Paris den tolfte juli och stannar på ett hotell nära Montmartre i fem nätter, och vi vill hinna med Louvren. Och en sak för DesignJoy: mallarna ska finnas på svenska också.", "current": null, "intent": ["capture"], "project": "Reseprojektet", "also": ["DesignJoy"] },
+    { "text": "The manuscript doc is getting way too long, split it up into separate documents.", "current": "The Salt Road", "intent": ["split"], "project": "The Salt Road", "targets": ["Manuscript"] },
+    { "text": "Kan du dela upp resanteckningarna i flera dokument?", "current": "Reseprojektet", "intent": ["split"], "project": "Reseprojektet", "targets": ["Resanteckningar"] }
   ]
 }

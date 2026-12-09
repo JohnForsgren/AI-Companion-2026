@@ -697,6 +697,85 @@ function createAgent({ storage, llm, config }) {
     }));
   }
 
+  /**
+   * "Split the overview into separate documents" (VISION §2.4: a big project is several documents, so each
+   * message only loads the one it is about). A small model call only PLANS which sections go to which new
+   * or existing document; code moves the sections verbatim (moveSections), so nothing is reworded or lost.
+   * Sections the plan leaves out stay. All documents are written under their locks, destinations first
+   * (a failure in between duplicates, never loses); one undo restores every document.
+   */
+  async function splitDoc(project, docId, text, result) {
+    const { meta, content } = await storage.getDoc(project.id, docId);
+    const sections = parseDoc(content).sections;
+    if (sections.length < 2) { result.reply = `${meta.title} has fewer than two sections, so there is nothing to split.`; result.focusDocId = docId; return; }
+    const listing = sections.map((s, i) => `${i + 1}. ${s.heading} (${s.body.length} chars): ${s.body.replace(/\s+/g, ' ').slice(0, 160)}`).join('\n');
+    const others = project.docs.filter((d) => d.id !== docId).map((d) => d.title);
+    let plan;
+    try {
+      plan = await llm.chatJSON({ system: prompts.SPLIT_PLAN, user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}\nOTHER DOCUMENTS: ${others.join(', ') || '(none)'}\n\nSECTIONS:\n${listing}\n\nUSER REQUEST:\n${text}` });
+    } catch (e) {
+      result.errors.push(`Could not plan the split: ${e.message}`);
+      result.reply = `I couldn't split ${meta.title} just now; nothing was changed.`;
+      return;
+    }
+    // Validate the plan: whole numbers in range, each section once, a real title, never the document itself.
+    const used = new Set();
+    const groups = [];
+    for (const g of Array.isArray(plan && plan.documents) ? plan.documents.slice(0, 8) : []) {
+      const title = String((g && g.title) || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 80);
+      if (!title || title.toLowerCase() === meta.title.toLowerCase()) continue;
+      const nums = (Array.isArray(g.sections) ? g.sections : []).map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= sections.length && !used.has(n));
+      nums.forEach((n) => used.add(n));
+      if (!nums.length) continue;
+      const same = groups.find((x) => x.title.toLowerCase() === title.toLowerCase());
+      if (same) same.nums.push(...nums);
+      else groups.push({ title, nums });
+    }
+    if (!groups.length) { result.reply = `I didn't find a sensible way to split ${meta.title}; nothing was changed.`; result.focusDocId = docId; return; }
+    if (used.size === sections.length && groups.length === 1) { result.reply = `That would just move everything into one document, so ${meta.title} stays as it is.`; result.focusDocId = docId; return; }
+    // Destination documents (existing by title, else new), created under the structure lock.
+    const dests = await withLock('__structure__', async () => {
+      const docs = await storage.listDocs(project.id);
+      const out = [];
+      for (const g of groups) {
+        const existing = docs.find((d) => d.id !== docId && d.title.toLowerCase() === g.title.toLowerCase());
+        out.push({ ...g, id: (existing || (await storage.createDoc(project.id, { title: g.title }))).id });
+      }
+      return out;
+    });
+    const lockKeys = [...new Set([docId, ...dests.map((d) => d.id)])].map((id) => `${project.id}/${id}`).sort();
+    const run = async () => {
+      const from = await storage.getDoc(project.id, docId);
+      const live = parseDoc(from.content).sections;
+      let fromMd = from.content;
+      const writes = [];
+      for (const d of dests) {
+        // Headings by number from the plan; the doc may have changed since planning, so only sections still there move.
+        const headings = d.nums.sort((a, b) => a - b).map((n) => sections[n - 1].heading).filter((h) => live.some((s) => normalizeHeading(s.heading) === normalizeHeading(h)));
+        const to = await storage.getDoc(project.id, d.id);
+        const r = moveSections(fromMd, to.content, headings);
+        if (!r.moved.length) continue;
+        fromMd = r.from;
+        writes.push({ d, before: to.content, after: r.to, moved: r.moved, title: to.meta.title });
+      }
+      if (!writes.length) { result.reply = `Nothing was moved: ${meta.title} changed while planning. Try again.`; return; }
+      result.undo = result.undo || {};
+      for (const w of writes) {
+        const saved = await storage.saveDoc(project.id, w.d.id, w.after);
+        noteSaved(result, project.id, w.d.id, w.before, w.after);
+        if (saved && saved.savedVersion) result.undo[w.d.id] = saved.savedVersion;
+        for (const h of w.moved) result.edits.push({ docId: w.d.id, docTitle: w.title, op: 'move', heading: h });
+      }
+      const savedFrom = await storage.saveDoc(project.id, docId, fromMd);
+      noteSaved(result, project.id, docId, from.content, fromMd);
+      if (savedFrom && savedFrom.savedVersion) result.undo[docId] = savedFrom.savedVersion;
+      const kept = parseDoc(fromMd).sections.length;
+      result.focusDocId = writes[0].d.id;
+      result.reply = `Split ${meta.title}: ${writes.map((w) => `${w.title} (${w.moved.length} section${w.moved.length === 1 ? '' : 's'})`).join(', ')}${kept ? `; ${kept} section${kept === 1 ? '' : 's'} stayed in ${meta.title}` : ''}. Nothing was reworded.`;
+    };
+    await lockKeys.reduceRight((inner, key) => () => withLock(key, inner), run)();
+  }
+
   /** Build the Markdown body of one meeting section from the MEETING prompt's JSON (deterministic). */
   function meetingMarkdown(m) {
     const arr = (xs) => (Array.isArray(xs) ? xs : xs ? [xs] : []); // models sometimes return one string instead of a list
@@ -906,7 +985,7 @@ function createAgent({ storage, llm, config }) {
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };
     }
-    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo'].includes(decision.intent) ? decision.intent : 'capture';
+    const intent = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo', 'split'].includes(decision.intent) ? decision.intent : 'capture';
     let project = await withLock('__structure__', () => resolveProject(decision, projectId));
     // The router named a project that doesn't exist (a made-up id, "create" without a name) and no project
     // is open: content and meetings still go to Inbox/Meetings, never only into the transcript.
@@ -931,6 +1010,14 @@ function createAgent({ storage, llm, config }) {
     } else if (intent === 'move' && project) {
       step('Moving it…');
       await moveContent(project, decision, result);
+    } else if (intent === 'split' && project) {
+      const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
+      const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : project.docs.length === 1 ? project.docs[0].id : null;
+      if (!tid) result.reply = 'Which document should I split up?';
+      else {
+        step('Splitting it into documents…');
+        await splitDoc(project, tid, text, result);
+      }
     } else if (intent === 'reorganize' && project) {
       const target = (decision.targets || []).find((t) => t.docId && project.docs.some((d) => d.id === t.docId));
       const tid = target ? target.docId : docId && project.docs.some((d) => d.id === docId) ? docId : null;

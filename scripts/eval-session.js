@@ -23,7 +23,7 @@ const { createAgent } = require('../server/agent');
 const http = require('http');
 
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'sessions.json'), 'utf8'));
-const INTENTS = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo', 'meeting'];
+const INTENTS = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo', 'split', 'meeting'];
 
 function validate(s = suite) {
   const names = new Set();

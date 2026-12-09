@@ -13,6 +13,8 @@ Status (2026-12-09): Milestone 1 done and tested with your real OpenAI key (spee
    - "Show me the main features as a list." / "What's the pricing again?" → answer on screen, from your documents.
    - "Move the loyalty card idea to the café plan." → moves just that idea, word for word.
    - "Undo that." / "Ångra det." → takes back the last message's changes.
+   - "For DesignJoy, exports in story size; and for the novel, Tom is nineteen." → one message, written into both projects.
+   - "The story doc is too long, split it into characters, world and chapters." → sections move word for word into separate documents.
    - "Look up what Canva charges per month." → web answer with sources; nothing is written unless you press **Add to project as AI note**.
    - "What's still open?" → every unticked to-do and action item.
    - Turn on **Meeting mode** and record a discussion, even as several recordings: it becomes one dated meeting section with decisions and action items.
@@ -51,7 +53,7 @@ No `npm install` is needed: there are no dependencies.
 - Each document keeps its previous versions in `data/projects/<project>/history/`.
 - Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled; "read replies aloud" makes it hands-free.
 - ✎ next to the project name: standing instructions for that project (e.g. "act as a strict story editor").
-- By voice: "open the character sheet", "switch to DesignJoy", "tidy up the character sheet", "move the marketing part to its own document" (or just one idea from it), "undo that", "what's still open?", "where were we?".
+- By voice: "open the character sheet", "switch to DesignJoy", "tidy up the character sheet", "move the marketing part to its own document" (or just one idea from it), "split the overview into separate documents", "undo that", "what's still open?", "where were we?".
 - ↶ under a reply undoes that message; every document keeps its earlier versions (the versions list in the Document tab → "Restore this version").
 - **Import** (.md, .txt, .docx) and **Word** export are in the Document tab; the whole project downloads from the project dialog (✎ → .md or Word).
 - **Look things up**: say "look up…", "search online…" or "kolla upp…". The answer comes with clickable sources (details in the Shown panel); nothing is written into your documents unless you press **Add to project as AI note** (saved in a "Research" document, marked as AI content). Uses OpenAI's built-in web search, about $0.01 per lookup; switch it off per device in ⚙ Settings ("Allow web lookups") or for everything with `WEB_SEARCH=off` in `.env`; `OPENAI_SEARCH_MODEL` picks the model.

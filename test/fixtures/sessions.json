@@ -873,6 +873,79 @@
       "end": {
         "projects": 1
       }
+    },
+    {
+      "name": "split-story-doc",
+      "steps": [
+        {
+          "say": "Fantasy novel, The Salt Road. Premise: Mira carries salt from Vell to the monastery of Karth to pay for her sick father's cure. Characters: Mira, seventeen, left-handed, proud. Tamsin, a disgraced monk, forty and sarcastic.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "mira",
+            "tamsin"
+          ]
+        },
+        {
+          "say": "Worldbuilding: salt is magic, it protects you from the river spirits, the Hollow, who look like children made of water and only speak in questions. Plot: chapter one, Mira leaves Vell with ten sacks. Chapter two, the Grey Marsh, they lose four sacks.",
+          "intent": [
+            "capture"
+          ],
+          "docsHave": [
+            "hollow",
+            "grey marsh"
+          ]
+        },
+        {
+          "say": "This is getting long. Split it up into separate documents for characters, the world and the chapters.",
+          "intent": [
+            "split"
+          ],
+          "docChecks": [
+            {
+              "doc": "charact|karakt",
+              "have": [
+                "tamsin",
+                "forty|40"
+              ]
+            },
+            {
+              "doc": "world|värld",
+              "have": [
+                "hollow"
+              ]
+            },
+            {
+              "doc": "chapter|kapitel|plot",
+              "have": [
+                "grey marsh",
+                "ten|10"
+              ]
+            }
+          ],
+          "docsHave": [
+            "left-handed",
+            "questions",
+            "four|4",
+            "vell"
+          ]
+        },
+        {
+          "say": "What do we know about Tamsin?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "replyHas": [
+            "forty|40",
+            "monk"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
     }
   ]
 }
