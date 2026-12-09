@@ -512,7 +512,7 @@ test('meeting mode: a long recording is compiled part by part and merged without
     answer: (user) => {
       call += 1;
       assert.match(user, new RegExp(`\\[Part ${call} of 2 of one long recording`));
-      if (call === 2) assert.match(user, /Topics so far: Budget/);
+      if (call === 2) assert.match(user, /MEETING IN PROGRESS: this recording continues the meeting "Budget"[\s\S]*Decisions so far:\n1\. Freeze hiring/);
       return call === 1
         ? { title: 'Budget', discussion: '### Budget\n\nPart one talk.', decisions: ['Freeze hiring'], actionItems: [{ what: 'Send numbers', who: 'Ben', due: '' }], openQuestions: ['Q1 target?'] }
         : { title: 'Roadmap', discussion: '### Roadmap\n\nPart two talk.', decisions: ['freeze hiring', 'Ship in May'], actionItems: [{ what: 'Send numbers', who: 'Ben' }, { what: 'Draft roadmap', who: 'Ann' }], openQuestions: [] };
@@ -548,8 +548,9 @@ test('meeting mode: two meetings with the same title in the same minute get sepa
   const p = storage.createProject({ name: 'Atlas' });
   const llm = mockLLM({ answer: { title: 'Standup', discussion: 'talk', decisions: [], actionItems: [], openQuestions: [] } });
   const agent = createAgent({ storage, llm, config });
-  const a = await agent.handleMessage({ text: 'first standup', sessionId: 's-su', projectId: p.id, mode: 'meeting' });
-  await agent.handleMessage({ text: 'second standup', sessionId: 's-su', projectId: p.id, mode: 'meeting' });
+  // Two phones (sessions): the same session would continue one meeting instead (see meeting_continue tests).
+  const a = await agent.handleMessage({ text: 'first standup', sessionId: 's-su-1', projectId: p.id, mode: 'meeting' });
+  await agent.handleMessage({ text: 'second standup', sessionId: 's-su-2', projectId: p.id, mode: 'meeting' });
   const doc = storage.getDoc(p.id, a.focusDocId).content;
   assert.equal((doc.match(/^## .*Standup/gm) || []).length, 2, doc);
 });

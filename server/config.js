@@ -76,6 +76,9 @@ function loadConfig(overrides = {}) {
       clientSecret: env.GOOGLE_CLIENT_SECRET || '',
       redirectUri: env.GOOGLE_REDIRECT_URI || `http://localhost:${Number(env.PORT || 8787)}/auth/google/callback`,
     },
+    // A meeting-mode recording within this many minutes of the previous one (same session + project)
+    // continues the same meeting section instead of starting a new one. 0 = every recording is its own.
+    meetingContinueMinutes: env.MEETING_CONTINUE_MINUTES === undefined || env.MEETING_CONTINUE_MINUTES === '' ? 30 : Number(env.MEETING_CONTINUE_MINUTES),
     // Start the compile for the open (or only) document while the router runs; used only if the router
     // agrees. Saves ~2-3 s per voice message, costs one wasted compile call when it doesn't. Default on.
     speculativeCompile: !/^(off|false|0|no)$/i.test(String(env.SPECULATIVE_COMPILE || 'on').trim()),

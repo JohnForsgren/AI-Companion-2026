@@ -592,30 +592,82 @@ function createAgent({ storage, llm, config }) {
     };
   }
 
+  /**
+   * The meeting this message continues, if any: on a phone one meeting arrives as several recordings, and
+   * each one must not become a separate meeting section with its own heading and repeated decisions. A
+   * meeting message continues the previous one when the session's LAST reply was a meeting in the same
+   * project less than MEETING_CONTINUE_MINUTES (default 30) ago, and that section is still exactly what
+   * was written (an edited or deleted section starts a new one, so nothing is overwritten).
+   */
+  async function meetingToContinue(project, conv) {
+    const windowMs = (config.meetingContinueMinutes == null ? 30 : Number(config.meetingContinueMinutes)) * 60000;
+    const last = [...((conv && conv.turns) || [])].reverse().find((t) => t.role === 'assistant');
+    const prev = last && last.meeting;
+    if (!prev || prev.projectId !== project.id || !prev.m || !(windowMs > 0)) return null;
+    if (!(Date.now() - Date.parse(last.ts) <= windowMs)) return null;
+    try {
+      if (!(await storage.getProject(project.id)).docs.some((d) => d.id === prev.docId)) return null;
+      const { content } = await storage.getDoc(project.id, prev.docId);
+      const sec = parseDoc(content).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(prev.heading));
+      if (!sec || String(sec.body).trim() !== meetingMarkdown(prev.m).trim()) return null;
+      return prev;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Join the notes so far with a continuation (the indices in replacesDecisions etc. refer to the earlier lists). */
+  function continueMeeting(old, add) {
+    const arr = (xs) => (Array.isArray(xs) ? xs : xs ? [xs] : []);
+    const drop = (xs, idx) => { const gone = new Set(arr(idx).map(Number).filter(Number.isInteger)); return arr(xs).filter((_, i) => !gone.has(i + 1)); };
+    const neu = mergeMeetingParts([add]);
+    return mergeMeetingParts([{
+      title: old.title,
+      discussion: [String(old.discussion || '').trim(), String(neu.discussion || '').trim()].filter(Boolean).join('\n\n'),
+      decisions: [...drop(old.decisions, add.replacesDecisions), ...neu.decisions],
+      actionItems: [...drop(old.actionItems, add.replacesActionItems), ...neu.actionItems],
+      openQuestions: [...drop(old.openQuestions, add.resolvedQuestions), ...neu.openQuestions],
+    }]);
+  }
+
   async function handleMeeting({ text, project, conv, result, timeZone }) {
     // A long meeting is compiled part by part (like long monologues): one call over an hour of talk
     // compresses it into a summary, which is exactly what the product must not do.
     const parts = splitIntoParts(text, MEETING_PART_WORDS);
     result.parts = parts.length;
-    const rs = [];
+    const cont = await meetingToContinue(project, conv);
+    const numbered = (xs, f = (x) => x) => (xs.length ? xs.map((x, i) => `${i + 1}. ${f(x)}`).join('\n') : '(none)');
+    let m = cont ? cont.m : null;
     for (let i = 0; i < parts.length; i++) {
       const header = parts.length > 1
-        ? `[Part ${i + 1} of ${parts.length} of one long recording. Compile only this part; it will be joined with the others.${rs.length ? ` Topics so far: ${rs.map((r) => r.title).filter(Boolean).join('; ')}.` : ''}]\n`
+        ? `[Part ${i + 1} of ${parts.length} of one long recording. Compile only this part; it will be joined with the others.]\n`
         : '';
-      rs.push(await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\nRECORDED DISCUSSION (verbatim transcript):\n${header}${parts[i]}` }));
+      const sofar = m ? `MEETING IN PROGRESS: this recording continues the meeting "${m.title}". Notes so far (context only; do not repeat them):\nDecisions so far:\n${numbered(m.decisions)}\nAction items so far:\n${numbered(m.actionItems, (a) => `${a.what}${a.who ? ` (${a.who})` : ''}${a.due ? ` (due: ${a.due})` : ''}`)}\nOpen questions so far:\n${numbered(m.openQuestions)}\n\n` : '';
+      const r = await llm.chatJSON({ system: prompts.MEETING, user: `PROJECT: ${project.name}\n${instructionsBlock(project)}\n${sofar}RECORDED DISCUSSION (verbatim transcript${m ? ', the new part' : ''}):\n${header}${parts[i]}` });
+      m = m ? continueMeeting(m, r) : mergeMeetingParts([r]); // also normalizes list fields (a model may return a string)
     }
-    const m = mergeMeetingParts(rs); // also for one part: normalizes list fields (a model may return a string)
-    const docId = await withLock('__structure__', async () => {
+    const docId = cont ? cont.docId : await withLock('__structure__', async () => {
       const existing = (await storage.listDocs(project.id)).find((d) => d.title === 'Meeting notes');
       return (existing || (await storage.createDoc(project.id, { title: 'Meeting notes' }))).id;
     });
     const stampText = localStamp(new Date(), timeZone); // the speaker's local time (phone's zone), e.g. 2026-12-07 23:24
-    let heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
+    let heading = cont ? cont.heading : `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
+    let continued = false;
     const applied = await withLock(`${project.id}/${docId}`, async () => {
       const { content, meta } = await storage.getDoc(project.id, docId);
-      // Two meetings with the same title in the same minute must not merge into one section.
-      for (let n = 2; parseDoc(content).sections.some((x) => normalizeHeading(x.heading) === normalizeHeading(heading)); n++) heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)} (${n})`;
-      const r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
+      const sec = cont && parseDoc(content).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(heading));
+      let r;
+      if (sec && String(sec.body).trim() === meetingMarkdown(cont.m).trim()) {
+        r = applyEdit(content, { op: 'replace', heading, content: meetingMarkdown(m) });
+        continued = true;
+      } else {
+        if (cont) { // edited while this was compiled: keep that edit, write the joined notes as a new section
+          heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)}`;
+        }
+        // Two meetings with the same title in the same minute must not merge into one section.
+        for (let n = 2; parseDoc(content).sections.some((x) => normalizeHeading(x.heading) === normalizeHeading(heading)); n++) heading = `${stampText} · ${String(m.title || 'Meeting').trim().slice(0, 80)} (${n})`;
+        r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
+      }
       const saved = await storage.saveDoc(project.id, docId, r.markdown);
       if (saved && saved.savedVersion) result.undo = { ...(result.undo || {}), [docId]: saved.savedVersion };
       return { docId, docTitle: meta.title, ...r.applied };
@@ -623,9 +675,12 @@ function createAgent({ storage, llm, config }) {
     result.edits.push(applied);
     result.focusDocId = docId;
     for (const part of parts) await guardDetails(project, [{ docId, edited: true }], part, result, { section: heading, max: 60 });
+    // Remember what was written, so the next recording of the same meeting continues this section.
+    result.meetingState = { projectId: project.id, docId, heading, m };
     const n = (xs) => (Array.isArray(xs) ? xs.length : 0);
-    result.reply = `Meeting notes saved: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s).`;
+    result.reply = `Meeting notes ${continued ? 'updated' : 'saved'}: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s)${continued ? ' so far' : ''}.`;
   }
+
 
   /**
    * Latency: the router takes ~2.5 s and the compile ~3 s, one after the other. When the user is in a
@@ -823,7 +878,8 @@ ${text}`,
 
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
     const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
-    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId });
+    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}) });
+    delete result.meetingState; // internal (holds the whole meeting); not part of the API response
     return result;
   }
 

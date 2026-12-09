@@ -111,7 +111,11 @@ Return ONLY a JSON object:
   "openQuestions": ["<unresolved questions or things to confirm>"]
 }
 Use empty arrays when there are none. Mark unsure facts inline as [unsure: ...].
-If the transcript starts with "[Part N of M of one long recording ...]", compile only that part (all of it, in the same detail); the parts are joined afterwards, so do not summarize earlier topics.`;
+If the transcript starts with "[Part N of M of one long recording ...]", compile only that part (all of it, in the same detail); the parts are joined afterwards, so do not summarize earlier topics.
+If the input starts with "MEETING IN PROGRESS", the transcript is the NEXT part of a meeting whose notes so far are listed (numbered). Then:
+- "title": the meeting's existing title. "discussion": only the new part, compiled as above (it is appended to the earlier discussion).
+- "decisions", "actionItems", "openQuestions": only items that are new in this part, or the new version of an earlier item that this part changes. Do not repeat an earlier item that is merely restated.
+- Add "replacesDecisions": [numbers of earlier decisions this part changes or reverses], "replacesActionItems": [numbers of earlier action items this part changes, e.g. a new deadline or owner, or cancels], "resolvedQuestions": [numbers of earlier open questions this part answers]. Use empty arrays when nothing changes.`;
 
 const REORGANIZE = `You reorganize ONE project document that was built up from many voice messages over time. Goal: the same content, better organized, as if the user had written it in one go.
 
