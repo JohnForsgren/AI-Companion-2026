@@ -542,6 +542,72 @@
       "end": {
         "projects": 1
       }
+    },
+    {
+      "name": "discussion-partner",
+      "steps": [
+        {
+          "say": "DesignJoy features so far: one, brand kits with logo and colours. Two, a template library for Instagram and Facebook posts. Three, one-click resizing between formats. Pricing is twelve euros a month.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "brand kit",
+            "template",
+            "resiz",
+            "12|twelve"
+          ]
+        },
+        {
+          "say": "What do you think is missing from the feature list? Give me one concrete suggestion.",
+          "intent": [
+            "question",
+            "chat"
+          ],
+          "project": "designjoy",
+          "docsLack": [
+            "\\{AI"
+          ]
+        },
+        {
+          "say": "Good idea, add that suggestion to the features.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "\\{AI:"
+          ]
+        },
+        {
+          "say": "What's the pricing again? And by the way, there will also be a yearly plan for ninety-nine euros.",
+          "intent": [
+            "question",
+            "capture"
+          ],
+          "project": "designjoy",
+          "replyHas": [
+            "12|twelve"
+          ],
+          "docsHave": [
+            "99|ninety-nine"
+          ]
+        },
+        {
+          "say": "Make the second feature, the template library, top priority.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "template[^\\n]*\\[prio: high\\]"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
     }
   ]
 }

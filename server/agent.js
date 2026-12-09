@@ -67,6 +67,17 @@ function docRev(content) {
 }
 
 /**
+ * Remember what a document looked like right after this message's own save (for voice undo). If something
+ * else changed it between two saves of the same message, undo must not restore over that change: 'changed'
+ * never matches a real fingerprint, so undoLast refuses for that message.
+ */
+function noteSaved(result, pid, docId, before, after) {
+  const k = `${pid}/${docId}`;
+  result.revs = result.revs || {};
+  result.revs[k] = k in result.revs && result.revs[k] !== docRev(before) ? 'changed' : docRev(after);
+}
+
+/**
  * Content words for the "nothing lost" check: lowercased words of ≥ 3 letters plus EVERY number (ages,
  * counts and prices are short but matter), without markdown syntax (heading hashes, list numbering).
  * Heading words count too, because headings often are content ("## Jessica"): a tidy-up that merges
@@ -321,15 +332,16 @@ function createAgent({ storage, llm, config }) {
       applied.push({ docId, docTitle: meta.title, ...r.applied });
     }
     let undoVersion = null;
+    let saved = null;
     // A compile that changed nothing must not reword the summary (or create an undo version for a no-op);
     // it may only fill in a summary the document doesn't have yet.
     const newSummary = result.docSummary && (applied.length || !meta.summary) ? String(result.docSummary) : meta.summary;
     if (applied.length || newSummary !== meta.summary) {
-      const saved = await storage.saveDoc(project.id, docId, md, { summary: newSummary });
+      saved = await storage.saveDoc(project.id, docId, md, { summary: newSummary });
       if (fresh !== content) result.notes = `${result.notes ? `${result.notes} ` : ''}(The document was changed elsewhere while this was being compiled; both changes were kept.)`;
       undoVersion = (saved && saved.savedVersion) || null;
     }
-    return { applied, notes: result.notes || '', undoVersion, speculated: !!got, before: content };
+    return { applied, notes: result.notes || '', undoVersion, speculated: !!got, before: content, saved: saved ? { before: fresh, after: md } : null };
   }
 
   async function answer(project, decision, text, conv, intent) {
@@ -437,7 +449,8 @@ function createAgent({ storage, llm, config }) {
           system: prompts.REPAIR,
           user: `PROJECT: ${project.name}\nDOCUMENT: ${meta.title}${view.partial ? ' (partial view)' : ''}\n-----\n${view.text}\n-----\n${section ? `\nAdd everything to the section "${section}".\n` : ''}\nUSER MESSAGE (verbatim):\n${partText}\n\nMISSING DETAILS:\n${missing.map((d) => `- ${d.value}  (said in: "${d.sentence.slice(0, 300)}")`).join('\n')}`,
         });
-        let md = (await storage.getDoc(project.id, target)).content; // fresh: see compileInto
+        const freshMd = (await storage.getDoc(project.id, target)).content; // fresh: see compileInto
+        let md = freshMd;
         const applied = [];
         for (const e of Array.isArray(r.edits) ? r.edits : []) {
           if (!e || !String(e.content || '').trim()) continue;
@@ -447,6 +460,7 @@ function createAgent({ storage, llm, config }) {
         }
         if (applied.length) {
           const saved = await storage.saveDoc(project.id, target, md, { summary: meta.summary });
+          noteSaved(result, project.id, target, freshMd, md);
           result.undo = result.undo || {};
           if (saved && saved.savedVersion && !result.undo[target]) result.undo[target] = saved.savedVersion;
           result.edits.push(...applied);
@@ -510,6 +524,7 @@ function createAgent({ storage, llm, config }) {
         // Undo = restore the version saved before this message's FIRST change to the doc.
         result.undo = result.undo || {};
         if (r.undoVersion && !result.undo[t]) result.undo[t] = r.undoVersion;
+        if (r.saved) noteSaved(result, fresh.id, t, r.saved.before, r.saved.after);
         if (r.notes) notes.push(r.notes);
         touched.push({ docId: t, edited: r.applied.length > 0, before: r.before });
       }
@@ -560,6 +575,7 @@ function createAgent({ storage, llm, config }) {
       result.errors.push(...s.errors);
       if (s.notes) result.notes = [result.notes, s.notes].filter(Boolean).join(' ');
       result.undoOther = (result.undoOther || []).concat(Object.entries(s.undo || {}).map(([d, version]) => ({ projectId: a.project.id, docId: d, version })));
+      result.revs = { ...(result.revs || {}), ...(s.revs || {}) };
     });
     result.alsoProjects = also.map((a) => ({ projectId: a.project.id, projectName: a.project.name }));
     // One detail check over everything the message wrote, in all projects.
@@ -654,6 +670,8 @@ function createAgent({ storage, llm, config }) {
       // Write the destination first: if anything fails in between, content is duplicated, never lost.
       const savedTo = await storage.saveDoc(destProject.id, destId, r.to);
       const savedFrom = await storage.saveDoc(project.id, src.docId, r.from);
+      noteSaved(result, destProject.id, destId, to.content, r.to);
+      noteSaved(result, project.id, src.docId, from.content, r.from);
       if (otherProject) {
         result.undo = { [src.docId]: savedFrom.savedVersion };
         result.undoOther = [{ projectId: destProject.id, docId: destId, version: savedTo.savedVersion }];
@@ -776,6 +794,7 @@ function createAgent({ storage, llm, config }) {
         r = applyEdit(content, { op: 'insert_section', heading, content: meetingMarkdown(m) });
       }
       const saved = await storage.saveDoc(project.id, docId, r.markdown);
+      noteSaved(result, project.id, docId, content, r.markdown);
       if (saved && saved.savedVersion) result.undo = { ...(result.undo || {}), [docId]: saved.savedVersion };
       return { docId, docTitle: meta.title, ...r.applied };
     });
@@ -799,6 +818,7 @@ function createAgent({ storage, llm, config }) {
   async function startSpeculation({ text, conv, projectId, docId, mode }) {
     if (!config.speculativeCompile || mode === 'meeting' || !projectId) return null;
     if (/\?\s*$/.test(text) || splitIntoParts(text).length !== 1) return null; // questions and long monologues: no
+    if (BARE_UNDO.test(text)) return null; // "undo that" never compiles (see handleMessage)
     try {
       if (!(await storage.hasProject(projectId))) return null;
       const project = await storage.getProject(projectId);
@@ -1017,6 +1037,7 @@ ${text}`,
     await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}) });
     delete result.undid;
     delete result.meetingState; // internal (holds the whole meeting); not part of the API response
+    delete result.revs; // internal (undo fingerprints)
     return result;
   }
 
@@ -1031,9 +1052,12 @@ ${text}`,
     const out = [];
     for (const u of list) {
       if (!u || !u.projectId || !u.docId || !u.version) continue;
+      // The fingerprint right after this message's own last save: a change by anything else since then
+      // (another device while the reply was written) makes undo refuse instead of restoring over it.
+      const rev = result.revs && result.revs[`${u.projectId}/${u.docId}`];
       try {
         const { content } = await storage.getDoc(u.projectId, u.docId);
-        out.push({ projectId: u.projectId, docId: u.docId, version: u.version, rev: docRev(content) });
+        out.push({ projectId: u.projectId, docId: u.docId, version: u.version, rev: rev || docRev(content) });
       } catch { /* doc gone: nothing to undo there */ }
     }
     return out;
