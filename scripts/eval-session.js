@@ -119,7 +119,9 @@ async function runSession(sess, { verbose, keep, voice }) {
   const { wer } = voice ? require('./e2e-voice') : {};
   const sessionId = `s-eval-${Date.now()}`;
   let projectId; // the client's current project: the project of the last reply
+  let docId; // the client's open document, as public/app.js keeps it (focusDocId of the last reply, else the project's first doc)
   const steps = [];
+  const specStats = {};
   try {
     for (const st of sess.steps) {
       const t0 = Date.now();
@@ -127,13 +129,16 @@ async function runSession(sess, { verbose, keep, voice }) {
       let heard = st.say;
       try {
         if (voice) heard = await transcribeVia(port, await llm.speak(st.say), projectId, config.appToken);
-        r = await agent.handleMessage({ text: heard, source: 'voice', sessionId, projectId, mode: st.mode, timeZone: 'Europe/Berlin' });
+        r = await agent.handleMessage({ text: heard, source: 'voice', sessionId, projectId, docId, mode: st.mode, timeZone: 'Europe/Berlin' });
       } catch (e) {
         steps.push({ st, problems: [`error: ${e.message}`], ms: Date.now() - t0 });
         continue;
       }
       const ms = Date.now() - t0;
       if (r.projectId) projectId = r.projectId;
+      if (r.focusDocId) docId = r.focusDocId;
+      if (projectId) { const pd = (await storage.getProject(projectId)).docs; if (!pd.some((d) => d.id === docId)) docId = pd[0] ? pd[0].id : undefined; }
+      if (r.speculative) specStats[r.speculative] = (specStats[r.speculative] || 0) + 1;
       const docs = await projectDocs(storage, r.projectId || projectId);
       const got = { intent: r.intent, projectName: r.projectName, reply: r.reply, display: r.display, docs };
       if (st.projectChecks) got.projects = await Promise.all((await storage.listProjects()).map(async (x) => ({ name: x.name, docs: await projectDocs(storage, x.id) })));
@@ -146,7 +151,7 @@ async function runSession(sess, { verbose, keep, voice }) {
     if (sess.end && sess.end.projects != null && projects.length !== sess.end.projects) endProblems.push(`${projects.length} projects at the end (expected ${sess.end.projects}): ${projects.map((p) => p.name).join(', ')}`);
     let all = '';
     for (const p of projects) all += `${docsAsText(await projectDocs(storage, p.id))}\n\n`;
-    return { name: sess.name, steps, endProblems, docs: all.trim(), usage: llm.usage(), dataDir };
+    return { name: sess.name, steps, specStats, endProblems, docs: all.trim(), usage: llm.usage(), dataDir };
   } finally {
     if (server) server.close();
     if (!keep) fs.rmSync(dataDir, { recursive: true, force: true });
@@ -170,6 +175,7 @@ async function main() {
       console.log(`${pass ? 'PASS' : 'FAIL'} ${i + 1}. [${s.got ? s.got.intent : '?'} → ${s.got ? s.got.projectName : '?'}, ${s.ms} ms] ${s.st.say.slice(0, 70)}${pass ? '' : `\n      → ${s.problems.join('; ')}`}${s.heard !== undefined && (verbose || !pass || s.wer > 0.1) ? `\n      heard (WER ${(s.wer * 100).toFixed(0)}%): ${s.heard}` : ''}${verbose || !pass ? `\n      reply: ${s.got ? String(s.got.reply || '').replace(/\s+/g, ' ').slice(0, 300) : ''}` : ''}`);
     });
     if (verbose || passed < r.steps.length || r.endProblems.length) console.log(`--- documents ---\n${r.docs}\n---`);
+    console.log(`speculative compile: ${JSON.stringify(r.specStats || {})}`);
     for (const [m, u] of Object.entries(r.usage)) console.log(`tokens ${m}: ${u.calls} calls, ${u.input} in, ${u.output} out`);
     if (keep) console.log(`(data: ${r.dataDir})`);
     if (passed < r.steps.length || r.endProblems.length) ok = false;
