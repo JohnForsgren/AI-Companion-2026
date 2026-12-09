@@ -509,7 +509,8 @@ function createAgent({ storage, llm, config }) {
           // Read → compile → write must not interleave with another message editing the same doc.
           const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean).concat(crossTitles);
           // A compile started before routing fits only a single-part message into exactly that one doc.
-          const pre = spec && spec.projectId === fresh.id && spec.docId === t && targets.length === 1 && parts.length === 1 ? spec.compile : null;
+          // ...and only for the very text it was started with (a caller compiling part of a message must not get it).
+          const pre = spec && spec.projectId === fresh.id && spec.docId === t && targets.length === 1 && parts.length === 1 && spec.text === partText ? spec.compile : null;
           const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles, pre));
           if (r.speculated) spec.used = true;
           return { t, r };
@@ -835,7 +836,7 @@ function createAgent({ storage, llm, config }) {
       });
       // Unused results must never surface as unhandled rejections.
       compile.catch(() => {}); ack.catch(() => {});
-      return { projectId: project.id, docId: doc.id, docTitle: doc.title, compile, ack: ack.catch(() => null), used: false };
+      return { projectId: project.id, docId: doc.id, docTitle: doc.title, text, compile, ack: ack.catch(() => null), used: false };
     } catch {
       return null;
     }
