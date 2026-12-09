@@ -62,7 +62,7 @@ _Last updated: 2026-12-09 ~20:30, owner-started 19:22 run (a scheduled run was w
 - **Move part of a section** ("move the loyalty card idea"): router `moveOnly` → `MOVE_PICK` picks line numbers → code moves those lines verbatim. Live: only that idea moved (before: the whole section).
 - **Live-tested OK now:** check_unsure + accept (2/2 facts, sources), cross-project move, meeting merge.
 - **Detail check:** a corrected value the compile replaced ("make that 400, not 500") no longer costs a REPAIR call (~2–4 s); needs a correction cue in the sentence (EN+SV, letter-aware `CORRECTION_CUE`).
-- **`OPENAI_SERVICE_TIER=fast`** (opt-in, off): OpenAI Fast mode (formerly priority). Busy evening: router ~4.5 vs ~7.8 s, compile ~5.2 vs ~7.1 s; billed at a premium (estimate assumes 2×, logged as "<model> (fast)"). Owner decides: QUESTIONS Q8. Note: tonight the standard tier was ~2× slower than on 2026-12-08 night (router 4.4–9 s vs ~2.5 s), so latency depends heavily on OpenAI load.
+- **`OPENAI_SERVICE_TIER=fast`** (opt-in, off): OpenAI Fast mode (formerly priority). Busy evening: router ~4.5 vs ~7.8 s, compile ~5.2 vs ~7.1 s; billed at a premium (estimate assumes 2×, logged as "<model> (fast)"). Owner (20:10): not important, leave it off. Note: tonight the standard tier was ~2× slower than on 2026-12-08 night (router 4.4–9 s vs ~2.5 s), so latency depends heavily on OpenAI load.
 - `result.timings` (per-step ms) on every message; `measure-latency.js --tier fast`. Eval: compile 13/13 after two fixture fixes (numerals; café leak check narrowed to the abandoned plan), router 22/22. `npm test` 283/283. OpenAI spend ≈ $0.35.
 
 ## 2026-12-08 22:31 run (first run with the real key) — done

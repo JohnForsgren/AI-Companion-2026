@@ -54,4 +54,4 @@ Answer:
 ## Q8: OpenAI Fast mode for quicker replies? (measured 2026-12-09)
 `OPENAI_SERVICE_TIER=fast` in .env makes the router/compile/answer calls use OpenAI's Fast mode (formerly "priority processing"). On a busy evening: router ~4.5 s instead of ~7.8 s, compile ~5.2 s instead of ~7.1 s. Those tokens are billed at a premium (OpenAI doesn't list one multiplier; the spend estimate in Settings assumes 2×). With terra that is roughly $0.2–0.6 per hour of talking instead of $0.1–0.3. Transcription isn't affected.
 Options: (a) leave it off (default), (b) turn it on, (c) turn it on together with Q7 (b): luna for routing.
-Answer:
+Answer: (owner, 2026-12-09 20:10) Not important; leave Fast mode off. Don't spend more effort on it.
