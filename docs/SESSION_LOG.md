@@ -84,3 +84,4 @@ Diagnosed the missed 07:31/17:31 runs (laptop restart → task suspended as devi
 - Fresh-subagent review: 2 undo bugs fixed (test/review_run3.test.js).
 - Later: split a document by voice (intent `split`, verbatim section moves) + split tip; undo marks the undone message; second review (3 fixes, test/review_run4.test.js).
 - Tests: npm test 311/311; live compile 13/13, router 31/31, sessions 10/10. OpenAI ≈ $0.95.
+Continued 20:10–21:00 (owner: use the window until the 22:00 reset): embedded questions answered (alsoAsks), meeting continuation keeps repaired details, doc guess for speculation, duplication fix for multi-document compiles, README start guide, goals for the 22:31 run. Tests 310+; compile 13/13; sessions 7/7. OpenAI ≈ $0.7 for the whole session.
