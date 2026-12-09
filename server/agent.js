@@ -316,7 +316,13 @@ function createAgent({ storage, llm, config }) {
     if (pre) {
       try {
         const p = await pre;
-        if (p && !p.partial && p.meta && p.meta.id === docId && (await storage.getDoc(project.id, docId)).content === p.content) got = p;
+        if (p && p.blank) {
+          // Compiled into a blank document before the project existed: valid only for a brand-new project
+          // (one document, no standing instructions, which the compile never saw) whose document is still
+          // exactly the empty template.
+          const cur = await storage.getDoc(project.id, docId);
+          if (project.docs.length === 1 && !instructionsBlock(project) && cur.content === `# ${cur.meta.title}\n`) got = { ...p, meta: cur.meta, content: cur.content };
+        } else if (p && !p.partial && p.meta && p.meta.id === docId && (await storage.getDoc(project.id, docId)).content === p.content) got = p;
       } catch { /* speculative call failed: run the normal compile */ }
     }
     const { meta, content, result, seen } = got || await compileCall(project, docId, text, conv, sectionHints, otherTargets);
@@ -526,7 +532,7 @@ function createAgent({ storage, llm, config }) {
           const otherTitles = targets.filter((x) => x !== t).map((x) => (fresh.docs.find((d) => d.id === x) || {}).title).filter(Boolean).concat(crossTitles);
           // A compile started before routing fits only a single-part message into exactly that one doc.
           // ...and only for the very text it was started with (a caller compiling part of a message must not get it).
-          const pre = spec && spec.projectId === fresh.id && spec.docId === t && targets.length === 1 && parts.length === 1 && spec.text === partText ? spec.compile : null;
+          const pre = spec && (spec.blank || (spec.projectId === fresh.id && spec.docId === t)) && targets.length === 1 && parts.length === 1 && spec.text === partText ? spec.compile : null;
           const r = await withLock(`${fresh.id}/${t}`, () => compileInto(fresh, t, partText, conv, decision.sectionHints, otherTitles, pre));
           if (r.speculated) spec.used = true;
           return { t, r };
@@ -984,10 +990,11 @@ function createAgent({ storage, llm, config }) {
   }
 
   async function startSpeculation({ text, conv, projectId, docId, mode }) {
-    if (!config.speculativeCompile || mode === 'meeting' || !projectId) return null;
+    if (!config.speculativeCompile || mode === 'meeting') return null;
     if (/\?\s*$/.test(text) || splitIntoParts(text).length !== 1) return null; // questions and long monologues: no
     if (BARE_UNDO.test(text)) return null; // "undo that" never compiles (see handleMessage)
     if (NAV_COMMAND.test(text) && text.split(/\s+/).length <= 8) return null; // "open the character sheet": navigation, no content
+    if (!projectId || !(await Promise.resolve().then(() => storage.hasProject(projectId)).catch(() => false))) return startNewSpeculation({ text, conv });
     try {
       if (!(await storage.hasProject(projectId))) return null;
       const project = await storage.getProject(projectId);
@@ -1003,6 +1010,27 @@ function createAgent({ storage, llm, config }) {
       // Unused results must never surface as unhandled rejections.
       compile.catch(() => {}); ack.catch(() => {});
       return { projectId: project.id, docId: doc.id, docTitle: doc.title, text, compile, ack: ack.catch(() => null), used: false };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Nothing is open: the message most often starts a new project (or Inbox). The compile into a blank
+   * document and the early reply start at the same time as the router; they are used only if the router
+   * then creates a brand-new project whose one document is still the blank template (see compileInto),
+   * otherwise discarded. Saves one model round trip (~4–6 s) on the slowest common path.
+   */
+  function startNewSpeculation({ text, conv }) {
+    try {
+      const user = `PROJECT: (a new project started by this message; its name is chosen separately)\nDOCUMENT: (a new, empty document; its title is chosen separately)\nCURRENT SUMMARY: (none yet)\n-----\n(empty document)\n-----\n\nRECENT CONVERSATION (for corrections/context only; do not re-add content that is already in the document):\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE FROM THE USER (compile this):\n${text}`;
+      const compile = llm.chatJSON({ system: prompts.COMPILE, user }).then((result) => ({ blank: true, result, partial: false, seen: null }));
+      const ack = llm.chatJSON({
+        system: prompts.ACK_EARLY,
+        user: `PROJECT: (a new project for this message)\nPLANNED DOCUMENTS: (a new document)\nRECENT CONVERSATION:\n${recentTurnsText(conv, 4)}\nUSER MESSAGE:\n${text}`,
+      });
+      compile.catch(() => {}); ack.catch(() => {});
+      return { blank: true, projectId: null, docId: null, docTitle: null, text, compile, ack: ack.catch(() => null), used: false };
     } catch {
       return null;
     }
@@ -1155,7 +1183,7 @@ function createAgent({ storage, llm, config }) {
       // The reply is written while the documents are compiled (one model round trip less to wait for).
       // It is only used when the compile went cleanly; otherwise the full ACK below sees the real outcome.
       const planned = (decision.targets || []).map((t) => (t.docId && (project.docs.find((d) => d.id === t.docId) || {}).title) || t.newDocTitle).filter(Boolean);
-      const specFits = spec && spec.projectId === project.id && planned.length === 1 && planned[0] === spec.docTitle;
+      const specFits = spec && planned.length <= 1 && (spec.blank ? project.docs.length <= 1 : spec.projectId === project.id && planned[0] === spec.docTitle);
       const early = specFits ? spec.ack : llm.chatJSON({
         system: prompts.ACK_EARLY,
         user: `PROJECT: ${project.name}

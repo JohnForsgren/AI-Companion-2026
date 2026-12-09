@@ -60,3 +60,8 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 ### Insights (2026-12-09)
 - A missed run after a PC restart leaves the task **suspended (`device_absent`)**, not just skipped: later runs don't fire until it's turned back on. Turning it back on fires a run right away, which can overlap with a session that's already working: two agents, one repo. `git pull --rebase` before every commit kept that safe (one conflict, resolved).
 - OpenAI latency varies ~2× between nights for the same calls; compare timings only within one run (alternate A/B).
+
+
+## 2026-12-09 23:05 (owner-present then away, home desktop)
+- New-project latency measured live: router 3–6 s + compile 3–9 s in sequence (each terra call ~3–4 s tonight even for small outputs), so overlapping calls is the lever, not prompt size. Blank-document speculation: 9.3 s → 5.5 s back to back.
+- Spend ≈ $0.2 (measurements ~$0.03, 9 live sessions ~$0.16).
