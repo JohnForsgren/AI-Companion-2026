@@ -113,6 +113,12 @@ function coverage(before, after) {
 // Words that mark a sentence as changing something said before (English + Swedish, as spoken).
 // (Letter lookarounds, not \b: \b treats å/ä/ö as non-letters, so it would never match "ändra".)
 const CORRECTION_CUE = /(?<![\p{L}\p{N}])(?:not|no longer|instead|actually|rather|change|changed|make that|scratch that|correction|wrong|forget|inte|istället|i stället|egentligen|ändra|ändrat|ändrar|snarare|nej|glöm|fel)(?![\p{L}\p{N}])/iu;
+// Content words for guessDoc: 4+ letters, a 6-letter prefix as a crude stem ("characters" = "character"),
+// minus words that say nothing about where a message goes.
+const GUESS_STOP = new Set(['that', 'this', 'with', 'there', 'about', 'would', 'should', 'have', 'from', 'what', 'when', 'where', 'they', 'them', 'their', 'also', 'just', 'like', 'idea', 'ideas', 'notes', 'some', 'more', 'other', 'into', 'then', 'than', 'actually', 'maybe', 'make', 'want', 'need', 'think', 'really', 'something', 'det', 'och', 'att', 'som', 'för', 'med', 'inte', 'också', 'kanske', 'idé', 'idén', 'eller', 'bara', 'ska', 'vill', 'har', 'den', 'detta', 'om']);
+const guessWords = (t) => (String(t || '').toLowerCase().normalize('NFC').match(/[\p{L}\p{N}]+/gu) || []).filter((w) => w.length >= 4 && !GUESS_STOP.has(w)).map((w) => w.slice(0, 6));
+// Short navigation commands ("open the character sheet", "byt till DesignJoy"): no content to compile.
+const NAV_COMMAND = /^\s*(?:please\s+)?(?:open|switch to|go to|show|öppna|byt till|gå till|visa)\b/iu;
 const PART_WORDS = 900; // long monologues are compiled in parts so nothing gets compressed away
 
 /** Split long text into parts of about maxWords at sentence boundaries (never inside a sentence if avoidable). */
@@ -941,14 +947,35 @@ function createAgent({ storage, llm, config }) {
    * exactly that project and document for a capture (compileInto also checks the document is unchanged);
    * otherwise they are thrown away (one wasted call, never a wrong edit). SPECULATIVE_COMPILE=off disables it.
    */
+  /**
+   * Which document the message most likely goes to, without a model call: a document whose title or section
+   * headings the message mentions ("on the character sheet…", "Jessica…") beats the open one; otherwise the
+   * open document, or the only one. Measured on the session eval: in a story that switches between the
+   * character sheet and the plot, the open document alone was wrong 4 times out of 4.
+   */
+  function guessDoc(project, text, openId) {
+    const docs = project.docs || [];
+    const open = (openId && docs.find((d) => d.id === openId)) || (docs.length === 1 ? docs[0] : null);
+    if (docs.length < 2) return open;
+    const said = new Set(guessWords(text));
+    const hits = (t) => [...new Set(guessWords(t))].filter((w) => said.has(w)).length;
+    const scored = docs.map((d) => ({ d, score: 3 * hits(d.title) + hits((d.sections || []).join(' ')) }));
+    const best = Math.max(...scored.map((x) => x.score));
+    const top = scored.filter((x) => x.score === best);
+    if (best > 0 && top.length === 1) return top[0].d;
+    if (best > 0 && open && top.some((x) => x.d.id === open.id)) return open;
+    return best > 0 ? null : open; // a tie between other documents: no guess (a wasted call helps no one)
+  }
+
   async function startSpeculation({ text, conv, projectId, docId, mode }) {
     if (!config.speculativeCompile || mode === 'meeting' || !projectId) return null;
     if (/\?\s*$/.test(text) || splitIntoParts(text).length !== 1) return null; // questions and long monologues: no
     if (BARE_UNDO.test(text)) return null; // "undo that" never compiles (see handleMessage)
+    if (NAV_COMMAND.test(text) && text.split(/\s+/).length <= 8) return null; // "open the character sheet": navigation, no content
     try {
       if (!(await storage.hasProject(projectId))) return null;
       const project = await storage.getProject(projectId);
-      const doc = (docId && project.docs.find((d) => d.id === docId)) || (project.docs.length === 1 ? project.docs[0] : null);
+      const doc = guessDoc(project, text, docId);
       if (!doc) return null;
       const { content } = await storage.getDoc(project.id, doc.id);
       if (content.length > maxChars) return null; // a partial view depends on the router's section hints

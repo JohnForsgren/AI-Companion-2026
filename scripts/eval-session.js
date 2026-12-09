@@ -144,7 +144,7 @@ async function runSession(sess, { verbose, keep, voice }) {
       if (st.projectChecks) got.projects = await Promise.all((await storage.listProjects()).map(async (x) => ({ name: x.name, docs: await projectDocs(storage, x.id) })));
       const problems = scoreStep(st, got);
       if ((r.errors || []).length) problems.push(`errors: ${r.errors.map((e) => e.message || e).join('; ')}`);
-      steps.push({ st, got, problems, ms, ...(voice ? { heard, wer: wer(st.say, heard) } : {}) });
+      steps.push({ st, got, problems, ms, spec: r.speculative, edits: [...new Set((r.edits || []).map((e) => e.docTitle))].join('+'), ...(voice ? { heard, wer: wer(st.say, heard) } : {}) });
     }
     const projects = await storage.listProjects();
     const endProblems = [];
@@ -172,7 +172,7 @@ async function main() {
     console.log(`\n=== ${r.name}: ${passed}/${r.steps.length} steps${r.endProblems.length ? `, END: ${r.endProblems.join('; ')}` : ''}`);
     r.steps.forEach((s, i) => {
       const pass = !s.problems.length;
-      console.log(`${pass ? 'PASS' : 'FAIL'} ${i + 1}. [${s.got ? s.got.intent : '?'} → ${s.got ? s.got.projectName : '?'}, ${s.ms} ms] ${s.st.say.slice(0, 70)}${pass ? '' : `\n      → ${s.problems.join('; ')}`}${s.heard !== undefined && (verbose || !pass || s.wer > 0.1) ? `\n      heard (WER ${(s.wer * 100).toFixed(0)}%): ${s.heard}` : ''}${verbose || !pass ? `\n      reply: ${s.got ? String(s.got.reply || '').replace(/\s+/g, ' ').slice(0, 300) : ''}` : ''}`);
+      console.log(`${pass ? 'PASS' : 'FAIL'} ${i + 1}. [${s.got ? s.got.intent : '?'} → ${s.got ? s.got.projectName : '?'}, ${s.ms} ms${s.spec ? `, spec ${s.spec}` : ''}${s.edits ? ` → ${s.edits}` : ''}] ${s.st.say.slice(0, 70)}${pass ? '' : `\n      → ${s.problems.join('; ')}`}${s.heard !== undefined && (verbose || !pass || s.wer > 0.1) ? `\n      heard (WER ${(s.wer * 100).toFixed(0)}%): ${s.heard}` : ''}${verbose || !pass ? `\n      reply: ${s.got ? String(s.got.reply || '').replace(/\s+/g, ' ').slice(0, 300) : ''}` : ''}`);
     });
     if (verbose || passed < r.steps.length || r.endProblems.length) console.log(`--- documents ---\n${r.docs}\n---`);
     console.log(`speculative compile: ${JSON.stringify(r.specStats || {})}`);

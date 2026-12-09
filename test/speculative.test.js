@@ -244,3 +244,24 @@ test('capture + question: a failing answer call still leaves the normal confirma
   const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'price? and a yearly plan', sessionId: 's', projectId: p.id, docId: d.id });
   assert.equal(r.reply, 'Added to Overview › Pricing.');
 });
+
+test('speculation guesses the document the message names (title or section) over the open one; no guess on a tie; none for "open …"', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Night Shift' });
+  const chars = storage.createDoc(p.id, { title: 'Character sheet', content: '# Character sheet\n\n## Jessica\n\n- Nurse\n' });
+  const plot = storage.createDoc(p.id, { title: 'Plot', content: '# Plot\n\n## Chapter three\n\n- The mysterious patient\n' });
+  const firstDocSeen = async (text, openId) => {
+    let seen = 'none';
+    const llm = mockLLM({
+      router: (u, calls) => { const c = calls.find((x) => x.kind === 'compile'); if (c) seen = /DOCUMENT: Character sheet/.test(c.user) ? 'chars' : /DOCUMENT: Plot/.test(c.user) ? 'plot' : '?'; return { project: { action: 'use', id: p.id }, intent: 'chat', targets: [] }; },
+      compile: { edits: [], docSummary: '', notes: '' }, ackEarly: { addedTo: 'x' }, answer: { reply: 'ok' },
+    });
+    await createAgent({ storage, llm, config }).handleMessage({ text, sessionId: `s-${Date.now()}-${Math.floor(Math.random() * 1e6)}`, projectId: p.id, docId: openId });
+    return seen;
+  };
+  assert.equal(await firstDocSeen('Another character for the character sheet: Doctor Amir, around fifty.', plot.id), 'chars');
+  assert.equal(await firstDocSeen('In chapter three the patient is a former colleague.', chars.id), 'plot');
+  assert.equal(await firstDocSeen('She also likes running in the morning.', chars.id), 'chars', 'nothing named: the open document');
+  assert.equal(await firstDocSeen('Open the character sheet.', plot.id), 'none');
+  assert.equal(await firstDocSeen('Jessica returns in chapter five.', null), 'none', 'tie between two other docs, none open: no guess');
+});
