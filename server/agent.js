@@ -731,6 +731,11 @@ function createAgent({ storage, llm, config }) {
    * project less than MEETING_CONTINUE_MINUTES (default 30) ago, and that section is still exactly what
    * was written (an edited or deleted section starts a new one, so nothing is overwritten).
    */
+  /** The section body as it was left after the last recording (incl. details the check added), for comparison. */
+  function meetingBodyOf(state) {
+    return typeof state.body === 'string' ? state.body.trim() : meetingMarkdown(state.m).trim();
+  }
+
   async function meetingToContinue(project, conv) {
     const windowMs = (config.meetingContinueMinutes == null ? 30 : Number(config.meetingContinueMinutes)) * 60000;
     const last = [...((conv && conv.turns) || [])].reverse().find((t) => t.role === 'assistant');
@@ -741,7 +746,7 @@ function createAgent({ storage, llm, config }) {
       if (!(await storage.getProject(project.id)).docs.some((d) => d.id === prev.docId)) return null;
       const { content } = await storage.getDoc(project.id, prev.docId);
       const sec = parseDoc(content).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(prev.heading));
-      if (!sec || String(sec.body).trim() !== meetingMarkdown(prev.m).trim()) return null;
+      if (!sec || String(sec.body).trim() !== meetingBodyOf(prev)) return null;
       return prev;
     } catch {
       return null;
@@ -789,8 +794,9 @@ function createAgent({ storage, llm, config }) {
       const { content, meta } = await storage.getDoc(project.id, docId);
       const sec = cont && parseDoc(content).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(heading));
       let r;
-      if (sec && String(sec.body).trim() === meetingMarkdown(cont.m).trim()) {
-        r = applyEdit(content, { op: 'replace', heading, content: meetingMarkdown(m) });
+      if (sec && String(sec.body).trim() === meetingBodyOf(cont)) {
+        // Details the check added after the generated notes (cont.extra) are carried along, never dropped.
+        r = applyEdit(content, { op: 'replace', heading, content: `${meetingMarkdown(m)}${cont.extra ? `\n\n${cont.extra}` : ''}` });
         continued = true;
       } else {
         if (cont) { // edited while this was compiled: keep that edit, write the joined notes as a new section
@@ -809,7 +815,15 @@ function createAgent({ storage, llm, config }) {
     result.focusDocId = docId;
     for (const part of parts) await guardDetails(project, [{ docId, edited: true }], part, result, { section: heading, max: 60 });
     // Remember what was written, so the next recording of the same meeting continues this section.
-    result.meetingState = { projectId: project.id, docId, heading, m };
+    // What the section looks like now: the generated notes plus anything the detail check appended (extra).
+    // If the section doesn't start with the generated notes (unexpected), the next recording starts a new
+    // meeting rather than rewrite text it can't account for.
+    const nowBody = await (async () => {
+      const sec = parseDoc((await storage.getDoc(project.id, docId)).content).sections.find((x) => normalizeHeading(x.heading) === normalizeHeading(heading));
+      return sec ? String(sec.body).trim() : '';
+    })().catch(() => '');
+    const gen = meetingMarkdown(m).trim();
+    if (nowBody.startsWith(gen)) result.meetingState = { projectId: project.id, docId, heading, m, body: nowBody, extra: nowBody.slice(gen.length).trim() };
     const n = (xs) => (Array.isArray(xs) ? xs.length : 0);
     result.reply = `Meeting notes ${continued ? 'updated' : 'saved'}: ${n(m.decisions)} decision(s), ${n((m.actionItems || []).filter((a) => a && a.what))} action item(s), ${n(m.openQuestions)} open question(s)${continued ? ' so far' : ''}.`;
   }

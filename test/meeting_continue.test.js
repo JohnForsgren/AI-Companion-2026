@@ -167,3 +167,32 @@ test('meeting: router says none or fails → the open project (or Meetings when 
   const garbage = createAgent({ storage, llm: routedMeetingLLM('not an object', [R1]), config });
   assert.equal((await garbage.handleMessage({ text: 'd', sessionId: 's-h', projectId: p.id, mode: 'meeting' })).projectId, p.id);
 });
+
+test('meeting: a detail the check added to the section survives, and the next recording still continues the meeting', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Café' });
+  const calls = [];
+  const replies = [
+    { title: 'Café opening', discussion: 'The lease starts 1 March.', decisions: [], actionItems: [], openQuestions: [] },
+    { title: 'Café opening', discussion: 'Kitchen takes six weeks.', decisions: ['Open on April 12'], actionItems: [], openQuestions: [] },
+  ];
+  let repairs = 0;
+  const llm = {
+    configured: () => true,
+    async chatJSON({ system, user }) {
+      if (system === prompts.MEETING) { calls.push(user); return replies[calls.length - 1]; }
+      if (system === prompts.REPAIR) { repairs += 1; return repairs === 1 ? { edits: [{ op: 'append', heading: 'x', content: 'Karin negotiated the lease.' }], leftOut: [] } : { edits: [], leftOut: [] }; }
+      if (system === prompts.ROUTER) return { project: { action: 'use', id: p.id }, intent: 'capture', targets: [] };
+      return { reply: 'ok' };
+    },
+  };
+  const agent = createAgent({ storage, llm, config });
+  const a = await agent.handleMessage({ text: 'So then Karin says the lease starts 1 March.', sessionId: 's', projectId: p.id, mode: 'meeting' });
+  assert.match(storage.getDoc(p.id, a.focusDocId).content, /Karin negotiated the lease\./);
+  await agent.handleMessage({ text: 'Kitchen takes six weeks, we open April 12.', sessionId: 's', projectId: p.id, mode: 'meeting' });
+  assert.match(calls[1], /MEETING IN PROGRESS/, 'still the same meeting');
+  const doc = storage.getDoc(p.id, a.focusDocId).content;
+  assert.equal((doc.match(/^## /gm) || []).length, 1, doc);
+  assert.match(doc, /Karin negotiated the lease\./, 'the repaired detail is kept');
+  assert.match(doc, /Open on April 12/);
+});
