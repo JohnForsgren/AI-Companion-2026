@@ -41,6 +41,8 @@ Source of truth for how the scheduled AI Companion runs behave (wake, sleep, usa
 
 | 2026-12-09 07:31 | Regular run | **No work.** The laptop had restarted (owner: probably hardware) and couldn't be reached; the scheduler suspended the task (`device_absent`). |
 | 2026-12-09 17:31 | Regular run | **Never fired** (task still suspended). |
+| 2026-12-09 19:39 | Scheduled run (fired when the task was re-enabled) | **Worked 19:39–20:33** in parallel with the 19:22 session (session eval, meeting/Inbox routing, voice undo, two-project messages, split by voice, reviews). |
+| 2026-12-09 22:31 | Last scheduled run | **Cancelled by the owner** (20:40): the 19:22 session used the remaining credits before the 22:00 reset and did the final regression + handover. Task turned off. |
 | 2026-12-09 19:22 | Owner-started chat session | **Worked ~19:22–20:30.** Folder granted immediately. Speculative compile, meeting continuation, partial move, Fast-tier option, correction-aware detail check; 3 untested flows live-tested. ~20 commits (incl. 20:10–21:00 after the owner said to use the window until 22:00). **OpenAI ≈ $0.7.** The scheduled task was re-enabled ~19:38 and ran in parallel (one merge conflict, resolved). |
 | 2026-12-09 19:39 | Scheduled run (fired at re-enable, ran in parallel with the 19:22 owner session) | **Worked 19:39–~21:00.** Folder granted immediately. ~20 pushed commits: session eval (+ `--voice`), 4 multi-turn bugs found live and fixed, undo by voice, split a document by voice, 2 subagent reviews (5 fixes). Coexisted with the other session via small commits + pull --rebase (one half-finished rebase because git had no identity). **OpenAI spend ≈ $0.95.** |
 ### Insights (2026-12-08 12:31 run)
