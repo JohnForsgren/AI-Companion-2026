@@ -88,3 +88,15 @@ test('move part: no section named → the item is looked for in every section of
   assert.match(storage.getDoc(cafe.id, plan.id).content, /## Other\n\n- Learn Rust/);
   assert.match(r.reply, /^Moved "Other"|^Moved "Learn Rust"/);
 });
+
+test('undo by voice after a partial move into another project restores BOTH documents', async () => {
+  const { storage, inbox, src, cafe, plan } = setup();
+  const before = [storage.getDoc(inbox.id, src.id).content, storage.getDoc(cafe.id, plan.id).content];
+  const llm = llmFor({ project: { action: 'use', id: inbox.id }, intent: 'move', targets: [{ docId: src.id }], sectionHints: ['Café'], moveTo: { projectId: cafe.id, docTitle: 'Plan' }, moveOnly: 'the loyalty card idea' }, { lines: [1, 2] });
+  const agent = createAgent({ storage, llm, config });
+  const r1 = await agent.handleMessage({ text: 'move the loyalty card idea to the café plan', sessionId: 'su' });
+  assert.match(r1.reply, /^Moved "A loyalty card/);
+  const r2 = await agent.handleMessage({ text: 'undo that', sessionId: 'su', projectId: r1.projectId });
+  assert.match(r2.reply, /^Undone: /);
+  assert.deepEqual([storage.getDoc(inbox.id, src.id).content, storage.getDoc(cafe.id, plan.id).content], before);
+});

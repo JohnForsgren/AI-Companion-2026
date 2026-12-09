@@ -196,3 +196,19 @@ test('meeting: a detail the check added to the section survives, and the next re
   assert.match(doc, /Karin negotiated the lease\./, 'the repaired detail is kept');
   assert.match(doc, /Open on April 12/);
 });
+
+test('undo by voice after a continued meeting brings the section back to the first recording; the next recording starts fresh', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Café' });
+  const llm = meetingLLM([R1, R2, R1]);
+  const agent = createAgent({ storage, llm, config });
+  const a = await agent.handleMessage({ text: 'part one', sessionId: 's', projectId: p.id, mode: 'meeting' });
+  const afterFirst = storage.getDoc(p.id, a.focusDocId).content;
+  await agent.handleMessage({ text: 'part two', sessionId: 's', projectId: p.id, mode: 'meeting' });
+  const u = await agent.handleMessage({ text: 'undo that', sessionId: 's', projectId: p.id });
+  assert.match(u.reply, /^Undone: /);
+  assert.equal(storage.getDoc(p.id, a.focusDocId).content, afterFirst);
+  await agent.handleMessage({ text: 'part three', sessionId: 's', projectId: p.id, mode: 'meeting' });
+  assert.doesNotMatch(llm.calls[2], /MEETING IN PROGRESS/, 'after an undo the meeting is not silently continued');
+  assert.match(storage.getDoc(p.id, a.focusDocId).content, /lease starts 1 March/);
+});
