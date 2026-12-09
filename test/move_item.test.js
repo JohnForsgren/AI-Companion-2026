@@ -77,3 +77,14 @@ test('move part: picking every line of the section is an ordinary section move; 
   assert.ok(!llm2.calls.some((c) => c.system === prompts.MOVE_PICK));
   assert.match(s2.storage.getDoc(s2.cafe.id, s2.plan.id).content, /tea corner/);
 });
+
+test('move part: no section named → the item is looked for in every section of the source document', async () => {
+  const { storage, inbox, src, cafe, plan } = setup();
+  const seen = [];
+  const llm = llmFor({ project: { action: 'use', id: inbox.id }, intent: 'move', targets: [{ docId: src.id }], sectionHints: [], moveTo: { projectId: cafe.id, docTitle: 'Plan' }, moveOnly: 'learn Rust' },
+    (user) => { seen.push(user.split('\n')[0]); return /Learn Rust/.test(user) ? { lines: [1] } : { lines: [] }; });
+  const r = await createAgent({ storage, llm, config }).handleMessage({ text: 'move learn rust to the café plan', sessionId: 's' });
+  assert.deepEqual(seen, ['SECTION "Café":', 'SECTION "Other":']);
+  assert.match(storage.getDoc(cafe.id, plan.id).content, /## Other\n\n- Learn Rust/);
+  assert.match(r.reply, /^Moved "Other"|^Moved "Learn Rust"/);
+});

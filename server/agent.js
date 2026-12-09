@@ -643,6 +643,10 @@ function createAgent({ storage, llm, config }) {
         if (parseDoc(content).sections.some((x) => headings.some((h) => normalizeHeading(h) === normalizeHeading(x.heading)))) { src = { docId: d.id }; break; }
       }
     }
+    // "Move the loyalty card idea…" with no section named: look for it in every section of the source doc.
+    if (src && !headings.length && decision.moveOnly && String(decision.moveOnly).trim()) {
+      headings.push(...parseDoc((await storage.getDoc(project.id, src.docId)).content).sections.map((x) => x.heading));
+    }
     const otherProject = dest.projectId && dest.projectId !== project.id && (await storage.hasProject(dest.projectId)) ? await storage.getProject(dest.projectId) : null;
     if (!src || !headings.length || !(dest.docId || dest.newDocTitle || (otherProject && dest.docTitle))) {
       result.reply = 'I couldn\'t tell exactly what to move where. Say which section, from which document, to which document.';
