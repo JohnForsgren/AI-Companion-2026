@@ -206,7 +206,7 @@ function createAgent({ storage, llm, config }) {
       .join('\n');
   }
 
-  async function route({ text, conv, projectId, docId }) {
+  async function route({ text, conv, projectId, docId, meeting = false }) {
     let current = '(none)';
     if (projectId && await storage.hasProject(projectId)) {
       const p = await storage.getProject(projectId);
@@ -217,7 +217,7 @@ function createAgent({ storage, llm, config }) {
     // the inbox to DesignJoy" can name the exact section.
     const inbox = (await storage.listProjects()).find((x) => x.name === 'Inbox' && x.id !== projectId);
     if (inbox) current += `\n\nINBOX PROJECT (id=${inbox.id}) documents:\n${await docsText(inbox.id)}`;
-    const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\nNEW MESSAGE:\n${text}`;
+    const user = `ALL PROJECTS:\n${await projectsText()}\n\nCURRENT PROJECT:\n${current}\n\nRECENT CONVERSATION:\n${recentTurnsText(conv, 6)}\n\n${meeting ? 'NEW MESSAGE (a recorded MEETING or group discussion; decide only which project it belongs to, the intent is ignored):' : 'NEW MESSAGE:'}\n${text}`;
     return llm.chatJSON({ system: prompts.ROUTER, user, model: config.openai && config.openai.routerModel });
   }
 
@@ -766,11 +766,25 @@ function createAgent({ storage, llm, config }) {
 
     const conv = await storage.getConversation(sessionId);
     const spec = await startSpeculation({ text, conv, projectId, docId, mode });
-    // Meeting mode with a chosen project needs no routing call; otherwise the router picks the project.
-    const decision = mode === 'meeting' && projectId && (await storage.hasProject(projectId))
-      ? { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] }
-      : (step('Finding where this belongs…'), await route({ text, conv, projectId, docId }));
-    if (mode === 'meeting' && (!decision.project || decision.project.action === 'none')) decision.project = { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
+    // A meeting recording that continues the meeting just recorded (see meetingToContinue) stays in its
+    // project without a routing call. Any other meeting is routed like a message: the open project is only
+    // the project of the last reply, and a meeting about something else (the café, while the birthday list
+    // was open) must not land in it. The router keeps the open project when the meeting is about it.
+    const currentProject = projectId && (await storage.hasProject(projectId)) ? await storage.getProject(projectId) : null;
+    const continuing = mode === 'meeting' && currentProject && (await meetingToContinue(currentProject, conv));
+    let decision;
+    if (continuing) decision = { project: { action: 'use', id: projectId }, intent: 'capture', targets: [] };
+    else {
+      step('Finding where this belongs…');
+      // A meeting is never lost to a failed routing call: it then goes to the open project (or "Meetings").
+      decision = mode === 'meeting' ? await route({ text, conv, projectId, docId, meeting: true }).catch(() => null) : await route({ text, conv, projectId, docId });
+    }
+    if (!decision || typeof decision !== 'object') decision = {};
+    if (mode === 'meeting') {
+      decision.intent = 'capture';
+      // No project named: the open project if there is one (as before routing existed for meetings), else "Meetings".
+      if (!decision.project || decision.project.action === 'none') decision.project = currentProject ? { action: 'use', id: currentProject.id } : { action: 'create', name: 'Meetings', description: 'Recorded meetings and group discussions' };
+    }
     // Content that belongs to no project goes to an Inbox project, never only into the transcript.
     if (decision.intent === 'capture' && (!decision.project || decision.project.action === 'none') && !(projectId && (await storage.hasProject(projectId)))) {
       decision.project = { action: 'create', name: 'Inbox', description: 'Ideas and notes not tied to a project yet' };

@@ -113,3 +113,57 @@ test('meeting: bad indices from the model never drop items they do not name', as
   assert.match(doc, /Call the landlord \(Anna\) \(due: Friday\)/);
   assert.match(doc, /Who does the kitchen\?/);
 });
+
+// Found by the session eval (2026-12-09): a café meeting recorded while the birthday-present list was the
+// open project landed in that list. Meetings are routed now; only a continuation skips the router.
+function routedMeetingLLM(routerReply, meetingReplies) {
+  const calls = { router: [], meeting: [] };
+  return {
+    calls,
+    configured: () => true,
+    async chatJSON({ system, user }) {
+      if (system === prompts.ROUTER) {
+        calls.router.push(user);
+        if (routerReply instanceof Error) throw routerReply;
+        return typeof routerReply === 'function' ? routerReply(user) : routerReply;
+      }
+      if (system === prompts.MEETING) { calls.meeting.push(user); return meetingReplies[calls.meeting.length - 1]; }
+      if (system === prompts.REPAIR) return { edits: [], leftOut: [] };
+      return { reply: 'ok' };
+    },
+  };
+}
+
+test('meeting: a meeting about another project than the open one goes where the router puts it; the router is told it is a meeting', async () => {
+  const storage = tmpStorage();
+  const gift = storage.createProject({ name: 'Present till mamma' });
+  const cafe = storage.createProject({ name: 'Kaféet i Uppsala' });
+  const llm = routedMeetingLLM((user) => {
+    assert.match(user, /NEW MESSAGE \(a recorded MEETING/);
+    return { project: { action: 'use', id: cafe.id }, intent: 'question', targets: [] };
+  }, [R1, R2]);
+  const agent = createAgent({ storage, llm, config });
+  const r1 = await agent.handleMessage({ text: 'möte om kaféet ...', sessionId: 's-route', projectId: gift.id, mode: 'meeting' });
+  assert.equal(r1.projectId, cafe.id);
+  assert.equal(r1.intent, 'meeting');
+  assert.equal(storage.getProject(gift.id).docs.length, 0, 'nothing written into the open, unrelated project');
+  // The next recording continues that meeting (the client now has the café open): no routing call.
+  const r2 = await agent.handleMessage({ text: 'fortsättning ...', sessionId: 's-route', projectId: cafe.id, mode: 'meeting' });
+  assert.equal(r2.projectId, cafe.id);
+  assert.equal(llm.calls.router.length, 1, 'a continuation is not routed again');
+  const doc = storage.getDoc(cafe.id, r2.focusDocId);
+  assert.equal((doc.content.match(/^## /gm) || []).length, 1, 'still one meeting section');
+});
+
+test('meeting: router says none or fails → the open project (or Meetings when none is open); nothing is lost', async () => {
+  const storage = tmpStorage();
+  const p = storage.createProject({ name: 'Atlas' });
+  const none = createAgent({ storage, llm: routedMeetingLLM({ project: { action: 'none' }, intent: 'chat' }, [R1]), config });
+  assert.equal((await none.handleMessage({ text: 'a', sessionId: 's-n', projectId: p.id, mode: 'meeting' })).projectId, p.id);
+  const fail = createAgent({ storage, llm: routedMeetingLLM(new Error('OpenAI is down'), [R1, R1]), config });
+  assert.equal((await fail.handleMessage({ text: 'b', sessionId: 's-f', projectId: p.id, mode: 'meeting' })).projectId, p.id);
+  const noProject = await fail.handleMessage({ text: 'c', sessionId: 's-g', mode: 'meeting' });
+  assert.equal(noProject.projectName, 'Meetings');
+  const garbage = createAgent({ storage, llm: routedMeetingLLM('not an object', [R1]), config });
+  assert.equal((await garbage.handleMessage({ text: 'd', sessionId: 's-h', projectId: p.id, mode: 'meeting' })).projectId, p.id);
+});

@@ -307,7 +307,7 @@ test('meeting mode: one dated section with discussion, decisions, action items, 
   const agent = createAgent({ storage, llm, config });
   const r = await agent.handleMessage({ text: 'so anna said ...', sessionId: 's-meet', projectId: p.id, mode: 'meeting' });
   assert.equal(r.intent, 'meeting');
-  assert.equal(llm.calls.length, 1, 'no router call when the project is chosen');
+  assert.equal(llm.calls.length, 2, 'router (decides the project; "none" keeps the open one) + meeting');
   assert.equal(r.reply, 'Meeting notes saved: 1 decision(s), 1 action item(s), 1 open question(s).');
   const doc = storage.getDoc(p.id, r.focusDocId);
   assert.equal(doc.meta.title, 'Meeting notes');

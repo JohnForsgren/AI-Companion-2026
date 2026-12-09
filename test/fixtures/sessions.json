@@ -1,0 +1,332 @@
+{
+  "about": "Multi-turn scenarios: a realistic stretch of use, message by message, on ONE workspace. Each step is sent like the phone sends it (the client's current project travels with the next message). Checks are case-insensitive regular expressions. docsHave/docsLack look at all documents of the project the step ended in; replyHas at the reply (+ shown panel); project at that project's name. inDoc (optional) limits docsHave/docsLack to the documents whose title matches it; docChecks: [{doc, have, lack}] adds checks on other documents (a doc that does not exist passes \"lack\" and fails \"have\").",
+  "sessions": [
+    {
+      "name": "two-projects-day",
+      "steps": [
+        {
+          "say": "Okay, so I've been thinking about a new app, I'm calling it DesignJoy for now. It's a tool for small businesses to make their own social media graphics without a designer. The core feature is brand kits: you upload your logo and your colours once, and every template uses them automatically.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "brand kit",
+            "logo",
+            "colou?rs?"
+          ]
+        },
+        {
+          "say": "And on pricing, um, I'm thinking maybe nine euros a month, I'm not sure yet. Plus a free tier where the exported images get a small watermark.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "(9|nine)",
+            "watermark",
+            "tentative"
+          ]
+        },
+        {
+          "say": "Hej, nu en helt annan sak. Min novell, den om Jessica. Jessica kommer från Storbritannien, från Leeds tror jag, och hon är trettiofyra år. Hon jobbar som sjuksköterska på nätterna och skriver poesi på dagarna.",
+          "intent": [
+            "capture"
+          ],
+          "project": "jessica|novell|berättelse|story",
+          "docsHave": [
+            "leeds",
+            "34|trettiofyra",
+            "sjuksköterska",
+            "poesi"
+          ],
+          "newProject": true
+        },
+        {
+          "say": "Back to DesignJoy. For marketing I want to target Etsy sellers first, through Instagram ads, and maybe a TikTok partnership later on.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "etsy",
+            "instagram",
+            "tiktok"
+          ]
+        },
+        {
+          "say": "What did I say about pricing for DesignJoy?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "designjoy",
+          "replyHas": [
+            "(9|nine)"
+          ]
+        },
+        {
+          "say": "Actually, make it twelve euros, not nine. That's decided now.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "12|twelve"
+          ],
+          "docsLack": [
+            "\\b(9|nine) ?(€|euros?)"
+          ]
+        },
+        {
+          "say": "Vad vet vi om Jessica hittills?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "jessica|novell|berättelse|story",
+          "replyHas": [
+            "leeds",
+            "sjuksköterska|natt"
+          ]
+        },
+        {
+          "say": "Show me the DesignJoy features as a short list.",
+          "intent": [
+            "show",
+            "question"
+          ],
+          "project": "designjoy",
+          "display": true,
+          "replyHas": [
+            "brand"
+          ]
+        },
+        {
+          "say": "Add a to-do for DesignJoy: I need to email Anna about the logo designs by Friday.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "- \\[ \\] .*anna"
+          ]
+        },
+        {
+          "say": "What's still open?",
+          "intent": [
+            "todos"
+          ],
+          "project": "designjoy",
+          "replyHas": [
+            "anna"
+          ]
+        },
+        {
+          "say": "Anna answered today, the logo designs are sent.",
+          "intent": [
+            "capture"
+          ],
+          "project": "designjoy",
+          "docsHave": [
+            "- \\[x\\] .*anna"
+          ],
+          "docsLack": [
+            "- \\[ \\] .*anna"
+          ]
+        },
+        {
+          "say": "Och om Jessica igen: hon har en yngre bror som heter Tom, han är tjugo.",
+          "intent": [
+            "capture"
+          ],
+          "project": "jessica|novell|berättelse|story",
+          "docsHave": [
+            "tom",
+            "20|tjugo",
+            "leeds"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 2
+      }
+    },
+    {
+      "name": "story-scoped-docs",
+      "steps": [
+        {
+          "say": "I'm starting a new story project, working title The Night Shift. It's a novel about Jessica, a nurse in Leeds who works nights and starts noticing that the same patient keeps being admitted under different names.",
+          "intent": [
+            "capture"
+          ],
+          "project": "night shift",
+          "docsHave": [
+            "jessica",
+            "nurse",
+            "leeds",
+            "different names"
+          ]
+        },
+        {
+          "say": "Let's keep a character sheet for this. On the character sheet: Jessica is thirty-four, she grew up in Great Britain, in a small town outside York, and she is stubborn but very kind to her patients.",
+          "intent": [
+            "capture"
+          ],
+          "project": "night shift",
+          "inDoc": "character|charact",
+          "docsHave": [
+            "34|thirty-four",
+            "york",
+            "stubborn",
+            "kind"
+          ]
+        },
+        {
+          "say": "Plot idea for chapter three: the mysterious patient turns out to be Jessica's estranged father. Hmm, maybe, I'm not sure about that one yet.",
+          "intent": [
+            "capture"
+          ],
+          "project": "night shift",
+          "docsHave": [
+            "father",
+            "tentative"
+          ],
+          "docChecks": [
+            {
+              "doc": "character",
+              "lack": [
+                "chapter three"
+              ]
+            }
+          ]
+        },
+        {
+          "say": "Another character for the character sheet: Doctor Amir Haddad, the head of the ward. He's around fifty, I think, and he's hiding something about the patient records.",
+          "intent": [
+            "capture"
+          ],
+          "project": "night shift",
+          "inDoc": "character",
+          "docsHave": [
+            "amir",
+            "haddad",
+            "records",
+            "unsure"
+          ]
+        },
+        {
+          "say": "No, scrap the father idea completely. The patient is NOT her father. Instead, the patient is a former colleague of Doctor Haddad.",
+          "intent": [
+            "capture"
+          ],
+          "project": "night shift",
+          "docsHave": [
+            "former colleague"
+          ],
+          "docsLack": [
+            "estranged father"
+          ]
+        },
+        {
+          "say": "What do we know about Amir so far?",
+          "intent": [
+            "question",
+            "show"
+          ],
+          "project": "night shift",
+          "replyHas": [
+            "head of the ward|ward",
+            "records"
+          ]
+        },
+        {
+          "say": "Open the character sheet.",
+          "intent": [
+            "navigate"
+          ],
+          "project": "night shift"
+        },
+        {
+          "say": "Where were we?",
+          "intent": [
+            "question",
+            "chat"
+          ],
+          "project": "night shift",
+          "replyHas": [
+            "haddad|amir|colleague|patient"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 1
+      }
+    },
+    {
+      "name": "inbox-meeting-sv",
+      "steps": [
+        {
+          "say": "Påminn mig om att köpa en födelsedagspresent till mamma innan den tolfte.",
+          "intent": [
+            "capture"
+          ],
+          "project": "inbox",
+          "docsHave": [
+            "mamma",
+            "12|tolfte"
+          ]
+        },
+        {
+          "say": "Okej, möte om kaféet i Uppsala. Anna sa att hyran är 18 000 kronor i månaden och att vi måste skriva på före den 15 januari. Erik tycker att vi ska öppna i mars. Vi bestämde att Anna ringer hyresvärden på fredag.",
+          "mode": "meeting",
+          "intent": [
+            "meeting"
+          ],
+          "docsHave": [
+            "18 000|18000|18 000",
+            "15 januari",
+            "mars",
+            "- \\[ \\] .*(ring|hyresvärd)"
+          ],
+          "project": "kaf|uppsala|meeting|möte"
+        },
+        {
+          "say": "Fortsättning på mötet. Erik ändrade sig, vi öppnar i april istället för mars. Och Lisa tar hand om menyn, klar till den första februari.",
+          "mode": "meeting",
+          "intent": [
+            "meeting"
+          ],
+          "docsHave": [
+            "april",
+            "lisa",
+            "meny"
+          ],
+          "docsLack": [],
+          "project": "kaf|uppsala|meeting|möte",
+          "docChecks": [
+            {
+              "doc": ".",
+              "lack": [
+                "^## .*\\n[\\s\\S]*^## "
+              ]
+            }
+          ]
+        },
+        {
+          "say": "Vad är kvar att göra?",
+          "intent": [
+            "todos"
+          ],
+          "replyHas": [
+            "anna|hyresvärd",
+            "lisa|meny"
+          ]
+        }
+      ],
+      "end": {
+        "projects": 2
+      }
+    }
+  ]
+}

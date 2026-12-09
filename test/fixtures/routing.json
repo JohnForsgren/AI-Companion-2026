@@ -36,6 +36,8 @@
     { "text": "Okay, let's switch topic.", "current": "DesignJoy", "intent": ["chat", "navigate"] },
     { "text": "For DesignJoy pricing: twelve euros a month, and a free tier with three exports per month.", "current": "The Salt Road", "intent": ["capture"], "project": "DesignJoy" },
     { "text": "The bike brake is fixed now, and I also want to get new tyres before spring.", "current": null, "intent": ["capture"], "project": "Inbox", "targets": ["Notes"] },
-    { "text": "Där kartorna ritar om sig själva på natten, det ska bara hända vid fullmåne.", "current": "The Salt Road", "intent": ["capture"], "project": "The Salt Road", "targets": ["Worldbuilding"] }
+    { "text": "Där kartorna ritar om sig själva på natten, det ska bara hända vid fullmåne.", "current": "The Salt Road", "intent": ["capture"], "project": "The Salt Road", "targets": ["Worldbuilding"] },
+    { "text": "Remind me to call the dentist tomorrow about my broken tooth.", "current": "DesignJoy", "intent": ["capture"], "project": "Inbox" },
+    { "text": "Kom ihåg att jag måste köpa en födelsedagspresent till mamma innan den tolfte.", "current": "The Salt Road", "intent": ["capture"], "project": "Inbox" }
   ]
 }
