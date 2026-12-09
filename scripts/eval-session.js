@@ -8,7 +8,10 @@
 // as the current project.
 // Live mode needs OPENAI_API_KEY and ALLOW_AGENT_API_CALLS=true in .env (about 2-4 cents per session on
 // gpt-6.1-terra); otherwise it only validates the fixtures.
-// Usage: node scripts/eval-session.js [sessionName ...] [--verbose] [--keep]
+// --voice: every step is first spoken with OpenAI TTS and transcribed through the app's real
+// /api/transcribe (with the current project's names as a spelling hint), so transcription errors count too
+// (about +1 cent per session).
+// Usage: node scripts/eval-session.js [sessionName ...] [--verbose] [--keep] [--voice]
 
 const fs = require('fs');
 const os = require('os');
@@ -17,6 +20,7 @@ const { loadConfig, parseDotEnv } = require('../server/config');
 const { LocalStorage } = require('../server/storage/local');
 const { createOpenAI } = require('../server/openai');
 const { createAgent } = require('../server/agent');
+const http = require('http');
 
 const suite = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'test', 'fixtures', 'sessions.json'), 'utf8'));
 const INTENTS = ['capture', 'question', 'show', 'chat', 'navigate', 'reorganize', 'move', 'lookup', 'check_unsure', 'todos', 'undo', 'meeting'];
@@ -80,12 +84,39 @@ async function projectDocs(storage, projectId) {
 }
 const docsAsText = (docs) => docs.map((d) => `<!-- ${d.title} -->\n${d.content}`).join('\n\n');
 
-async function runSession(sess, { verbose, keep }) {
+/** POST raw audio to the app's /api/transcribe; returns the text. */
+function transcribeVia(port, audio, projectId, token) {
+  return new Promise((resolve, reject) => {
+    const mime = audio.subarray(0, 4).toString('latin1') === 'RIFF' ? 'audio/wav' : 'audio/mpeg';
+    const req = http.request({ host: '127.0.0.1', port, method: 'POST', path: `/api/transcribe?sessionId=eval${projectId ? `&projectId=${encodeURIComponent(projectId)}` : ''}`, headers: { 'Content-Type': mime, 'Content-Length': audio.length, ...(token ? { Authorization: `Bearer ${token}` } : {}) } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        const body = Buffer.concat(chunks).toString('utf8');
+        if (res.statusCode >= 400) return reject(new Error(`transcribe ${res.statusCode}: ${body.slice(0, 200)}`));
+        resolve(JSON.parse(body).text || '');
+      });
+    });
+    req.on('error', reject);
+    req.end(audio);
+  });
+}
+
+async function runSession(sess, { verbose, keep, voice }) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), `aic-sess-${sess.name}-`));
   const config = loadConfig({ DATA_DIR: dataDir });
   const storage = new LocalStorage(config.dataDir);
   const llm = createOpenAI(config.openai);
   const agent = createAgent({ storage, llm, config });
+  let server = null;
+  let port = 0;
+  if (voice) {
+    const { createApp } = require('../server/server');
+    server = http.createServer(createApp({ config, storage, llm, agent, google: null, localStorage: storage }));
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    port = server.address().port;
+  }
+  const { wer } = voice ? require('./e2e-voice') : {};
   const sessionId = `s-eval-${Date.now()}`;
   let projectId; // the client's current project: the project of the last reply
   const steps = [];
@@ -93,8 +124,10 @@ async function runSession(sess, { verbose, keep }) {
     for (const st of sess.steps) {
       const t0 = Date.now();
       let r;
+      let heard = st.say;
       try {
-        r = await agent.handleMessage({ text: st.say, source: 'voice', sessionId, projectId, mode: st.mode, timeZone: 'Europe/Berlin' });
+        if (voice) heard = await transcribeVia(port, await llm.speak(st.say), projectId, config.appToken);
+        r = await agent.handleMessage({ text: heard, source: 'voice', sessionId, projectId, mode: st.mode, timeZone: 'Europe/Berlin' });
       } catch (e) {
         steps.push({ st, problems: [`error: ${e.message}`], ms: Date.now() - t0 });
         continue;
@@ -106,7 +139,7 @@ async function runSession(sess, { verbose, keep }) {
       if (st.projectChecks) got.projects = await Promise.all((await storage.listProjects()).map(async (x) => ({ name: x.name, docs: await projectDocs(storage, x.id) })));
       const problems = scoreStep(st, got);
       if ((r.errors || []).length) problems.push(`errors: ${r.errors.map((e) => e.message || e).join('; ')}`);
-      steps.push({ st, got, problems, ms });
+      steps.push({ st, got, problems, ms, ...(voice ? { heard, wer: wer(st.say, heard) } : {}) });
     }
     const projects = await storage.listProjects();
     const endProblems = [];
@@ -115,6 +148,7 @@ async function runSession(sess, { verbose, keep }) {
     for (const p of projects) all += `${docsAsText(await projectDocs(storage, p.id))}\n\n`;
     return { name: sess.name, steps, endProblems, docs: all.trim(), usage: llm.usage(), dataDir };
   } finally {
+    if (server) server.close();
     if (!keep) fs.rmSync(dataDir, { recursive: true, force: true });
   }
 }
@@ -123,16 +157,17 @@ async function main() {
   const args = process.argv.slice(2);
   const verbose = args.includes('--verbose');
   const keep = args.includes('--keep');
+  const voice = args.includes('--voice');
   const names = args.filter((a) => !a.startsWith('--'));
   const chosen = names.length ? names.map((n) => suite.sessions.find((s) => s.name === n) || (() => { throw new Error(`No session "${n}"`); })()) : suite.sessions;
   let ok = true;
   for (const sess of chosen) {
-    const r = await runSession(sess, { verbose, keep });
+    const r = await runSession(sess, { verbose, keep, voice });
     const passed = r.steps.filter((s) => !s.problems.length).length;
     console.log(`\n=== ${r.name}: ${passed}/${r.steps.length} steps${r.endProblems.length ? `, END: ${r.endProblems.join('; ')}` : ''}`);
     r.steps.forEach((s, i) => {
       const pass = !s.problems.length;
-      console.log(`${pass ? 'PASS' : 'FAIL'} ${i + 1}. [${s.got ? s.got.intent : '?'} → ${s.got ? s.got.projectName : '?'}, ${s.ms} ms] ${s.st.say.slice(0, 70)}${pass ? '' : `\n      → ${s.problems.join('; ')}`}${verbose || !pass ? `\n      reply: ${s.got ? String(s.got.reply || '').replace(/\s+/g, ' ').slice(0, 300) : ''}` : ''}`);
+      console.log(`${pass ? 'PASS' : 'FAIL'} ${i + 1}. [${s.got ? s.got.intent : '?'} → ${s.got ? s.got.projectName : '?'}, ${s.ms} ms] ${s.st.say.slice(0, 70)}${pass ? '' : `\n      → ${s.problems.join('; ')}`}${s.heard !== undefined && (verbose || !pass || s.wer > 0.1) ? `\n      heard (WER ${(s.wer * 100).toFixed(0)}%): ${s.heard}` : ''}${verbose || !pass ? `\n      reply: ${s.got ? String(s.got.reply || '').replace(/\s+/g, ' ').slice(0, 300) : ''}` : ''}`);
     });
     if (verbose || passed < r.steps.length || r.endProblems.length) console.log(`--- documents ---\n${r.docs}\n---`);
     for (const [m, u] of Object.entries(r.usage)) console.log(`tokens ${m}: ${u.calls} calls, ${u.input} in, ${u.output} out`);
