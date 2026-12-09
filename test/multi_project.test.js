@@ -90,3 +90,20 @@ test('a detail missing from every project after a two-project message is shown, 
   assert.doesNotMatch(storage.getDoc(nov.id, novDoc.id).content, /14 March/);
   assert.equal(seen.repair, 0, 'no repair call');
 });
+
+test('voice undo is all-or-nothing even when an edit lands between its check and its restore', async () => {
+  const { storage, dj, djDoc, nov, novDoc, agent } = setup((d, dd) => ({ alsoProjects: [{ project: { action: 'use', id: d.id }, targets: [{ docId: dd.id }] }] }));
+  await agent.handleMessage({ text: MSG, sessionId: 'race', projectId: nov.id });
+  const novAfter = storage.getDoc(nov.id, novDoc.id).content;
+  const realGet = storage.getDoc.bind(storage);
+  let djReads = 0;
+  storage.getDoc = (pid, id) => {
+    if (id === djDoc.id && ++djReads === 2) storage.saveDoc(dj.id, djDoc.id, `${realGet(pid, id).content}\n- typed on the laptop\n`); // after the first check
+    return realGet(pid, id);
+  };
+  const r = await agent.handleMessage({ text: 'undo that', sessionId: 'race', projectId: nov.id });
+  storage.getDoc = realGet;
+  assert.match(r.reply, /didn't undo anything/);
+  assert.equal(storage.getDoc(nov.id, novDoc.id).content, novAfter, 'the other document was not restored either');
+  assert.match(storage.getDoc(dj.id, djDoc.id).content, /typed on the laptop/);
+});

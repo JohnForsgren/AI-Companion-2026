@@ -1297,12 +1297,22 @@ ${text}`,
       }
       titles.push({ u, title: current.meta.title });
     }
-    for (const { u } of titles) {
-      await withLock(`${u.projectId}/${u.docId}`, async () => {
+    // All documents' locks at once (sorted, like moves, so no deadlock), check every fingerprint again
+    // inside them, then restore: all or nothing, even if an edit arrives while undoing.
+    const keys = [...new Set(titles.map(({ u }) => `${u.projectId}/${u.docId}`))].sort();
+    let changed = null;
+    await keys.reduceRight((inner, key) => () => withLock(key, inner), async () => {
+      for (const { u, title } of titles) {
         const { content } = await storage.getDoc(u.projectId, u.docId);
-        if (docRev(content) !== u.rev) throw Object.assign(new Error('The document changed while undoing; nothing more was restored. Check History.'), { status: 409 });
-        await storage.restoreVersion(u.projectId, u.docId, u.version);
-      });
+        if (docRev(content) !== u.rev) { changed = title; return; }
+      }
+      for (const { u } of titles) await storage.restoreVersion(u.projectId, u.docId, u.version);
+    })();
+    if (changed) {
+      result.reply = sv
+        ? `Jag ångrade inget: ${changed} ändrades just nu. Öppna dokumentets historik om du vill gå tillbaka.`
+        : `I didn't undo anything: ${changed} changed just now. Open the document's History if you want to go back.`;
+      return;
     }
     result.undid = last.ts;
     if (last.msgId) result.undidMsgId = last.msgId; // the client marks that message's Undo button as done
