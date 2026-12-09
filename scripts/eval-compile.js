@@ -4,7 +4,8 @@
 //   - every mustContain fact survives in the project documents (case-insensitive, word-start match; see
 //     hasFact: short facts must be whole words, so "Ben" isn't found in "benefits"; "a|b" lists alternatives),
 //   - abandoned/corrected content (mustNotContain) is gone,
-//   - document words / spoken words >= minRatio (catches summarizing).
+//   - document words / spoken words >= minRatio (catches summarizing) and <= maxRatio (default 1.3;
+//     catches the same passage written into several documents, seen 2026-12-09 at 1.4-1.78).
 //
 // Live mode costs real OpenAI money: it only runs with OPENAI_API_KEY set AND ALLOW_AGENT_API_CALLS=true
 // in .env (the owner's explicit opt-in). Without them, the fixtures are validated and the script exits 0.
@@ -91,7 +92,7 @@ function score(f, rawDocsText) {
   // Content the assistant looked up and the user asked to add must be marked as AI content with a source.
   // The source must be on the note itself (same line), not any URL somewhere else in the project.
   const aiNoteOk = !f.mustHaveAINote || lines.some((l) => /\{AI:[^}]*\}/.test(l) && /https?:\/\//.test(l));
-  return { missing, leaked, ratio, orderOk, markWrong, unsureWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && !unsureWrong.length && aiNoteOk && ratio >= (f.minRatio ?? 0.4) };
+  return { missing, leaked, ratio, orderOk, markWrong, unsureWrong, aiNoteOk, pass: !missing.length && !leaked.length && orderOk && !markWrong.length && !unsureWrong.length && aiNoteOk && ratio >= (f.minRatio ?? 0.4) && ratio <= (f.maxRatio ?? 1.3) };
 }
 
 async function runLive(filter, keep) {
@@ -117,7 +118,7 @@ async function runLive(filter, keep) {
     for (const p of await storage.listProjects()) for (const d of p.docs) docsText += `\n\n<!-- ${p.name} / ${d.title} -->\n${(await storage.getDoc(p.id, d.id)).content}`;
     const s = score(f, docsText);
     results.push({ name: f.name, ...s });
-    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}${s.unsureWrong.length ? `  unsureWrong=${JSON.stringify(s.unsureWrong)}` : ''}${s.aiNoteOk ? '' : '  aiNote=MISSING'}`);
+    console.log(`\n=== ${f.name}: ${s.pass ? 'PASS' : 'FAIL'}  ratio=${s.ratio.toFixed(2)}${s.missing.length ? `  missing=${JSON.stringify(s.missing)}` : ''}${s.leaked.length ? `  leaked=${JSON.stringify(s.leaked)}` : ''}${s.orderOk ? '' : '  order=WRONG'}${s.markWrong.length ? `  tentativeWrong=${JSON.stringify(s.markWrong)}` : ''}${s.unsureWrong.length ? `  unsureWrong=${JSON.stringify(s.unsureWrong)}` : ''}${s.aiNoteOk ? '' : '  aiNote=MISSING'}${s.ratio > (f.maxRatio ?? 1.3) ? '  DUPLICATED (ratio too high)' : ''}`);
     console.log(docsText.trim());
     if (keep) console.log(`(data: ${dataDir})`);
     else fs.rmSync(dataDir, { recursive: true, force: true });

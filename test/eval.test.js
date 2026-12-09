@@ -66,3 +66,13 @@ test('mustBeUnsure: a later unmarked restatement (a to-do) does not hide the mar
   assert.deepEqual(score(f, '[unsure: Outdoor seating might need a permit.]\n- [ ] Ask the city about outdoor seating.').unsureWrong, []);
   assert.deepEqual(score(f, 'Outdoor seating might need a permit.\n- [ ] Ask the city about outdoor seating.').unsureWrong, ['outdoor seating']);
 });
+
+test('eval scorer: a document much longer than what was said (the same passage in several docs) fails', () => {
+  const { score } = require('../scripts/eval-compile');
+  const said = 'We open in June and the rent is 32000 a month, near the river.';
+  const f = { name: 'x', messages: [said], mustContain: ['June'], mustNotContain: [] };
+  const docs = (body) => `# A\n\n${body}\n`;
+  assert.equal(score(f, docs(said)).pass, true);
+  assert.equal(score(f, docs(`${said}\n\n${said}\n\n${said}`)).pass, false);
+  assert.equal(score({ ...f, maxRatio: 5 }, docs(`${said}\n\n${said}\n\n${said}`)).pass, true);
+});
