@@ -2,7 +2,36 @@
 
 Talk about your projects. The agent compiles what you say into structured documents in your own words, keeps every word you said as a raw transcript, and answers questions about your projects on screen.
 
-Status: **v0.1, Milestone 1** (voice → transcript → compiled documents, stored locally). See `docs/ROADMAP.md`.
+Status (2026-12-09): Milestone 1 done and tested with your real OpenAI key (speech in English and Swedish, compile/router/answer/session evals). Documents are stored locally; Google Drive is built but waits for your Google sign-in setup (docs/QUESTIONS.md Q3). See `docs/ROADMAP.md`.
+
+## Start here (John): the first 10 minutes
+1. Double-click `scripts\windows\Start AI Companion.cmd` (or run `npm start`). It opens http://localhost:8787. Your key is already in `.env`.
+2. Tap the mic and talk; tap **Done** when you're finished (pausing is fine, nothing is sent until Done). Or **hold** the mic (or the Space bar) and let go to send.
+3. Things to try, in your own words, English or Swedish:
+   - "For the DesignJoy app, marketing: we should try TikTok, around 400 euros a month." → finds or creates the project and document, writes it in your words.
+   - "Actually make that 500, not 400." → corrects the earlier value instead of adding a second one.
+   - "Show me the main features as a list." / "What's the pricing again?" → answer on screen, from your documents.
+   - "Move the loyalty card idea to the café plan." → moves just that idea, word for word.
+   - "Undo that." / "Ångra det." → takes back the last message's changes.
+   - "Look up what Canva charges per month." → web answer with sources; nothing is written unless you press **Add to project as AI note**.
+   - "What's still open?" → every unticked to-do and action item.
+   - Turn on **Meeting mode** and record a discussion, even as several recordings: it becomes one dated meeting section with decisions and action items.
+4. A reply takes about 4–6 s with a document open, ~10 s for a message that starts a new project. Settings ⚙ shows this month's estimated OpenAI spend.
+
+**Not yet tried with you:** the phone (needs HTTPS, docs/PHONE.md, about 10 minutes once), Google Drive (Q3), the Claude Desktop plugin (below). Open questions for you are in `docs/QUESTIONS.md` (answer inline; agents read them).
+
+### Settings in `.env` you might touch
+| Key | Default | What it does |
+|---|---|---|
+| `OPENAI_API_KEY` | – | Your key (never committed). |
+| `OPENAI_CHAT_MODEL` | gpt-6.1-terra | The model for routing, compiling and answers. `OPENAI_ROUTER_MODEL` can set a cheaper one for routing only (Q7). |
+| `OPENAI_TRANSCRIBE_LANGUAGE` | (auto) | e.g. `sv,en` if transcription guesses the language wrong. |
+| `WEB_SEARCH` | on | `off` disables web lookups for everything. |
+| `MEETING_CONTINUE_MINUTES` | 30 | A meeting recording this soon after the previous one continues the same meeting. `0` = every recording is its own meeting. |
+| `SPECULATIVE_COMPILE` | on | Starts writing into the open document while the app decides where a message belongs (~2.5 s faster, a few % more tokens). `off` to disable. |
+| `STORAGE` | local | `drive` after the Google setup (Q3). |
+| `APP_TOKEN` | – | Only if you open the app on your Wi-Fi (`HOST=0.0.0.0`). |
+All keys are documented in `.env.example`.
 
 ## Run it on your PC (Windows)
 1. Install Node.js 18+ (you have it if `node -v` works in a terminal).
@@ -22,10 +51,12 @@ No `npm install` is needed: there are no dependencies.
 - Each document keeps its previous versions in `data/projects/<project>/history/`.
 - Settings ⚙ → "review transcript before sending" lets you fix a transcript before it is compiled; "read replies aloud" makes it hands-free.
 - ✎ next to the project name: standing instructions for that project (e.g. "act as a strict story editor").
-- By voice: "open the character sheet", "switch to DesignJoy", "tidy up the character sheet", "move the marketing part to its own document", "where were we?".
+- By voice: "open the character sheet", "switch to DesignJoy", "tidy up the character sheet", "move the marketing part to its own document" (or just one idea from it), "undo that", "what's still open?", "where were we?".
+- ↶ under a reply undoes that message; every document keeps its earlier versions (the versions list in the Document tab → "Restore this version").
+- **Import** (.md, .txt, .docx) and **Word** export are in the Document tab; the whole project downloads from the project dialog (✎ → .md or Word).
 - **Look things up**: say "look up…", "search online…" or "kolla upp…". The answer comes with clickable sources (details in the Shown panel); nothing is written into your documents unless you press **Add to project as AI note** (saved in a "Research" document, marked as AI content). Uses OpenAI's built-in web search, about $0.01 per lookup; switch it off per device in ⚙ Settings ("Allow web lookups") or for everything with `WEB_SEARCH=off` in `.env`; `OPENAI_SEARCH_MODEL` picks the model.
 - **Check unsure facts** (Document tab, shown when a document has `[unsure: …]` markers): looks them up on the web and suggests corrections with a source; **Add as AI note** puts `{AI: checked: …}` next to the marker. Nothing changes without your click.
-- **Meeting mode** (switch next to the mic): a recorded discussion becomes dated meeting notes with decisions and action items.
+- **Meeting mode** (switch next to the mic): a recorded discussion becomes dated meeting notes with decisions and action items. Several recordings within 30 minutes stay one meeting; a changed decision replaces the earlier one.
 - **Check completeness** compares everything you said with the documents and offers to add what's missing. **Cards** shows list items as cards you can prioritise. **Search** finds anything in documents and in your own words.
 
 ## Plugin mode: use your documents from Claude Desktop (MCP)
