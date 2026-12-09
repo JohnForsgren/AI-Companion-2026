@@ -94,3 +94,10 @@ test('BARE_UNDO only matches a bare undo (content that mentions undo is routed n
   await agent.handleMessage({ text: 'The app needs an undo button for every edit.', sessionId: 's4', projectId: p.id });
   assert.ok(llm.calls.includes('compile'), 'a feature idea about undo is captured');
 });
+
+test('the undo result names the client message it took back (its Undo button shows "Undone")', async () => {
+  const { p, agent } = await setup();
+  await agent.handleMessage({ text: 'first idea', sessionId: 's9', projectId: p.id, clientMsgId: 'm-111111' });
+  const r = await agent.handleMessage({ text: 'undo that', sessionId: 's9', projectId: p.id, clientMsgId: 'm-222222' });
+  assert.equal(r.undidMsgId, 'm-111111');
+});

@@ -864,7 +864,7 @@ function createAgent({ storage, llm, config }) {
     }
   }
 
-  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true, timeZone }, { onProgress } = {}) {
+  async function handleMessage({ text, source = 'text', sessionId, projectId, docId, mode, web = true, timeZone, clientMsgId }, { onProgress } = {}) {
     // What the server is doing right now, for the "Thinking…" line (the phone polls it): a long
     // monologue can take a minute, and silence for that long feels like a hang.
     // Each step is also timestamped (ms since the message arrived) into result.timings, so slow steps
@@ -1069,7 +1069,7 @@ ${text}`,
     await storage.appendConversation(sessionId, { role: 'user', text, projectId: result.projectId });
     const sourcesLine = result.sources && result.sources.length ? `\n(Sources: ${result.sources.map((x) => x.url).join(', ')})` : '';
     const undoable = await undoEntries(result);
-    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}) });
+    await storage.appendConversation(sessionId, { role: 'assistant', text: `${result.reply}${sourcesLine}`, projectId: result.projectId, ...(result.meetingState ? { meeting: result.meetingState } : {}), ...(undoable.length ? { undo: undoable } : {}), ...(result.undid ? { undid: result.undid } : {}), ...(typeof clientMsgId === 'string' && clientMsgId ? { msgId: clientMsgId.slice(0, 80) } : {}) });
     delete result.undid;
     delete result.meetingState; // internal (holds the whole meeting); not part of the API response
     delete result.revs; // internal (undo fingerprints)
@@ -1135,6 +1135,7 @@ ${text}`,
       });
     }
     result.undid = last.ts;
+    if (last.msgId) result.undidMsgId = last.msgId; // the client marks that message's Undo button as done
     result.undone = titles.map(({ u, title }) => ({ projectId: u.projectId, docId: u.docId, docTitle: title }));
     if (!result.projectId) result.projectId = titles[0].u.projectId;
     result.focusDocId = titles[0].u.projectId === result.projectId ? titles[0].u.docId : null;

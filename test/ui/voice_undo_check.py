@@ -28,6 +28,8 @@ async def main():
         assert "Undone: Characters is back" in msgs, msgs
         doc_after = await page.inner_text("#docView")
         assert doc_after.count("Grew up in Great Britain") == 1, doc_after
+        undo_chips = await page.locator(".msg .chip").all_inner_texts()
+        assert undo_chips.count("Undone ✓") == 1 and undo_chips.count("↶ Undo") == 1, undo_chips  # the undone message's button is marked
         await page.screenshot(path="/tmp/voice-undo.png")
 
         await send("Two projects: Jessica again, and the podcast gets an episode about her")

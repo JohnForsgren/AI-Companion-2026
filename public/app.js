@@ -146,7 +146,7 @@ function addMessage(role, text, extra = {}) {
   return el;
 }
 
-function addMeta(el, result) {
+function addMeta(el, result, msgId = null) {
   const meta = document.createElement('span');
   meta.className = 'meta';
   if (result.projectName) meta.append(`${result.projectName}`);
@@ -169,6 +169,7 @@ function addMeta(el, result) {
     const b = document.createElement('span');
     b.className = 'chip';
     b.textContent = '↶ Undo';
+    if (msgId) b.dataset.undoFor = msgId;
     b.title = 'Put the documents back to how they were before this message';
     b.onclick = async () => {
       if (b.dataset.done) return;
@@ -931,7 +932,12 @@ async function deliverMessage(text, source, pendingId, c, pending, fromOutbox = 
   pendingTexts.remove(pendingId);
   pending.classList.remove('pending');
   pending.textContent = result.reply || '(no reply)';
-  addMeta(pending, result);
+  addMeta(pending, result, pendingId);
+  // "Undo that" by voice: the message it took back shows "Undone ✓" instead of an Undo button.
+  if (result.undidMsgId) {
+    const chip = [...document.querySelectorAll('.chip[data-undo-for]')].find((x) => x.dataset.undoFor === result.undidMsgId);
+    if (chip) { chip.textContent = 'Undone ✓'; chip.dataset.done = '1'; }
+  }
   speakReply(result.reply);
   // The message is processed from here on. A failing screen refresh must not turn the reply into an
   // error with Retry (that would invite sending it twice); it only gets a note.
