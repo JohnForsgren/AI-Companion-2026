@@ -1,8 +1,15 @@
 # HANDOVER: read this first (after AGENTS.md)
 
-_Last updated: 2026-12-09 ~21:35. No scheduled runs remain (owner cancelled 22:31). The owner is moving to his OTHER laptop for real testing (this laptop's mic records near-silence). See "Transfer to the other laptop" first, then "End state"._
+_Last updated: 2026-12-09 ~22:55 (transfer DONE: owner now on his home desktop). No scheduled runs remain (owner cancelled 22:31). The owner is moving to his OTHER laptop for real testing (this laptop's mic records near-silence). See "Transfer to the other laptop" first, then "End state"._
 
-## Transfer to the other laptop (2026-12-09 21:35) — read first
+## Transfer done (2026-12-09 22:55): home desktop
+- Repo: `C:\_PROGRAMMING\AI-Companion-2026` (device shell `$HOME/mnt/AI-Companion-2026`), at `47b94c8` when set up. AGENTS.md now finds the folder with `REPO="$(ls -d "$HOME"/mnt/AI*Companion* | head -1)"`.
+- New deploy key generated on this computer in `.git/claude/` (`deploy_key`, `known_hosts`); owner added the public key on GitHub as "Claude – Desktop Home" with write access. `ssh -T` authenticates; clone + push work. The old laptop's key still works too.
+- `.env` copied by the owner; `node scripts/check-openai.js`: chat + JSON mode and transcription OK from this computer.
+- `data/` is empty here (new computer). The Framegrid clone on this computer (`C:\_PROGRAMMING\ChatJoy_Image_Generator`) is from 2026-10-13 and has no Claude setup (no deploy key, no Claude docs); not needed for this repo. If an agent needs it, it needs its own deploy key and a pull (owner: nothing local in it, it can be updated freely).
+- Not yet known: whether the microphone on this computer works well. Ask the owner how ⚙ Settings → Microphone → Test went.
+
+## Transfer to the other laptop (2026-12-09 21:35, superseded by the section above)
 - **State:** everything is on GitHub `main` (last commit `083d0de`, mic level/choice/silence guard). Nothing local-only except `.env` and `data/` (empty apart from tonight's 3 empty test transcripts; no projects). Untracked leftovers in the old folder (`package-lock.json`, `docs/preflight-check.md`, `test/pwa-test.snippet.js`, `*.tmp`) don't matter.
 - **Owner's setup steps** (also README "On another computer"): Node.js 18+ and Git → clone → copy `.env` (USB / password manager) → `scripts\windows\Start AI Companion.cmd`. No `npm install` (zero dependencies). First thing to try: ⚙ Settings → Microphone → Test microphone.
 - **For an agent working on the NEW laptop:**

@@ -21,7 +21,7 @@ Status (2026-12-09): Milestone 1 done and tested with your real OpenAI key (spee
    - Turn on **Meeting mode** and record a discussion, even as several recordings: it becomes one dated meeting section with decisions and action items.
 4. A reply takes about 4–6 s with a document open, ~10 s for a message that starts a new project. Settings ⚙ shows this month's estimated OpenAI spend.
 
-**On another computer:** install Node.js 18+ and Git, `git clone git@github.com:JohnForsgren/AI-Companion-2026.git` (or the https URL), copy your `.env` into the folder (by USB stick or password manager, not email), then double-click `scripts\windows\Start AI Companion.cmd`. There is no `npm install` step (no dependencies). Documents live in each computer's own `data` folder, so projects made on one laptop are not on the other (Google Drive mode, Q3, would share them). Later updates: `git pull`.
+**On another computer:** (the path in the plugin config below is the home desktop's; use your clone's path) install Node.js 18+ and Git, `git clone git@github.com:JohnForsgren/AI-Companion-2026.git` (or the https URL), copy your `.env` into the folder (by USB stick or password manager, not email), then double-click `scripts\windows\Start AI Companion.cmd`. There is no `npm install` step (no dependencies). Documents live in each computer's own `data` folder, so projects made on one laptop are not on the other (Google Drive mode, Q3, would share them). Later updates: `git pull`.
 
 **Not yet tried with you:** the phone (needs HTTPS, docs/PHONE.md, about 10 minutes once), Google Drive (Q3), the Claude Desktop plugin (below). Open questions for you are in `docs/QUESTIONS.md` (answer inline; agents read them).
 
@@ -73,7 +73,7 @@ To connect it, add this to Claude Desktop's config (Settings → Developer → E
   "mcpServers": {
     "ai-companion": {
       "command": "node",
-      "args": ["C:\\Users\\john_\\Documents\\_PROGRAMMING\\AI Companion Plugin [2026 App]\\server\\mcp.js"]
+      "args": ["C:\\_PROGRAMMING\\AI-Companion-2026\\server\\mcp.js"]
     }
   }
 }
